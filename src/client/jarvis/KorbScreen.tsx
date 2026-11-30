@@ -499,6 +499,38 @@ export function KorbScreen({
         </div>
       </section>
 
+      {(actions?.scanReceipt || actions?.scanBarcode) && (
+        <section className="korb-scan" aria-labelledby="korb-scan-title">
+          <div className="korb-scan__copy">
+            <strong id="korb-scan-title">Fiş veya barkod tara</strong>
+            <span>
+              Mevcut Korb akışı telefonda açılır; okunan ürünler doğrudan Korb
+              verisine yazılır.
+            </span>
+          </div>
+          <div className="korb-scan__actions">
+            {actions?.scanReceipt && (
+              <button
+                type="button"
+                className="korb-scan__button korb-scan__button--primary"
+                onClick={actions.scanReceipt}
+              >
+                <span aria-hidden="true">🧾</span> Fiş tara · OCR
+              </button>
+            )}
+            {actions?.scanBarcode && (
+              <button
+                type="button"
+                className="korb-scan__button"
+                onClick={actions.scanBarcode}
+              >
+                <span aria-hidden="true">▮▯</span> Barkod tara
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
       {!snapshot && (
         <p className="korb-sync-note">
           Telefon Korb’u bu sayfaya henüz veri göndermedi. Birleşik APK’da

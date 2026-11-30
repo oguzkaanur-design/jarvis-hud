@@ -56,6 +56,10 @@ export type NativeBridge = {
   clearReturnedKorbPfand?: () => string
   addKorbMoneyEntry?: (account: string, amount: number, note: string) => string
   deleteKorbMoneyEntry?: (id: string) => string
+  /** Opens the existing native receipt OCR screen; it writes to Korb's Room data. */
+  openKorbReceipt?: () => void
+  /** Opens the existing native barcode scanner; confirming adds the product. */
+  openKorbBarcode?: () => void
 }
 
 declare global {

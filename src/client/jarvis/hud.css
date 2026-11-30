@@ -7501,6 +7501,81 @@
   color: var(--muted);
 }
 
+.korb-scan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--korb-green) 25%, var(--hud-line));
+  background:
+    linear-gradient(
+      120deg,
+      color-mix(in srgb, var(--korb-green) 10%, transparent),
+      transparent 62%
+    ),
+    var(--hud-glass-soft);
+}
+
+.korb-scan__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.korb-scan__copy strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.korb-scan__copy span {
+  max-width: 44ch;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.korb-scan__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.korb-scan__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 7px 12px;
+  border: 1px solid var(--hud-line-strong);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.korb-scan__button:hover {
+  border-color: color-mix(in srgb, var(--korb-green) 55%, transparent);
+}
+
+.korb-scan__button--primary {
+  border-color: transparent;
+  background: var(--korb-green);
+  color: #fff;
+  font-weight: 600;
+}
+
+.korb-scan__button--primary:hover {
+  background: color-mix(in srgb, var(--korb-green) 86%, #000);
+}
+
 .korb-add {
   display: flex;
   gap: 8px;
@@ -8246,6 +8321,7 @@
 .korb-tab:focus-visible,
 .korb-row__action:focus-visible,
 .korb-panel__native:focus-visible,
+.korb-scan__button:focus-visible,
 .korb-step button:focus-visible,
 .korb-delete:focus-visible,
 .korb-field input:focus-visible,
@@ -8279,6 +8355,19 @@
     width: 100%;
     margin-left: 0;
     justify-content: flex-end;
+  }
+
+  .korb-scan {
+    align-items: stretch;
+  }
+
+  .korb-scan__actions {
+    width: 100%;
+  }
+
+  .korb-scan__button {
+    flex: 1;
+    justify-content: center;
   }
 
   .korb-form,

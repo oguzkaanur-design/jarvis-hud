@@ -167,6 +167,12 @@ describe('native Korb writes', () => {
         calls.push(`money-delete:${id}`)
         return 'ok'
       },
+      openKorbReceipt: () => {
+        calls.push('scan-receipt')
+      },
+      openKorbBarcode: () => {
+        calls.push('scan-barcode')
+      },
     }
     let refreshes = 0
     const actions = createKorbActions(bridge, () => {
@@ -199,6 +205,8 @@ describe('native Korb writes', () => {
       actions.addMoney({ account: 'BANK', amount: -12.5, note: 'Market' }),
     ).toBe(true)
     actions.deleteMoney('4')
+    actions.scanReceipt?.()
+    actions.scanBarcode?.()
 
     expect(calls).toEqual([
       'pantry-add:Süt|2|1|1700000000000|Litre',
@@ -213,6 +221,8 @@ describe('native Korb writes', () => {
       'pfand-clear',
       'money-add:BANK:-12.5:Market',
       'money-delete:4',
+      'scan-receipt',
+      'scan-barcode',
     ])
     expect(refreshes).toBe(12)
   })
@@ -230,6 +240,8 @@ describe('native Korb writes', () => {
     expect(actions).toBeDefined()
     if (!actions) return
 
+    expect(actions.scanReceipt).toBeUndefined()
+    expect(actions.scanBarcode).toBeUndefined()
     const draft = { name: 'Un', qty: 1, min: 0, unit: 'kg', expiry: null }
     expect(actions.addPantry(draft)).toBe(false)
     actions.setPantryQty('1', 2)

@@ -119,6 +119,10 @@ export type KorbWriteBridge = {
   clearReturnedKorbPfand?: () => string
   addKorbMoneyEntry?: (account: string, amount: number, note: string) => string
   deleteKorbMoneyEntry?: (id: string) => string
+  /** Opens the native receipt OCR flow; the native screen saves to Room. */
+  openKorbReceipt?: () => void
+  /** Opens the native barcode scanner; confirming adds the product to the list. */
+  openKorbBarcode?: () => void
 }
 
 /** Writes the editable Korb sections through the Android bridge. */
@@ -135,6 +139,8 @@ export type KorbNativeActions = {
   clearReturnedPfand: () => void
   addMoney: (draft: KorbMoneyDraft) => boolean
   deleteMoney: (id: string) => void
+  scanReceipt?: () => void
+  scanBarcode?: () => void
 }
 
 /**
@@ -151,6 +157,10 @@ export function createKorbActions(
 ): KorbNativeActions | undefined {
   if (!bridge || typeof bridge.addKorbPantryItem !== 'function') return undefined
   const addPantryItem = bridge.addKorbPantryItem
+  const openReceipt =
+    typeof bridge.openKorbReceipt === 'function' ? bridge.openKorbReceipt : undefined
+  const openBarcode =
+    typeof bridge.openKorbBarcode === 'function' ? bridge.openKorbBarcode : undefined
 
   const ok = (result: string | undefined): boolean =>
     typeof result === 'string' && result.startsWith('ok')
@@ -195,6 +205,8 @@ export function createKorbActions(
       return saved
     },
     deleteMoney: (id) => done(bridge.deleteKorbMoneyEntry?.(id)),
+    scanReceipt: openReceipt ? () => openReceipt() : undefined,
+    scanBarcode: openBarcode ? () => openBarcode() : undefined,
   }
 }
 
