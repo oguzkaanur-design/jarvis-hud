@@ -93,6 +93,9 @@ export function HudHome({
   weatherOpen,
   onOpenWeather,
   onCloseWeather,
+  pickerOpen,
+  onTogglePicker,
+  onClosePicker,
   onToggleTask,
   onAddTask,
   city,
@@ -115,6 +118,9 @@ export function HudHome({
   weatherOpen: boolean
   onOpenWeather: () => void
   onCloseWeather: () => void
+  pickerOpen: boolean
+  onTogglePicker: () => void
+  onClosePicker: () => void
   onToggleTask: (noteId: string, index: number) => void
   onAddTask: (text: string) => void
   city: City
@@ -133,7 +139,6 @@ export function HudHome({
   const hudRef = useRef<HTMLDivElement | null>(null)
   const [layout, updateLayout] = useHudLayout(hudLayout, onHudLayoutChange)
   const { positions, sizes, enabled } = layout
-  const [pickerOpen, setPickerOpen] = useState(false)
   const tiltX = useSpring(0, { stiffness: 120, damping: 18, mass: 0.7 })
   const tiltY = useSpring(0, { stiffness: 120, damping: 18, mass: 0.7 })
     const canTilt = useMemo(
@@ -468,7 +473,7 @@ export function HudHome({
                 type="button"
                 className="hud-board__add"
                 aria-expanded={pickerOpen}
-                onClick={() => setPickerOpen((open) => !open)}
+                onClick={onTogglePicker}
               >
                 + Widget ekle
               </button>
@@ -494,7 +499,7 @@ export function HudHome({
               >
                 <p className="hud-widget-picker__head">
                   <strong>Kokpite ekle</strong>
-                  <button type="button" onClick={() => setPickerOpen(false)}>
+                  <button type="button" onClick={onClosePicker}>
                     Kapat
                   </button>
                 </p>
@@ -803,6 +808,9 @@ export function HudDock({
   driveUrl,
   gmailUrl,
   outlookUrl,
+  accountOpen,
+  onToggleAccount,
+  onCloseAccount,
   onSignOut,
 }: {
   user: AuthUser
@@ -822,9 +830,11 @@ export function HudDock({
   driveUrl: string
   gmailUrl: string
   outlookUrl: string
+  accountOpen: boolean
+  onToggleAccount: () => void
+  onCloseAccount: () => void
   onSignOut: () => Promise<void>
 }) {
-  const [accountOpen, setAccountOpen] = useState(false)
   const accountRef = useRef<HTMLDivElement | null>(null)
   // Mounting again on every return from the notes screen used to replay the
   // slide-in and make the dock bounce under the pointer.
@@ -834,7 +844,7 @@ export function HudDock({
     if (!accountOpen) return
     const close = (event: PointerEvent) => {
       if (!accountRef.current?.contains(event.target as Node)) {
-        setAccountOpen(false)
+        onCloseAccount()
       }
     }
     window.addEventListener('pointerdown', close)
@@ -885,7 +895,7 @@ export function HudDock({
           whileHover={{ scale: 1.1 }}
           whileTap={{ scale: 0.95 }}
           aria-label="Hesap"
-          onClick={() => setAccountOpen((open) => !open)}
+          onClick={onToggleAccount}
         >
           {initials || 'J'}
         </motion.button>
@@ -916,7 +926,7 @@ export function HudDock({
                 type="button"
                 className="is-danger"
                 onClick={() => {
-                  setAccountOpen(false)
+                  onCloseAccount()
                   if (window.confirm('Jarvis oturumunu kapatmak istiyor musun?')) {
                     void onSignOut()
                   }

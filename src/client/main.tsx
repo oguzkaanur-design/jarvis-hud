@@ -1732,6 +1732,8 @@ function Workspace({
   const [vaultOpen, setVaultOpen] = useState(false)
   const [hudCalendarOpen, setHudCalendarOpen] = useState(false)
   const [hudWeatherOpen, setHudWeatherOpen] = useState(false)
+  const [hudPickerOpen, setHudPickerOpen] = useState(false)
+  const [hudAccountOpen, setHudAccountOpen] = useState(false)
 
   // Notes are the original Mürekkep app. Its own stylesheet must win, so the
   // Jarvis shell styles are removed while this screen is open.
@@ -1898,6 +1900,15 @@ function Workspace({
         setHudCalendarOpen(false)
         return true
       }
+      // HUD'un kendi popover'lari: widget secici ve hesap menusu.
+      if (hudPickerOpen) {
+        setHudPickerOpen(false)
+        return true
+      }
+      if (hudAccountOpen) {
+        setHudAccountOpen(false)
+        return true
+      }
       if (commandOpen) {
         setCommandOpen(false)
         return true
@@ -1967,9 +1978,13 @@ function Workspace({
     activeId,
     hudCalendarOpen,
     hudWeatherOpen,
+    hudPickerOpen,
+    hudAccountOpen,
   ])
 
   const backClosesLayer = Boolean(
+    hudPickerOpen ||
+    hudAccountOpen ||
     hudWeatherOpen ||
     hudCalendarOpen ||
     commandOpen ||
@@ -3120,6 +3135,9 @@ function Workspace({
           gmailUrl={GMAIL_URL}
           outlookUrl={OUTLOOK_URL}
           onSignOut={onSignOut}
+          accountOpen={hudAccountOpen}
+          onToggleAccount={() => setHudAccountOpen((open) => !open)}
+          onCloseAccount={() => setHudAccountOpen(false)}
         />
       )}
 
@@ -3877,6 +3895,9 @@ function Workspace({
             weatherOpen={hudWeatherOpen}
             onOpenWeather={() => setHudWeatherOpen(true)}
             onCloseWeather={() => setHudWeatherOpen(false)}
+            pickerOpen={hudPickerOpen}
+            onTogglePicker={() => setHudPickerOpen((open) => !open)}
+            onClosePicker={() => setHudPickerOpen(false)}
             onToggleTask={(noteId, index) => {
               const note = store.notes[noteId]
               if (!note || note.deleted) return
