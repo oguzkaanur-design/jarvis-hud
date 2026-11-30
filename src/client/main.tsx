@@ -3091,6 +3091,14 @@ function Workspace({
             setActiveId(null)
             setFinanceOpen(true)
           }}
+          onShopping={() => {
+            const bridge = window.MurekkepNative
+            if (bridge?.openShopping) {
+              bridge.openShopping()
+              return
+            }
+            toast('Alışveriş uygulaması Jarvis Android uygulamasında açılır')
+          }}
           onSettings={() => setSettings(true)}
           onSync={() => setSyncInfo(true)}
           driveUrl={DRIVE_URL}

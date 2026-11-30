@@ -23,6 +23,8 @@ export type NativeBridge = {
   cancelVoiceRecording?: () => void
   /** JSON with battery, RAM, disk and core count; Android shell only. */
   systemStats?: () => string
+  /** Opens the Korb shopping app; only the combined Android app has it. */
+  openShopping?: () => void
 }
 
 declare global {
