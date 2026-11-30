@@ -2061,10 +2061,13 @@ function Workspace({
   const [financeOpen, setFinanceOpen] = useState(false)
   const [shoppingOpen, setShoppingOpen] = useState(false)
   useEffect(() => {
-    if (!shoppingOpen) return
-    // Both surfaces need the account list while they are open. The phone also
-    // gets native onResume/prefs events; this poll covers the desktop, where a
-    // phone write cannot otherwise reach the page.
+    const hasNativeKorb =
+      typeof window.MurekkepNative?.korbSnapshot === 'function'
+    if (!shoppingOpen && !hasNativeKorb) return
+    // The Korb screen needs the account list while open. On the phone the poll
+    // also runs with the tab closed: the native shopping screen is opened from
+    // the dock separately, so Room must already hold desktop edits. This also
+    // covers the desktop, where a phone write cannot otherwise reach the page.
     if (korbReady.current) void syncKorbRef.current('account')
     const refresh = () => {
       if (korbReady.current && document.visibilityState === 'visible') {
