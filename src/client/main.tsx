@@ -86,6 +86,7 @@ import {
   addKorbItem,
   changeKorbQty,
   clearDoneKorbItems,
+  createKorbActions,
   normalizeKorbSnapshot,
   removeKorbItem,
   toggleKorbItem,
@@ -1760,6 +1761,9 @@ function Workspace({
       // A native read can fail while Room is opening; the next resume retries.
     }
   }
+  const korbActions = createKorbActions(window.MurekkepNative, () =>
+    pullKorbFromNative(),
+  )
   useEffect(() => {
     pullKorbFromNative()
     const onNativeSync = () => pullKorbFromNative()
@@ -4102,6 +4106,7 @@ function Workspace({
           <KorbScreen
             items={prefs.korbItems ?? []}
             snapshot={prefs.korbSnapshot}
+            actions={korbActions}
             onAdd={(name) => {
               const result = window.MurekkepNative?.addShoppingItem?.(name)
               if (result?.startsWith('ok')) {

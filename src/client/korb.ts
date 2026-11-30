@@ -64,6 +64,26 @@ export type KorbHistoryItem = {
   store: string
 }
 
+export type KorbPantryDraft = {
+  name: string
+  qty: number
+  min: number
+  unit: string
+  expiry: number | null
+}
+
+export type KorbPfandDraft = {
+  label: string
+  unitAmount: number
+  qty: number
+}
+
+export type KorbMoneyDraft = {
+  account: 'CASH' | 'BANK'
+  amount: number
+  note: string
+}
+
 export type KorbSnapshot = {
   updatedAt: number
   items: KorbItem[]
@@ -73,6 +93,109 @@ export type KorbSnapshot = {
   history: KorbHistoryItem[]
   stores: { id: string; name: string; color: string }[]
   categories: { id: string; name: string; color: string }[]
+}
+
+/**
+ * The subset of the Android bridge that edits Korb. Keeping it structural
+ * lets the worker and tests import this module without the DOM-only
+ * `native.ts` globals.
+ */
+export type KorbWriteBridge = {
+  addKorbPantryItem?: (
+    name: string,
+    qty: number,
+    min: number,
+    expiry: number,
+    unit: string,
+  ) => string
+  setKorbPantryQty?: (id: string, qty: number) => string
+  deleteKorbPantryItem?: (id: string) => string
+  addKorbPantryToList?: (id: string) => string
+  addKorbPfandEntry?: (label: string, unitAmount: number, qty: number) => string
+  setKorbPfandQty?: (id: string, qty: number) => string
+  deleteKorbPfandEntry?: (id: string) => string
+  cashInKorbPfand?: (id: string) => string
+  cashInAllKorbPfand?: () => string
+  clearReturnedKorbPfand?: () => string
+  addKorbMoneyEntry?: (account: string, amount: number, note: string) => string
+  deleteKorbMoneyEntry?: (id: string) => string
+}
+
+/** Writes the editable Korb sections through the Android bridge. */
+export type KorbNativeActions = {
+  addPantry: (draft: KorbPantryDraft) => boolean
+  setPantryQty: (id: string, qty: number) => void
+  deletePantry: (id: string) => void
+  pantryToList: (id: string) => void
+  addPfand: (draft: KorbPfandDraft) => boolean
+  setPfandQty: (id: string, qty: number) => void
+  deletePfand: (id: string) => void
+  cashInPfand: (id: string) => void
+  cashInAllPfand: () => void
+  clearReturnedPfand: () => void
+  addMoney: (draft: KorbMoneyDraft) => boolean
+  deleteMoney: (id: string) => void
+}
+
+/**
+ * Builds the native write actions only when the combined APK exposes the
+ * pantry bridge. A plain browser or an older APK gets `undefined`, leaving
+ * Kiler, Pfand and Cebim read-only instead of offering buttons that fail.
+ *
+ * Every successful write calls [refresh] so the visible panel immediately
+ * reflects what Room stored; a failed bridge reply leaves the form filled.
+ */
+export function createKorbActions(
+  bridge: KorbWriteBridge | undefined,
+  refresh: () => void,
+): KorbNativeActions | undefined {
+  if (!bridge || typeof bridge.addKorbPantryItem !== 'function') return undefined
+  const addPantryItem = bridge.addKorbPantryItem
+
+  const ok = (result: string | undefined): boolean =>
+    typeof result === 'string' && result.startsWith('ok')
+  const done = (result: string | undefined): void => {
+    if (ok(result)) refresh()
+  }
+
+  return {
+    addPantry: (draft) => {
+      const saved = ok(
+        addPantryItem(
+          draft.name,
+          draft.qty,
+          draft.min,
+          draft.expiry ?? 0,
+          draft.unit,
+        ),
+      )
+      if (saved) refresh()
+      return saved
+    },
+    setPantryQty: (id, qty) => done(bridge.setKorbPantryQty?.(id, qty)),
+    deletePantry: (id) => done(bridge.deleteKorbPantryItem?.(id)),
+    pantryToList: (id) => done(bridge.addKorbPantryToList?.(id)),
+    addPfand: (draft) => {
+      const saved = ok(
+        bridge.addKorbPfandEntry?.(draft.label, draft.unitAmount, draft.qty),
+      )
+      if (saved) refresh()
+      return saved
+    },
+    setPfandQty: (id, qty) => done(bridge.setKorbPfandQty?.(id, qty)),
+    deletePfand: (id) => done(bridge.deleteKorbPfandEntry?.(id)),
+    cashInPfand: (id) => done(bridge.cashInKorbPfand?.(id)),
+    cashInAllPfand: () => done(bridge.cashInAllKorbPfand?.()),
+    clearReturnedPfand: () => done(bridge.clearReturnedKorbPfand?.()),
+    addMoney: (draft) => {
+      const saved = ok(
+        bridge.addKorbMoneyEntry?.(draft.account, draft.amount, draft.note),
+      )
+      if (saved) refresh()
+      return saved
+    },
+    deleteMoney: (id) => done(bridge.deleteKorbMoneyEntry?.(id)),
+  }
 }
 
 const cleanName = (value: unknown): string =>

@@ -3,25 +3,30 @@
  * ---------------------------------------------------------------------------
  * The combined Android app exposes its Room data through a native bridge. The
  * web page mirrors that snapshot into account preferences, so the laptop shows
- * the same list, pantry, Pfand and cash data as the phone. The list stays fully
- * editable; the other sections are a read-only dashboard until their native
- * mutations are wired.
- *
- * A plain browser has no bridge, so the account list remains the fallback.
+ * the same list, pantry, Pfand and cash data as the phone. The list is editable
+ * in every browser; pantry, Pfand and cash rows are editable through the native
+ * bridge inside the combined APK. A plain browser keeps those sections
+ * read-only.
  */
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type {
   KorbHistoryItem,
   KorbItem,
+  KorbMoneyDraft,
   KorbMoneyEntry,
+  KorbNativeActions,
+  KorbPantryDraft,
   KorbPantryItem,
+  KorbPfandDraft,
   KorbSnapshot,
 } from '../korb'
 
 type Props = {
   items: KorbItem[]
   snapshot?: KorbSnapshot
+  /** Present only when the Android bridge can write the native Korb tables. */
+  actions?: KorbNativeActions
   onAdd: (name: string) => void
   onToggle: (id: string) => void
   onQty: (id: string, delta: number) => void
@@ -50,6 +55,7 @@ const formatDate = (value: number): string =>
   value > 0 ? dateFmt.format(new Date(value)) : '—'
 const formatQty = (value: number): string =>
   Number.isInteger(value) ? String(value) : value.toFixed(1)
+const numberFrom = (value: string): number => Number(value.replace(',', '.'))
 
 const dayStart = (): number => {
   const now = new Date()
@@ -131,9 +137,257 @@ function EmptyPanel({ title, children }: { title: string; children: string }) {
   )
 }
 
+function QtyStepper({
+  value,
+  onChange,
+  min = 0,
+  max = 9999,
+  label,
+}: {
+  value: number
+  onChange: (next: number) => void
+  min?: number
+  max?: number
+  label: string
+}) {
+  return (
+    <span className="korb-step">
+      <button
+        type="button"
+        aria-label={`${label} azalt`}
+        disabled={value <= min}
+        onClick={() => onChange(Math.max(min, value - 1))}
+      >
+        −
+      </button>
+      <b aria-label={`${label}: ${formatQty(value)}`}>{formatQty(value)}</b>
+      <button
+        type="button"
+        aria-label={`${label} artır`}
+        disabled={value >= max}
+        onClick={() => onChange(Math.min(max, value + 1))}
+      >
+        +
+      </button>
+    </span>
+  )
+}
+
+function PantryForm({ onAdd }: { onAdd: (draft: KorbPantryDraft) => boolean }) {
+  const [name, setName] = useState('')
+  const [qty, setQty] = useState('1')
+  const [min, setMin] = useState('1')
+  const [unit, setUnit] = useState('Adet')
+  const [expiry, setExpiry] = useState('')
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const quantity = numberFrom(qty)
+    const threshold = numberFrom(min)
+    if (!name.trim() || !Number.isFinite(quantity) || quantity <= 0) return
+    if (!Number.isFinite(threshold) || threshold < 0) return
+    const expiryAt = expiry
+      ? new Date(`${expiry}T00:00:00`).getTime()
+      : null
+    const ok = onAdd({
+      name: name.trim(),
+      qty: quantity,
+      min: threshold,
+      unit: unit.trim() || 'Adet',
+      expiry: expiryAt && Number.isFinite(expiryAt) ? expiryAt : null,
+    })
+    if (!ok) return
+    setName('')
+    setQty('1')
+    setMin('1')
+    setExpiry('')
+  }
+
+  return (
+    <form className="korb-form korb-form--pantry" onSubmit={submit}>
+      <label className="korb-field korb-field--wide">
+        <span>Ürün</span>
+        <input
+          type="text"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Süt, un, deterjan…"
+          maxLength={120}
+          autoComplete="off"
+          required
+        />
+      </label>
+      <label className="korb-field">
+        <span>Adet</span>
+        <input
+          type="number"
+          inputMode="decimal"
+          min="0.1"
+          step="0.1"
+          value={qty}
+          onChange={(event) => setQty(event.target.value)}
+          required
+        />
+      </label>
+      <label className="korb-field">
+        <span>Min.</span>
+        <input
+          type="number"
+          inputMode="decimal"
+          min="0"
+          step="0.1"
+          value={min}
+          onChange={(event) => setMin(event.target.value)}
+        />
+      </label>
+      <label className="korb-field">
+        <span>Birim</span>
+        <input
+          type="text"
+          value={unit}
+          onChange={(event) => setUnit(event.target.value)}
+          maxLength={24}
+        />
+      </label>
+      <label className="korb-field">
+        <span>Son tarih</span>
+        <input
+          type="date"
+          value={expiry}
+          onChange={(event) => setExpiry(event.target.value)}
+        />
+      </label>
+      <button type="submit" className="korb-form__submit" disabled={!name.trim()}>
+        Kiler’e ekle
+      </button>
+    </form>
+  )
+}
+
+function PfandForm({ onAdd }: { onAdd: (draft: KorbPfandDraft) => boolean }) {
+  const [label, setLabel] = useState('Şişe')
+  const [unitAmount, setUnitAmount] = useState('0.25')
+  const [qty, setQty] = useState('1')
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const amount = numberFrom(unitAmount)
+    const quantity = Math.round(numberFrom(qty))
+    if (!Number.isFinite(amount) || amount <= 0) return
+    if (!Number.isFinite(quantity) || quantity <= 0) return
+    const ok = onAdd({
+      label: label.trim() || 'Pfand',
+      unitAmount: amount,
+      qty: quantity,
+    })
+    if (!ok) return
+    setQty('1')
+  }
+
+  return (
+    <form className="korb-form korb-form--pfand" onSubmit={submit}>
+      <label className="korb-field korb-field--wide">
+        <span>Kayıt</span>
+        <input
+          type="text"
+          value={label}
+          onChange={(event) => setLabel(event.target.value)}
+          placeholder="Şişe, kutu…"
+          maxLength={80}
+          autoComplete="off"
+        />
+      </label>
+      <label className="korb-field">
+        <span>Birim €</span>
+        <input
+          type="number"
+          inputMode="decimal"
+          min="0.01"
+          step="0.01"
+          value={unitAmount}
+          onChange={(event) => setUnitAmount(event.target.value)}
+          required
+        />
+      </label>
+      <label className="korb-field">
+        <span>Adet</span>
+        <input
+          type="number"
+          inputMode="numeric"
+          min="1"
+          step="1"
+          value={qty}
+          onChange={(event) => setQty(event.target.value)}
+          required
+        />
+      </label>
+      <button type="submit" className="korb-form__submit">
+        Pfand ekle
+      </button>
+    </form>
+  )
+}
+
+function MoneyForm({ onAdd }: { onAdd: (draft: KorbMoneyDraft) => boolean }) {
+  const [account, setAccount] = useState<'CASH' | 'BANK'>('CASH')
+  const [amount, setAmount] = useState('')
+  const [note, setNote] = useState('')
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const value = numberFrom(amount)
+    if (!Number.isFinite(value) || value === 0) return
+    const ok = onAdd({ account, amount: value, note: note.trim() })
+    if (!ok) return
+    setAmount('')
+    setNote('')
+  }
+
+  return (
+    <form className="korb-form korb-form--money" onSubmit={submit}>
+      <label className="korb-field">
+        <span>Hesap</span>
+        <select
+          value={account}
+          onChange={(event) => setAccount(event.target.value as 'CASH' | 'BANK')}
+        >
+          <option value="CASH">Nakit</option>
+          <option value="BANK">Banka</option>
+        </select>
+      </label>
+      <label className="korb-field">
+        <span>Tutar €</span>
+        <input
+          type="number"
+          inputMode="decimal"
+          step="0.01"
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+          placeholder="−12,50 veya 20"
+          required
+        />
+      </label>
+      <label className="korb-field korb-field--wide">
+        <span>Not</span>
+        <input
+          type="text"
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          placeholder="Market, kahve, maaş…"
+          maxLength={200}
+        />
+      </label>
+      <button type="submit" className="korb-form__submit" disabled={!amount.trim()}>
+        Cebim’e ekle
+      </button>
+    </form>
+  )
+}
+
 export function KorbScreen({
   items,
   snapshot,
+  actions,
   onAdd,
   onToggle,
   onQty,
@@ -350,6 +604,14 @@ export function KorbScreen({
                 : `${pantry.length} ürün`}
             </span>
           </header>
+          {actions ? (
+            <PantryForm onAdd={actions.addPantry} />
+          ) : (
+            <p className="korb-native-note">
+              Kileri düzenlemek için birleşik Jarvis + Korb APK’sındaki
+              Alışveriş ekranını kullan.
+            </p>
+          )}
           {pantry.length ? (
             <ul className="korb-panel__list">
               {pantry.map((item) => {
@@ -372,13 +634,42 @@ export function KorbScreen({
                       )}
                       {low && <span className="korb-badge is-warn">az</span>}
                     </div>
-                    <button
-                      type="button"
-                      className="korb-row__action"
-                      onClick={() => addFromPantry(item)}
-                    >
-                      Listeye ekle
-                    </button>
+                    <div className="korb-row__controls">
+                      {actions && (
+                        <QtyStepper
+                          value={item.qty}
+                          label={`${item.name} adedi`}
+                          onChange={(next) => actions.setPantryQty(item.id, next)}
+                        />
+                      )}
+                      <button
+                        type="button"
+                        className="korb-row__action"
+                        onClick={() => {
+                          if (actions) {
+                            actions.pantryToList(item.id)
+                            setTab('list')
+                          } else {
+                            addFromPantry(item)
+                          }
+                        }}
+                      >
+                        Listeye ekle
+                      </button>
+                      {actions && (
+                        <button
+                          type="button"
+                          className="korb-delete"
+                          aria-label={`${item.name} kilerden silinsin`}
+                          onClick={() => {
+                            if (!window.confirm(`${item.name} kilerden silinsin mi?`)) return
+                            actions.deletePantry(item.id)
+                          }}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
                   </li>
                 )
               })}
@@ -388,9 +679,15 @@ export function KorbScreen({
               Telefonda Korb → Kiler bölümüne ürün eklediğinde burada görünür.
             </EmptyPanel>
           )}
+          {actions && (
+            <p className="korb-hint">
+              Adet ve silme işlemleri doğrudan telefonda Korb’un Kiler tablosuna
+              yazılır.
+            </p>
+          )}
           {onOpenNative && (
             <button type="button" className="korb-panel__native" onClick={onOpenNative}>
-              Kileri Korb’da düzenle ↗
+              Kileri Korb’da aç ↗
             </button>
           )}
         </section>
@@ -402,6 +699,14 @@ export function KorbScreen({
             <h2 id="korb-pfand">Pfand</h2>
             <span>{pendingPfand.length} bekleyen</span>
           </header>
+          {actions ? (
+            <PfandForm onAdd={actions.addPfand} />
+          ) : (
+            <p className="korb-native-note">
+              Pfand eklemek ve iade almak için birleşik Jarvis + Korb APK’sındaki
+              Alışveriş ekranını kullan.
+            </p>
+          )}
           <div className="korb-mini-stats">
             <div>
               <strong>{formatEuro(pfandTotal)}</strong>
@@ -416,6 +721,46 @@ export function KorbScreen({
               <span>iade edildi</span>
             </div>
           </div>
+          {actions && (pendingPfand.length > 0 || returnedPfand.length > 0) && (
+            <div className="korb-inline-actions">
+              {pendingPfand.length > 0 && (
+                <button
+                  type="button"
+                  className="korb-panel__native"
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        `Bekleyen tüm Pfand iade alınsın ve ${formatEuro(
+                          pfandTotal,
+                        )} Cebim’e nakit eklensin mi?`,
+                      )
+                    ) {
+                      return
+                    }
+                    actions.cashInAllPfand()
+                  }}
+                >
+                  Tümünü iade al · {formatEuro(pfandTotal)}
+                </button>
+              )}
+              {returnedPfand.length > 0 && (
+                <button
+                  type="button"
+                  className="korb-row__action"
+                  onClick={() => {
+                    if (
+                      !window.confirm('İade edilen Pfand kayıtları silinsin mi?')
+                    ) {
+                      return
+                    }
+                    actions.clearReturnedPfand()
+                  }}
+                >
+                  İade edilenleri temizle
+                </button>
+              )}
+            </div>
+          )}
           {pfand.length ? (
             <ul className="korb-panel__list">
               {pfand.map((entry) => (
@@ -438,6 +783,39 @@ export function KorbScreen({
                   <strong className="korb-row__amount">
                     {formatEuro(entry.total)}
                   </strong>
+                  {actions && (
+                    <div className="korb-row__controls">
+                      {!entry.returned && (
+                        <QtyStepper
+                          value={entry.qty}
+                          min={1}
+                          max={999}
+                          label={`${entry.label} adedi`}
+                          onChange={(next) => actions.setPfandQty(entry.id, next)}
+                        />
+                      )}
+                      {!entry.returned && (
+                        <button
+                          type="button"
+                          className="korb-row__action"
+                          onClick={() => actions.cashInPfand(entry.id)}
+                        >
+                          İade al
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="korb-delete"
+                        aria-label={`${entry.label} Pfand kaydını sil`}
+                        onClick={() => {
+                          if (!window.confirm(`${entry.label} kaydı silinsin mi?`)) return
+                          actions.deletePfand(entry.id)
+                        }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -447,9 +825,15 @@ export function KorbScreen({
               görünür.
             </EmptyPanel>
           )}
+          {actions && (
+            <p className="korb-hint">
+              İade alınan tutar Cebim’e nakit hareketi olarak yazılır; kayıt ve
+              adet değişiklikleri telefonda Korb’a işlenir.
+            </p>
+          )}
           {onOpenNative && (
             <button type="button" className="korb-panel__native" onClick={onOpenNative}>
-              Pfand’ı Korb’da işle ↗
+              Pfand’ı Korb’da aç ↗
             </button>
           )}
         </section>
@@ -461,6 +845,14 @@ export function KorbScreen({
             <h2 id="korb-money">Cebim</h2>
             <span>{money.length} hareket</span>
           </header>
+          {actions ? (
+            <MoneyForm onAdd={actions.addMoney} />
+          ) : (
+            <p className="korb-native-note">
+              Cebim’e hareket eklemek için birleşik Jarvis + Korb APK’sındaki
+              Alışveriş ekranını kullan.
+            </p>
+          )}
           <div className="korb-mini-stats">
             <div>
               <strong>{formatEuro(cash)}</strong>
@@ -478,7 +870,18 @@ export function KorbScreen({
           {money.length ? (
             <ul className="korb-panel__list">
               {money.map((entry) => (
-                <MoneyRow key={entry.id} entry={entry} />
+                <MoneyRow
+                  key={entry.id}
+                  entry={entry}
+                  onDelete={
+                    actions
+                      ? () => {
+                          if (!window.confirm('Bu Cebim hareketi silinsin mi?')) return
+                          actions.deleteMoney(entry.id)
+                        }
+                      : undefined
+                  }
+                />
               ))}
             </ul>
           ) : (
@@ -487,9 +890,14 @@ export function KorbScreen({
               burada görünür.
             </EmptyPanel>
           )}
+          {actions && (
+            <p className="korb-hint">
+              Pozitif tutar gelir, negatif tutar gider olarak Cebim’e yazılır.
+            </p>
+          )}
           {onOpenNative && (
             <button type="button" className="korb-panel__native" onClick={onOpenNative}>
-              Cebimi Korb’da işle ↗
+              Cebimi Korb’da aç ↗
             </button>
           )}
         </section>
@@ -558,15 +966,21 @@ export function KorbScreen({
       )}
 
       <footer className="korb__foot">
-        Liste düzenlemeleri telefonda Korb’un kendi veritabanına yazılır.
-        Kiler, Pfand ve Cebim bu sürümde telefondan okunur; düzenleme için
-        Korb uygulamasını kullan.
+        {actions
+          ? 'Liste, Kiler, Pfand ve Cebim değişiklikleri doğrudan telefonda Korb’un Room veritabanına yazılır; pano her işlemden sonra güncel veriyi yeniden okur.'
+          : 'Liste Jarvis hesabında düzenlenir. Kiler, Pfand ve Cebim’i düzenlemek için birleşik Jarvis + Korb APK’sını kullan.'}
       </footer>
     </div>
   )
 }
 
-function MoneyRow({ entry }: { entry: KorbMoneyEntry }) {
+function MoneyRow({
+  entry,
+  onDelete,
+}: {
+  entry: KorbMoneyEntry
+  onDelete?: () => void
+}) {
   return (
     <li className="korb-row">
       <div className="korb-row__main">
@@ -581,6 +995,16 @@ function MoneyRow({ entry }: { entry: KorbMoneyEntry }) {
       >
         {formatEuro(entry.amount)}
       </strong>
+      {onDelete && (
+        <button
+          type="button"
+          className="korb-delete"
+          aria-label="Cebim hareketini sil"
+          onClick={onDelete}
+        >
+          ×
+        </button>
+      )}
     </li>
   )
 }

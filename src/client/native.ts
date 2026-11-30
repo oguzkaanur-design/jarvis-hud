@@ -38,6 +38,24 @@ export type NativeBridge = {
   setKorbItemQty?: (id: string, qty: number) => string
   removeKorbItem?: (id: string) => string
   clearKorbDone?: () => string
+  addKorbPantryItem?: (
+    name: string,
+    qty: number,
+    min: number,
+    expiry: number,
+    unit: string,
+  ) => string
+  setKorbPantryQty?: (id: string, qty: number) => string
+  deleteKorbPantryItem?: (id: string) => string
+  addKorbPantryToList?: (id: string) => string
+  addKorbPfandEntry?: (label: string, unitAmount: number, qty: number) => string
+  setKorbPfandQty?: (id: string, qty: number) => string
+  deleteKorbPfandEntry?: (id: string) => string
+  cashInKorbPfand?: (id: string) => string
+  cashInAllKorbPfand?: () => string
+  clearReturnedKorbPfand?: () => string
+  addKorbMoneyEntry?: (account: string, amount: number, note: string) => string
+  deleteKorbMoneyEntry?: (id: string) => string
 }
 
 declare global {
