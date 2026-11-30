@@ -1887,6 +1887,11 @@ function Workspace({
    */
   useEffect(() => {
     window.murekkepBack = () => {
+      // HUD takvimi notlar arayuzunun ustunde tam ekran bir katman.
+      if (hudCalendarOpen) {
+        setHudCalendarOpen(false)
+        return true
+      }
       if (commandOpen) {
         setCommandOpen(false)
         return true
@@ -1954,9 +1959,11 @@ function Workspace({
       newMenu,
     libraryOpen,
     activeId,
+    hudCalendarOpen,
   ])
 
   const backClosesLayer = Boolean(
+    hudCalendarOpen ||
     commandOpen ||
       vaultOpen ||
       askOpen ||
