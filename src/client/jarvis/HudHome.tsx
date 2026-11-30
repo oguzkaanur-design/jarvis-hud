@@ -90,6 +90,9 @@ export function HudHome({
   calendarOpen,
   onOpenCalendar,
   onCloseCalendar,
+  weatherOpen,
+  onOpenWeather,
+  onCloseWeather,
   onToggleTask,
   onAddTask,
   city,
@@ -109,6 +112,9 @@ export function HudHome({
   calendarOpen: boolean
   onOpenCalendar: () => void
   onCloseCalendar: () => void
+  weatherOpen: boolean
+  onOpenWeather: () => void
+  onCloseWeather: () => void
   onToggleTask: (noteId: string, index: number) => void
   onAddTask: (text: string) => void
   city: City
@@ -128,7 +134,6 @@ export function HudHome({
   const [layout, updateLayout] = useHudLayout(hudLayout, onHudLayoutChange)
   const { positions, sizes, enabled } = layout
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [weatherOpen, setWeatherOpen] = useState(false)
   const tiltX = useSpring(0, { stiffness: 120, damping: 18, mass: 0.7 })
   const tiltY = useSpring(0, { stiffness: 120, damping: 18, mass: 0.7 })
     const canTilt = useMemo(
@@ -335,7 +340,7 @@ export function HudHome({
               <button
                 type="button"
                 className="hud-weather__open"
-                onClick={() => setWeatherOpen(true)}
+                onClick={onOpenWeather}
                 aria-haspopup="dialog"
               >
                 <span className="sr-only">
@@ -557,7 +562,7 @@ export function HudHome({
           failed={weatherFailed}
           refreshing={weatherRefreshing}
           onRetry={refreshWeather}
-          onClose={() => setWeatherOpen(false)}
+          onClose={onCloseWeather}
         />
       )}
     </div>

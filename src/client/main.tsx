@@ -1731,6 +1731,7 @@ function Workspace({
   const [commandOpen, setCommandOpen] = useState(false)
   const [vaultOpen, setVaultOpen] = useState(false)
   const [hudCalendarOpen, setHudCalendarOpen] = useState(false)
+  const [hudWeatherOpen, setHudWeatherOpen] = useState(false)
 
   // Notes are the original Mürekkep app. Its own stylesheet must win, so the
   // Jarvis shell styles are removed while this screen is open.
@@ -1887,6 +1888,11 @@ function Workspace({
    */
   useEffect(() => {
     window.murekkepBack = () => {
+      // HUD icindeki hava durumu penceresi de kendi katmani.
+      if (hudWeatherOpen) {
+        setHudWeatherOpen(false)
+        return true
+      }
       // HUD takvimi notlar arayuzunun ustunde tam ekran bir katman.
       if (hudCalendarOpen) {
         setHudCalendarOpen(false)
@@ -1960,9 +1966,11 @@ function Workspace({
     libraryOpen,
     activeId,
     hudCalendarOpen,
+    hudWeatherOpen,
   ])
 
   const backClosesLayer = Boolean(
+    hudWeatherOpen ||
     hudCalendarOpen ||
     commandOpen ||
       vaultOpen ||
@@ -3866,6 +3874,9 @@ function Workspace({
             calendarOpen={hudCalendarOpen}
             onOpenCalendar={() => setHudCalendarOpen(true)}
             onCloseCalendar={() => setHudCalendarOpen(false)}
+            weatherOpen={hudWeatherOpen}
+            onOpenWeather={() => setHudWeatherOpen(true)}
+            onCloseWeather={() => setHudWeatherOpen(false)}
             onToggleTask={(noteId, index) => {
               const note = store.notes[noteId]
               if (!note || note.deleted) return
