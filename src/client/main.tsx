@@ -1730,7 +1730,11 @@ function Workspace({
     pullKorbFromNative()
     const onNativeSync = () => pullKorbFromNative()
     window.addEventListener('murekkep:korb-sync', onNativeSync)
-    return () => window.removeEventListener('murekkep:korb-sync', onNativeSync)
+    window.addEventListener('murekkep:prefs-loaded', onNativeSync)
+    return () => {
+      window.removeEventListener('murekkep:korb-sync', onNativeSync)
+      window.removeEventListener('murekkep:prefs-loaded', onNativeSync)
+    }
   }, [user.id])
   const store = useNotes(user.id)
   const width = useWindowWidth()

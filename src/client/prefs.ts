@@ -160,6 +160,9 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
           korbSnapshot: korbSnapshot ?? undefined,
           hud,
         })
+        // The native Korb bridge must win over an older account snapshot; the
+        // screen retries its read whenever the server copy has just landed.
+        window.dispatchEvent(new Event('murekkep:prefs-loaded'))
       })
       .catch(() => {})
     return () => {
