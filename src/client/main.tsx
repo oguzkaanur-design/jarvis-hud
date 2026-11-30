@@ -1712,12 +1712,46 @@ function Workspace({
   const [prefs, setPrefs] = usePrefs(user.id)
   const setPrefsRef = useRef(setPrefs)
   setPrefsRef.current = setPrefs
-  const pullKorbFromNative = () => {
+  const prefsRef = useRef(prefs)
+  prefsRef.current = prefs
+  const pullKorbFromNative = (reconcileAdditions = false) => {
     const bridge = window.MurekkepNative
     if (typeof bridge?.korbSnapshot !== 'function') return
     try {
-      const snapshot = normalizeKorbSnapshot(JSON.parse(bridge.korbSnapshot()))
+      const read = () => {
+        const parsed = normalizeKorbSnapshot(JSON.parse(bridge.korbSnapshot?.() ?? ''))
+        return parsed
+      }
+      let snapshot = read()
       if (!snapshot) return
+
+      // A laptop can add a product while the phone is closed. Those rows only
+      // exist in account prefs, so copy just the missing names into Room. Rows
+      // already on the phone stay authoritative for quantity and done state.
+      if (reconcileAdditions && typeof bridge.addShoppingItem === 'function') {
+        const nativeNames = new Set(
+          snapshot.items.map((item) => item.name.toLocaleLowerCase('tr-TR')),
+        )
+        const seen = new Set<string>()
+        const missing = prefsRef.current.korbItems.filter((item) => {
+          const key = item.name.toLocaleLowerCase('tr-TR')
+          if (nativeNames.has(key) || seen.has(key)) return false
+          seen.add(key)
+          return true
+        })
+        let added = false
+        for (const item of missing.slice(0, 80)) {
+          const result = bridge.addShoppingItem(item.name)
+          if (!result?.startsWith('ok:')) continue
+          const id = result.slice(3)
+          if (!id) continue
+          if (item.qty > 1) bridge.setKorbItemQty?.(id, item.qty)
+          if (item.done) bridge.setKorbItemDone?.(id, true)
+          added = true
+        }
+        if (added) snapshot = read() ?? snapshot
+      }
+
       setPrefsRef.current({
         korbSnapshot: snapshot,
         korbItems: snapshot.items,
@@ -1729,11 +1763,12 @@ function Workspace({
   useEffect(() => {
     pullKorbFromNative()
     const onNativeSync = () => pullKorbFromNative()
+    const onPrefsLoaded = () => pullKorbFromNative(true)
     window.addEventListener('murekkep:korb-sync', onNativeSync)
-    window.addEventListener('murekkep:prefs-loaded', onNativeSync)
+    window.addEventListener('murekkep:prefs-loaded', onPrefsLoaded)
     return () => {
       window.removeEventListener('murekkep:korb-sync', onNativeSync)
-      window.removeEventListener('murekkep:prefs-loaded', onNativeSync)
+      window.removeEventListener('murekkep:prefs-loaded', onPrefsLoaded)
     }
   }, [user.id])
   const store = useNotes(user.id)
