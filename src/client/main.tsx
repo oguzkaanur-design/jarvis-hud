@@ -87,9 +87,16 @@ import {
   changeKorbQty,
   clearDoneKorbItems,
   createKorbActions,
+  mergeKorbLists,
+  normalizeKorbItems,
   normalizeKorbSnapshot,
+  normalizeKorbTombstones,
   removeKorbItem,
   toggleKorbItem,
+  type KorbItem,
+  type KorbMergeAction,
+  type KorbSnapshot,
+  type KorbTombstones,
 } from './korb'
 import {
   GMAIL_URL,
@@ -111,6 +118,72 @@ const SYNC_COPY: Record<SyncStatus, string> = {
   synced: 'Tüm cihazlarda güncel',
   offline: 'Çevrimdışı — sırada bekliyor',
   error: 'Bağlantı kurulamadı',
+}
+
+type AccountKorbState = {
+  items: KorbItem[]
+  snapshot?: KorbSnapshot
+  deleted: KorbTombstones
+}
+
+const korbBaseKey = (userId: string) => `murekkep.korb.base.${userId}`
+
+/** Each device's last observed account list; never shared between devices. */
+function readKorbBase(userId: string): KorbItem[] | null {
+  try {
+    const raw = window.localStorage.getItem(korbBaseKey(userId))
+    if (!raw) return null
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? normalizeKorbItems(parsed) : null
+  } catch {
+    return null
+  }
+}
+
+function writeKorbBase(userId: string, items: KorbItem[]): void {
+  try {
+    window.localStorage.setItem(korbBaseKey(userId), JSON.stringify(items))
+  } catch {
+    // Best effort; the in-memory ref still carries the merge base.
+  }
+}
+
+/** Reads a Korb state from account prefs without inventing an empty list. */
+function accountKorbState(data: Partial<Prefs> | null | undefined): AccountKorbState | null {
+  if (!data || !Array.isArray(data.korbItems)) return null
+  return {
+    items: normalizeKorbItems(data.korbItems),
+    snapshot: normalizeKorbSnapshot(data.korbSnapshot) ?? undefined,
+    deleted: normalizeKorbTombstones(data.korbDeleted),
+  }
+}
+
+/** The native snapshot read time changes often; don't make it a prefs write. */
+function sameKorbState(
+  left: { items: KorbItem[]; snapshot?: KorbSnapshot; deleted: KorbTombstones },
+  right: { items: KorbItem[]; snapshot?: KorbSnapshot; deleted: KorbTombstones },
+): boolean {
+  const key = (state: typeof left) =>
+    JSON.stringify([
+      state.items,
+      state.deleted,
+      state.snapshot ? { ...state.snapshot, updatedAt: 0 } : null,
+    ])
+  return key(left) === key(right)
+}
+
+/** Keeps the newest deletion time when local and account tombstones overlap. */
+function combineKorbTombstones(
+  ...values: (KorbTombstones | undefined)[]
+): KorbTombstones {
+  const combined: KorbTombstones = {}
+  for (const value of values) {
+    for (const [id, deletedAt] of Object.entries(value ?? {})) {
+      if (typeof deletedAt !== 'number' || !Number.isFinite(deletedAt)) continue
+      combined[id] = Math.max(combined[id] ?? 0, deletedAt)
+    }
+  }
+  return normalizeKorbTombstones(combined)
 }
 
 const NAV: { id: Filter; label: string }[] = [
@@ -1715,59 +1788,249 @@ function Workspace({
   setPrefsRef.current = setPrefs
   const prefsRef = useRef(prefs)
   prefsRef.current = prefs
-  const pullKorbFromNative = (reconcileAdditions = false) => {
+  const korbSyncBusy = useRef(false)
+  const korbSyncAgain = useRef(false)
+  const korbReady = useRef(false)
+  const korbBase = useRef<KorbItem[] | null>(null)
+  const syncKorbRef = useRef<(source?: 'account' | 'local') => Promise<void>>(
+    async () => {},
+  )
+
+  const readNativeKorb = (): KorbSnapshot | null => {
     const bridge = window.MurekkepNative
-    if (typeof bridge?.korbSnapshot !== 'function') return
+    if (typeof bridge?.korbSnapshot !== 'function') return null
     try {
-      const read = () => {
-        const parsed = normalizeKorbSnapshot(JSON.parse(bridge.korbSnapshot?.() ?? ''))
-        return parsed
-      }
-      let snapshot = read()
-      if (!snapshot) return
-
-      // A laptop can add a product while the phone is closed. Those rows only
-      // exist in account prefs, so copy just the missing names into Room. Rows
-      // already on the phone stay authoritative for quantity and done state.
-      if (reconcileAdditions && typeof bridge.addShoppingItem === 'function') {
-        const nativeNames = new Set(
-          snapshot.items.map((item) => item.name.toLocaleLowerCase('tr-TR')),
-        )
-        const seen = new Set<string>()
-        const missing = prefsRef.current.korbItems.filter((item) => {
-          const key = item.name.toLocaleLowerCase('tr-TR')
-          if (nativeNames.has(key) || seen.has(key)) return false
-          seen.add(key)
-          return true
-        })
-        let added = false
-        for (const item of missing.slice(0, 80)) {
-          const result = bridge.addShoppingItem(item.name)
-          if (!result?.startsWith('ok:')) continue
-          const id = result.slice(3)
-          if (!id) continue
-          if (item.qty > 1) bridge.setKorbItemQty?.(id, item.qty)
-          if (item.done) bridge.setKorbItemDone?.(id, true)
-          added = true
-        }
-        if (added) snapshot = read() ?? snapshot
-      }
-
-      setPrefsRef.current({
-        korbSnapshot: snapshot,
-        korbItems: snapshot.items,
-      })
+      return normalizeKorbSnapshot(JSON.parse(bridge.korbSnapshot() ?? ''))
     } catch {
-      // A native read can fail while Room is opening; the next resume retries.
+      // Room may still be opening; the next resume retries.
+      return null
     }
   }
-  const korbActions = createKorbActions(window.MurekkepNative, () =>
-    pullKorbFromNative(),
-  )
+
+  /** Applies only the changes the merge decided are missing in Room. */
+  const applyKorbActions = (actions: KorbMergeAction[]): boolean => {
+    const bridge = window.MurekkepNative
+    let failed = false
+    const resolved = (result: string | undefined) =>
+      result?.startsWith('ok') === true || result === 'error:missing'
+    for (const action of actions) {
+      if (action.kind === 'add') {
+        if (typeof bridge?.addShoppingItem !== 'function') {
+          failed = true
+          continue
+        }
+        const result = bridge.addShoppingItem(action.item.name)
+        if (!result?.startsWith('ok:')) {
+          failed = true
+          continue
+        }
+        const id = result.slice(3)
+        if (!id) {
+          failed = true
+          continue
+        }
+        if (action.item.qty > 1 && typeof bridge.setKorbItemQty === 'function') {
+          if (!resolved(bridge.setKorbItemQty(id, action.item.qty))) failed = true
+        } else if (action.item.qty > 1) {
+          failed = true
+        }
+        if (action.item.done && typeof bridge.setKorbItemDone === 'function') {
+          if (!resolved(bridge.setKorbItemDone(id, true))) failed = true
+        } else if (action.item.done) {
+          failed = true
+        }
+      } else if (action.kind === 'qty') {
+        if (typeof bridge?.setKorbItemQty !== 'function') {
+          failed = true
+          continue
+        }
+        if (!resolved(bridge.setKorbItemQty(action.id, action.qty))) failed = true
+      } else if (action.kind === 'done') {
+        if (typeof bridge?.setKorbItemDone !== 'function') {
+          failed = true
+          continue
+        }
+        if (!resolved(bridge.setKorbItemDone(action.id, action.done))) failed = true
+      } else {
+        if (typeof bridge?.removeKorbItem !== 'function') {
+          failed = true
+          continue
+        }
+        if (!resolved(bridge.removeKorbItem(action.id))) failed = true
+      }
+    }
+    return failed
+  }
+
+  const syncKorb = async (source: 'account' | 'local' = 'account') => {
+    if (korbSyncBusy.current) {
+      korbSyncAgain.current = true
+      return
+    }
+    korbSyncBusy.current = true
+    try {
+      let account: AccountKorbState | null = null
+      if (source === 'account') {
+        try {
+          const data = await api<{ prefs: Partial<Prefs> | null }>('/api/prefs')
+          account = accountKorbState(data.prefs)
+        } catch {
+          account = null
+        }
+      }
+      // Read local state after the request so an edit made while the request
+      // was in flight is not overwritten by the merge result.
+      const current = prefsRef.current
+      const currentState = {
+        items: current.korbItems,
+        snapshot: current.korbSnapshot,
+        deleted: current.korbDeleted,
+      }
+      const native = readNativeKorb()
+      if (source !== 'account') {
+        account = {
+          items: current.korbItems,
+          snapshot: current.korbSnapshot,
+          deleted: current.korbDeleted,
+        }
+      }
+
+      // Without a server state there is nothing to merge against. Keep the
+      // phone's Room list as the local truth instead of deleting anything.
+      if (!account) {
+        if (native) {
+          const nextState = {
+            items: native.items,
+            snapshot: native,
+            deleted: current.korbDeleted,
+          }
+          if (!sameKorbState(currentState, nextState)) {
+            setPrefsRef.current({
+              korbItems: nextState.items,
+              korbSnapshot: nextState.snapshot,
+              korbDeleted: nextState.deleted,
+            })
+          }
+        }
+        return
+      }
+
+      // The merge base is this device's last fetched account list, not the
+      // phone snapshot: a new row must not look like a deletion on the other
+      // device before it has been seen there.
+      const base =
+        korbBase.current ??
+        // First run after upgrading from a version that had no per-device
+        // base: the cached phone snapshot is the best ancestor available.
+        (native ? current.korbSnapshot?.items ?? null : null)
+      const deleted = combineKorbTombstones(account.deleted, current.korbDeleted)
+      if (!native) {
+        const merged = mergeKorbLists({
+          base,
+          local: current.korbItems,
+          remote: account.items,
+          deleted,
+        })
+        const previousSnapshot = account.snapshot ?? current.korbSnapshot
+        // Keep this as the phone's last published snapshot. Overwriting its
+        // items with a desktop-only change makes the next phone sync mistake a
+        // newly added row for a deletion.
+        const nextSnapshot = previousSnapshot
+        const nextState = {
+          items: merged.items,
+          snapshot: nextSnapshot,
+          deleted: merged.deleted,
+        }
+        if (!sameKorbState(currentState, nextState)) {
+          setPrefsRef.current({
+            korbItems: nextState.items,
+            korbSnapshot: nextState.snapshot,
+            korbDeleted: nextState.deleted,
+          })
+        }
+        if (source === 'account') {
+          writeKorbBase(user.id, account.items)
+          korbBase.current = account.items
+        }
+        return
+      }
+
+      const merged = mergeKorbLists({
+        base,
+        local: native.items,
+        remote: account.items,
+        deleted,
+      })
+      let finalSnapshot = native
+      let failed = false
+      if (merged.actions.length > 0) {
+        failed = applyKorbActions(merged.actions)
+        const after = readNativeKorb()
+        if (!after) failed = true
+        else {
+          finalSnapshot = after
+          const byId = new Map(after.items.map((item) => [item.id, item]))
+          const names = new Set(
+            after.items.map((item) => item.name.toLocaleLowerCase('tr-TR')),
+          )
+          for (const action of merged.actions) {
+            if (action.kind === 'qty' && byId.get(action.id)?.qty !== action.qty) {
+              failed = true
+            } else if (
+              action.kind === 'done' &&
+              byId.get(action.id)?.done !== action.done
+            ) {
+              failed = true
+            } else if (action.kind === 'remove' && byId.has(action.id)) {
+              failed = true
+            } else if (
+              action.kind === 'add' &&
+              !names.has(action.item.name.toLocaleLowerCase('tr-TR'))
+            ) {
+              failed = true
+            }
+          }
+        }
+      }
+      const nextState = {
+        // On a bridge failure keep the desired account list so the next poll
+        // retries it; otherwise Room is authoritative.
+        items: failed ? account.items : finalSnapshot.items,
+        snapshot: finalSnapshot,
+        deleted: merged.deleted,
+      }
+      if (!sameKorbState(currentState, nextState)) {
+        setPrefsRef.current({
+          korbItems: nextState.items,
+          korbSnapshot: nextState.snapshot,
+          korbDeleted: nextState.deleted,
+        })
+      }
+      if (source === 'account' && !failed) {
+        writeKorbBase(user.id, account.items)
+        korbBase.current = account.items
+      }
+    } finally {
+      korbSyncBusy.current = false
+      if (korbSyncAgain.current) {
+        korbSyncAgain.current = false
+        window.setTimeout(() => void syncKorbRef.current('account'), 0)
+      }
+    }
+  }
+  syncKorbRef.current = syncKorb
+  const korbActions = createKorbActions(window.MurekkepNative, () => {
+    void syncKorbRef.current('local')
+  })
   useEffect(() => {
-    pullKorbFromNative()
-    const onNativeSync = () => pullKorbFromNative()
-    const onPrefsLoaded = () => pullKorbFromNative(true)
+    korbBase.current = readKorbBase(user.id)
+    const onNativeSync = () => {
+      if (korbReady.current) void syncKorbRef.current('account')
+    }
+    const onPrefsLoaded = () => {
+      korbReady.current = true
+      void syncKorbRef.current('account')
+    }
     window.addEventListener('murekkep:korb-sync', onNativeSync)
     window.addEventListener('murekkep:prefs-loaded', onPrefsLoaded)
     return () => {
@@ -1797,6 +2060,26 @@ function Workspace({
   const [libraryOpen, setLibraryOpen] = useState(() => activeId !== null)
   const [financeOpen, setFinanceOpen] = useState(false)
   const [shoppingOpen, setShoppingOpen] = useState(false)
+  useEffect(() => {
+    if (!shoppingOpen) return
+    // Both surfaces need the account list while they are open. The phone also
+    // gets native onResume/prefs events; this poll covers the desktop, where a
+    // phone write cannot otherwise reach the page.
+    if (korbReady.current) void syncKorbRef.current('account')
+    const refresh = () => {
+      if (korbReady.current && document.visibilityState === 'visible') {
+        void syncKorbRef.current('account')
+      }
+    }
+    const timer = window.setInterval(refresh, 7000)
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [shoppingOpen])
   const [railOpen, setRailOpen] = useState(false)
   const [settings, setSettings] = useState(false)
   const [syncInfo, setSyncInfo] = useState(false)
@@ -2678,7 +2961,7 @@ function Workspace({
       try {
         const result = bridge.addShoppingItem(clean)
         if (typeof result === 'string' && result.startsWith('ok')) {
-          pullKorbFromNative()
+          void syncKorbRef.current('local')
           toast(`“${clean}” alışveriş listesine eklendi`)
         } else {
           toast('Alışveriş listesine eklenemedi. Lütfen tekrar dene.')
@@ -4110,7 +4393,7 @@ function Workspace({
             onAdd={(name) => {
               const result = window.MurekkepNative?.addShoppingItem?.(name)
               if (result?.startsWith('ok')) {
-                pullKorbFromNative()
+                void syncKorbRef.current('local')
                 return
               }
               setPrefs({ korbItems: addKorbItem(prefs.korbItems, name) })
@@ -4121,7 +4404,11 @@ function Workspace({
                 ? window.MurekkepNative?.setKorbItemDone?.(id, !item.done)
                 : undefined
               if (result?.startsWith('ok')) {
-                pullKorbFromNative()
+                void syncKorbRef.current('local')
+                return
+              }
+              if (result === 'error:missing') {
+                void syncKorbRef.current('local')
                 return
               }
               setPrefs({ korbItems: toggleKorbItem(prefs.korbItems, id) })
@@ -4136,7 +4423,11 @@ function Workspace({
                 ? window.MurekkepNative?.setKorbItemQty?.(id, next.qty)
                 : undefined
               if (result?.startsWith('ok')) {
-                pullKorbFromNative()
+                void syncKorbRef.current('local')
+                return
+              }
+              if (result === 'error:missing') {
+                void syncKorbRef.current('local')
                 return
               }
               setPrefs({
@@ -4144,21 +4435,40 @@ function Workspace({
               })
             }}
             onRemove={(id) => {
+              const removed = prefs.korbItems.find((row) => row.id === id)
               const result = window.MurekkepNative?.removeKorbItem?.(id)
               if (result?.startsWith('ok')) {
-                pullKorbFromNative()
+                void syncKorbRef.current('local')
                 return
               }
-              setPrefs({ korbItems: removeKorbItem(prefs.korbItems, id) })
+              if (result === 'error:missing') {
+                void syncKorbRef.current('local')
+                return
+              }
+              setPrefs({
+                korbItems: removeKorbItem(prefs.korbItems, id),
+                korbDeleted: {
+                  ...prefs.korbDeleted,
+                  [id]: Math.max(Date.now(), removed?.createdAt ?? 0),
+                },
+              })
             }}
             onClearDone={() => {
               const result = window.MurekkepNative?.clearKorbDone?.()
               if (result?.startsWith('ok')) {
-                pullKorbFromNative()
+                void syncKorbRef.current('local')
                 return
+              }
+              const deleted = { ...prefs.korbDeleted }
+              const now = Date.now()
+              for (const item of prefs.korbItems) {
+                if (item.done) {
+                  deleted[item.id] = Math.max(now, item.createdAt)
+                }
               }
               setPrefs({
                 korbItems: clearDoneKorbItems(prefs.korbItems),
+                korbDeleted: deleted,
               })
             }}
             onBack={goHome}

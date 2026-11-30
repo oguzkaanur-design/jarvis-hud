@@ -18,6 +18,8 @@ export type KorbItem = {
   qty: number
   done: boolean
   createdAt: number
+  /** Last mutation time; used to resolve cross-device edits deterministically. */
+  updatedAt: number
   /** Denormalized fields from the native Korb snapshot. */
   unit?: string
   store?: string
@@ -93,6 +95,24 @@ export type KorbSnapshot = {
   history: KorbHistoryItem[]
   stores: { id: string; name: string; color: string }[]
   categories: { id: string; name: string; color: string }[]
+}
+
+/** Deleted item ids, mapped to the deletion time. Tombstones stop resurrection. */
+export type KorbTombstones = Record<string, number>
+
+export const KORB_MAX_TOMBSTONES = 500
+
+/** A native write requested by the three-way merge. */
+export type KorbMergeAction =
+  | { kind: 'qty'; id: string; qty: number }
+  | { kind: 'done'; id: string; done: boolean }
+  | { kind: 'remove'; id: string }
+  | { kind: 'add'; item: KorbItem }
+
+export type KorbMergeResult = {
+  items: KorbItem[]
+  actions: KorbMergeAction[]
+  deleted: KorbTombstones
 }
 
 /**
@@ -229,6 +249,12 @@ const cleanTime = (value: unknown): number =>
     ? value
     : Date.now()
 
+/** A positive stored timestamp, or a fallback such as `createdAt`. */
+const cleanStamp = (value: unknown, fallback: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? value
+    : cleanTime(fallback)
+
 const cleanMoney = (value: unknown): number | undefined => {
   const parsed = Number(value)
   return Number.isFinite(parsed) ? Math.max(0, parsed) : undefined
@@ -271,12 +297,14 @@ export function normalizeKorbItems(value: unknown): KorbItem[] {
     const id = cleanId(row.id) || newId()
     if (seen.has(id)) continue
     seen.add(id)
+    const createdAt = cleanTime(row.createdAt ?? row.addedAt)
     items.push({
       id,
       name,
       qty: cleanQty(row.qty),
       done: row.done === true,
-      createdAt: cleanTime(row.createdAt ?? row.addedAt),
+      createdAt,
+      updatedAt: cleanStamp(row.updatedAt, createdAt),
       unit: typeof row.unit === 'string' ? row.unit.slice(0, 24) : undefined,
       store: cleanName(row.store) || undefined,
       category: cleanName(row.category) || undefined,
@@ -410,6 +438,152 @@ export function normalizeKorbSnapshot(value: unknown): KorbSnapshot | null {
   }
 }
 
+/** Keeps only well-formed deletion tombstones, newest first. */
+export function normalizeKorbTombstones(value: unknown): KorbTombstones {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const rows = Object.entries(value as Record<string, unknown>)
+    .filter(
+      ([id, deletedAt]) =>
+        /^[A-Za-z0-9_-]{1,80}$/.test(id) &&
+        typeof deletedAt === 'number' &&
+        Number.isFinite(deletedAt) &&
+        deletedAt > 0,
+    )
+    .sort((left, right) => (right[1] as number) - (left[1] as number))
+    .slice(0, KORB_MAX_TOMBSTONES)
+  return Object.fromEntries(rows) as KorbTombstones
+}
+
+/**
+ * Three-way merge for the shared Korb list.
+ *
+ * - base: this device's last observed account list (null on a new device)
+ * - local: the list on this device (native Room on the phone, prefs on desktop)
+ * - remote: the list in the account prefs (what the other device wrote)
+ *
+ * A deletion is terminal and wins over an edit. For a conflicting quantity or
+ * done edit, the newer `updatedAt` wins; otherwise a field the other side did
+ * not touch is preserved. Remote-only rows are added unless their id carries a
+ * deletion tombstone. The base snapshot is what lets a missing local row be
+ * recognised as a deletion; without it, a tombstone is the only deletion proof.
+ */
+export function mergeKorbLists({
+  base,
+  local,
+  remote,
+  deleted,
+}: {
+  base: KorbItem[] | null
+  local: KorbItem[]
+  remote: KorbItem[]
+  deleted?: KorbTombstones
+}): KorbMergeResult {
+  const baseItems = base === null ? null : normalizeKorbItems(base)
+  const localItems = normalizeKorbItems(local)
+  const remoteItems = normalizeKorbItems(remote)
+  const tombstones = normalizeKorbTombstones(deleted)
+  const now = Date.now()
+  const baseById = new Map(baseItems?.map((item) => [item.id, item]))
+  const localById = new Map(localItems.map((item) => [item.id, item]))
+  const remoteById = new Map(remoteItems.map((item) => [item.id, item]))
+  const items: KorbItem[] = []
+  const actions: KorbMergeAction[] = []
+
+  const markDeleted = (id: string, createdAt = 0) => {
+    // Include the item's creation time so a phone clock that is ahead cannot
+    // make a stale row look newer than the deletion.
+    tombstones[id] = Math.max(tombstones[id] ?? 0, now, createdAt)
+  }
+
+  const ids = [
+    ...localItems.map((item) => item.id),
+    ...remoteItems.map((item) => item.id).filter((id) => !localById.has(id)),
+    ...(baseItems ?? [])
+      .map((item) => item.id)
+      .filter((id) => !localById.has(id) && !remoteById.has(id)),
+  ]
+
+  for (const id of ids) {
+    const localItem = localById.get(id)
+    const remoteItem = remoteById.get(id)
+    const baseItem = baseById.get(id)
+    const deletedAt = tombstones[id]
+
+    if (deletedAt) {
+      const newestCreatedAt = Math.max(
+        localItem?.createdAt ?? 0,
+        remoteItem?.createdAt ?? 0,
+      )
+      // SQLite can reuse an id after a database reset; a genuinely newer row
+      // is not the item the tombstone was written for.
+      if (newestCreatedAt > deletedAt) delete tombstones[id]
+      else {
+        if (localItem) actions.push({ kind: 'remove', id })
+        continue
+      }
+    }
+
+    if (localItem && !remoteItem) {
+      if (baseItem) {
+        markDeleted(id, localItem.createdAt)
+        actions.push({ kind: 'remove', id })
+        continue
+      }
+      items.push(localItem)
+      continue
+    }
+
+    if (!localItem && remoteItem) {
+      if (baseItem) {
+        // The phone deleted this row; never let the stale account copy win.
+        markDeleted(id, remoteItem.createdAt)
+        continue
+      }
+      items.push(remoteItem)
+      actions.push({ kind: 'add', item: remoteItem })
+      continue
+    }
+
+    if (!localItem && !remoteItem) {
+      if (baseItem) markDeleted(id, baseItem.createdAt)
+      continue
+    }
+    if (!localItem || !remoteItem) continue
+
+    let qty = localItem.qty
+    let done = localItem.done
+    if (baseItem) {
+      if (
+        remoteItem.qty !== baseItem.qty &&
+        (localItem.qty === baseItem.qty || remoteItem.updatedAt > localItem.updatedAt)
+      ) {
+        qty = remoteItem.qty
+      }
+      if (
+        remoteItem.done !== baseItem.done &&
+        (localItem.done === baseItem.done || remoteItem.updatedAt > localItem.updatedAt)
+      ) {
+        done = remoteItem.done
+      }
+    }
+
+    items.push({
+      ...localItem,
+      qty,
+      done,
+      updatedAt: Math.max(localItem.updatedAt, remoteItem.updatedAt),
+    })
+    if (qty !== localItem.qty) actions.push({ kind: 'qty', id, qty })
+    if (done !== localItem.done) actions.push({ kind: 'done', id, done })
+  }
+
+  return {
+    items: items.slice(0, KORB_MAX_ITEMS),
+    actions,
+    deleted: normalizeKorbTombstones(tombstones),
+  }
+}
+
 const keyOf = (name: string): string => name.toLocaleLowerCase('tr-TR')
 
 /**
@@ -425,7 +599,12 @@ export function addKorbItem(items: KorbItem[], name: string): KorbItem[] {
   if (existing) {
     return list.map((item) =>
       item.id === existing.id
-        ? { ...item, done: false, qty: Math.min(99, item.qty + 1) }
+        ? {
+            ...item,
+            done: false,
+            qty: Math.min(99, item.qty + 1),
+            updatedAt: Date.now(),
+          }
         : item,
     )
   }
@@ -436,6 +615,7 @@ export function addKorbItem(items: KorbItem[], name: string): KorbItem[] {
       qty: 1,
       done: false,
       createdAt: Date.now(),
+      updatedAt: Date.now(),
     },
     ...list,
   ].slice(0, KORB_MAX_ITEMS)
@@ -443,7 +623,7 @@ export function addKorbItem(items: KorbItem[], name: string): KorbItem[] {
 
 export function toggleKorbItem(items: KorbItem[], id: string): KorbItem[] {
   return normalizeKorbItems(items).map((item) =>
-    item.id === id ? { ...item, done: !item.done } : item,
+    item.id === id ? { ...item, done: !item.done, updatedAt: Date.now() } : item,
   )
 }
 
@@ -454,7 +634,11 @@ export function changeKorbQty(
 ): KorbItem[] {
   return normalizeKorbItems(items).map((item) =>
     item.id === id
-      ? { ...item, qty: Math.min(99, Math.max(1, item.qty + delta)) }
+      ? {
+          ...item,
+          qty: Math.min(99, Math.max(1, item.qty + delta)),
+          updatedAt: Date.now(),
+        }
       : item,
   )
 }

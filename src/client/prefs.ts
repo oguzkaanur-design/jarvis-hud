@@ -5,8 +5,10 @@ import { api } from './api'
 import {
   normalizeKorbItems,
   normalizeKorbSnapshot,
+  normalizeKorbTombstones,
   type KorbItem,
   type KorbSnapshot,
+  type KorbTombstones,
 } from './korb'
 import type { SearchLetters } from './search'
 import {
@@ -49,6 +51,8 @@ export type Prefs = {
   korbItems: KorbItem[]
   /** Native Korb read model, mirrored into the account for the desktop. */
   korbSnapshot?: KorbSnapshot
+  /** Deleted Korb item ids; keeps a phone deletion from resurrecting a row. */
+  korbDeleted: KorbTombstones
 }
 
 export const THEMES: {
@@ -81,6 +85,7 @@ const DEFAULTS: Prefs = {
   aiProvider: 'auto',
   city: 'munich',
   korbItems: [],
+  korbDeleted: {},
 }
 const KEY = 'murekkep.prefs.v1'
 
@@ -98,6 +103,7 @@ function read(): Prefs {
       pinnedCommands: normalizePinnedCommands(stored.pinnedCommands),
       korbItems: normalizeKorbItems(stored.korbItems),
       korbSnapshot: normalizeKorbSnapshot(stored.korbSnapshot) ?? undefined,
+      korbDeleted: normalizeKorbTombstones(stored.korbDeleted),
       hud: normalizeLayout(stored.hud) ?? undefined,
     })
   } catch {
@@ -119,15 +125,26 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
     let live = true
     void api<{ prefs: Partial<Prefs> | null }>('/api/prefs')
       .then((data) => {
-        if (!live || !data.prefs) return
+        if (!live) return
+        if (!data.prefs) {
+          // The first read is complete even when the account has no prefs yet;
+          // Korb may start syncing instead of waiting forever for this event.
+          window.setTimeout(
+            () => window.dispatchEvent(new Event('murekkep:prefs-loaded')),
+            0,
+          )
+          return
+        }
         const korbItems = normalizeKorbItems(data.prefs.korbItems)
         const korbSnapshot = normalizeKorbSnapshot(data.prefs.korbSnapshot)
+        const korbDeleted = normalizeKorbTombstones(data.prefs.korbDeleted)
         const stored = {
           ...DEFAULTS,
           ...data.prefs,
           pinnedCommands: normalizePinnedCommands(data.prefs.pinnedCommands),
           korbItems,
           korbSnapshot: korbSnapshot ?? undefined,
+          korbDeleted,
         }
         const merged = migrateThemePreference(stored)
         // A device that arranged the cockpit before layout sync keeps its
@@ -144,12 +161,20 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
         const snapshotChanged =
           JSON.stringify(korbSnapshot) !==
           JSON.stringify(data.prefs.korbSnapshot ?? null)
+        const deletedChanged =
+          JSON.stringify(korbDeleted) !==
+          JSON.stringify(
+            data.prefs.korbDeleted && typeof data.prefs.korbDeleted === 'object'
+              ? data.prefs.korbDeleted
+              : {},
+          )
         const migrated =
           merged.theme !== stored.theme ||
           merged.themeMigration !== stored.themeMigration ||
           hudChanged ||
           korbChanged ||
-          snapshotChanged
+          snapshotChanged ||
+          deletedChanged
         // A migrated server value must be written back. Otherwise remember
         // the server value so the debounced sync does not echo it unchanged.
         synced.current = JSON.stringify(migrated ? stored : merged)
@@ -158,6 +183,7 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
           pinnedCommands: stored.pinnedCommands,
           korbItems,
           korbSnapshot: korbSnapshot ?? undefined,
+          korbDeleted,
           hud,
         })
         // The native Korb bridge must win over an older account snapshot; the

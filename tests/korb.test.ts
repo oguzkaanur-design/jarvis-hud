@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import {
   createKorbActions,
+  mergeKorbLists,
   normalizeKorbItems,
   normalizeKorbSnapshot,
+  normalizeKorbTombstones,
+  type KorbItem,
 } from '../src/client/korb'
 import type { KorbWriteBridge } from '../src/client/korb'
 
@@ -250,5 +253,147 @@ describe('native Korb writes', () => {
     result = 'ok'
     expect(actions.addPantry(draft)).toBe(true)
     expect(refreshes).toBe(1)
+  })
+})
+
+describe('Korb three-way merge', () => {
+  const item = (
+    id: string,
+    name: string,
+    options: Partial<KorbItem> = {},
+  ): KorbItem => ({
+    id,
+    name,
+    qty: 1,
+    done: false,
+    createdAt: 1_000,
+    updatedAt: 1_000,
+    ...options,
+  })
+
+  test('applies a newer account quantity to the phone', () => {
+    const base = [item('milk', 'Süt')]
+    const local = [item('milk', 'Süt')]
+    const remote = [item('milk', 'Süt', { qty: 3, updatedAt: 2_000 })]
+
+    const merged = mergeKorbLists({ base, local, remote })
+
+    expect(merged.items[0]?.qty).toBe(3)
+    expect(merged.items[0]?.updatedAt).toBe(2_000)
+    expect(merged.actions).toEqual([{ kind: 'qty', id: 'milk', qty: 3 }])
+  })
+
+  test('keeps concurrent different-field edits from both devices', () => {
+    const base = [item('milk', 'Süt')]
+    const local = [item('milk', 'Süt', { qty: 2, updatedAt: 3_000 })]
+    const remote = [item('milk', 'Süt', { done: true, updatedAt: 2_000 })]
+
+    const merged = mergeKorbLists({ base, local, remote })
+
+    expect(merged.items[0]).toMatchObject({ qty: 2, done: true })
+    expect(merged.actions).toEqual([{ kind: 'done', id: 'milk', done: true }])
+  })
+
+  test('uses the newer edit when both devices changed the same field', () => {
+    const base = [item('milk', 'Süt')]
+
+    const remoteWins = mergeKorbLists({
+      base,
+      local: [item('milk', 'Süt', { qty: 2, updatedAt: 2_000 })],
+      remote: [item('milk', 'Süt', { qty: 4, updatedAt: 3_000 })],
+    })
+    expect(remoteWins.items[0]?.qty).toBe(4)
+    expect(remoteWins.actions).toEqual([{ kind: 'qty', id: 'milk', qty: 4 }])
+
+    const localWins = mergeKorbLists({
+      base,
+      local: [item('milk', 'Süt', { qty: 4, updatedAt: 4_000 })],
+      remote: [item('milk', 'Süt', { qty: 2, updatedAt: 3_000 })],
+    })
+    expect(localWins.items[0]?.qty).toBe(4)
+    expect(localWins.actions).toEqual([])
+  })
+
+  test('records a phone deletion instead of re-adding the account copy', () => {
+    const base = [item('milk', 'Süt')]
+    const merged = mergeKorbLists({
+      base,
+      local: [],
+      remote: [item('milk', 'Süt')],
+    })
+
+    expect(merged.items).toEqual([])
+    expect(merged.deleted.milk).toBeGreaterThan(0)
+    expect(merged.actions).toEqual([])
+
+    const desktop = mergeKorbLists({
+      base: [item('milk', 'Süt')],
+      local: [item('milk', 'Süt')],
+      remote: [],
+      deleted: merged.deleted,
+    })
+    expect(desktop.items).toEqual([])
+    expect(desktop.actions).toEqual([{ kind: 'remove', id: 'milk' }])
+  })
+
+  test('treats a desktop deletion as terminal too', () => {
+    const merged = mergeKorbLists({
+      base: [item('milk', 'Süt')],
+      local: [],
+      remote: [item('milk', 'Süt')],
+    })
+
+    expect(merged.items).toEqual([])
+    expect(merged.deleted.milk).toBeGreaterThan(0)
+  })
+
+  test('keeps a tombstone when both devices already removed the row', () => {
+    const merged = mergeKorbLists({
+      base: [item('milk', 'Süt')],
+      local: [],
+      remote: [],
+    })
+
+    expect(merged.items).toEqual([])
+    expect(merged.deleted.milk).toBeGreaterThan(0)
+    expect(merged.actions).toEqual([])
+  })
+
+  test('adds a remote-only row but still blocks it after a tombstone', () => {
+    const base: KorbItem[] = []
+    const remote = [item('bread', 'Ekmek', { createdAt: 5_000, updatedAt: 5_000 })]
+
+    const added = mergeKorbLists({ base, local: [], remote })
+    expect(added.items.map((row) => row.name)).toEqual(['Ekmek'])
+    expect(added.actions).toEqual([
+      { kind: 'add', item: remote[0] as KorbItem },
+    ])
+
+    const afterDelete = mergeKorbLists({
+      base,
+      local: [],
+      remote,
+      deleted: { bread: 6_000 },
+    })
+    expect(afterDelete.items).toEqual([])
+    expect(afterDelete.actions).toEqual([])
+  })
+
+  test('adds an account-only row without a base snapshot', () => {
+    const remote = [item('bread', 'Ekmek')]
+    const merged = mergeKorbLists({ base: null, local: [], remote })
+
+    expect(merged.items.map((row) => row.name)).toEqual(['Ekmek'])
+    expect(merged.actions[0]).toMatchObject({ kind: 'add' })
+  })
+
+  test('cleans malformed tombstones and caps their count', () => {
+    expect(normalizeKorbTombstones({ milk: 2_000, bad: 'x', 'bad id': 1 })).toEqual({
+      milk: 2_000,
+    })
+    const many = Object.fromEntries(
+      Array.from({ length: 550 }, (_, index) => [`id-${index}`, 2_000 + index]),
+    )
+    expect(Object.keys(normalizeKorbTombstones(many))).toHaveLength(500)
   })
 })

@@ -431,7 +431,7 @@ export function KorbScreen({
     (item) => item.expiry !== null && item.expiry >= today && item.expiry <= inAWeek,
   )
   const syncHint = snapshot
-    ? `${snapshot.items.length} liste · ${pantry.length} kiler · ${money.length} cebim kaydı`
+    ? `${items.length} liste · ${pantry.length} kiler · ${money.length} cebim kaydı`
     : 'Telefon Korb’u henüz bağlanmadı'
 
   const submit = (event: FormEvent) => {
@@ -999,7 +999,7 @@ export function KorbScreen({
 
       <footer className="korb__foot">
         {actions
-          ? 'Liste, Kiler, Pfand ve Cebim değişiklikleri doğrudan telefonda Korb’un Room veritabanına yazılır; pano her işlemden sonra güncel veriyi yeniden okur.'
+          ? 'Liste değişiklikleri telefon ve masaüstü arasında iki yönlü eşitlenir; silinen ürün geri gelmez. Kiler, Pfand ve Cebim doğrudan telefonda Korb’un Room veritabanına yazılır.'
           : 'Liste Jarvis hesabında düzenlenir. Kiler, Pfand ve Cebim’i düzenlemek için birleşik Jarvis + Korb APK’sını kullan.'}
       </footer>
     </div>
