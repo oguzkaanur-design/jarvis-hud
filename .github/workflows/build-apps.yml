@@ -1,0 +1,63 @@
+name: Mürekkep paketleri
+
+# Telefon (APK) ve Windows (kurulum .exe) çıktılarını GitHub'ın kendi
+# makinelerinde üretir; yerel Android SDK ya da Windows gerekmez.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: SDK bileşenleri
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: APK derle
+        run: bash android/build.sh
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Murekkep-APK
+          path: artifacts/Murekkep-*.apk
+          if-no-files-found: error
+
+  windows:
+    name: Windows kurulum
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Bağımlılıklar
+        working-directory: desktop
+        run: npm install
+
+      - name: Kurulum dosyasını üret
+        working-directory: desktop
+        run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Murekkep-Windows
+          path: desktop/release/*.exe
+          if-no-files-found: error

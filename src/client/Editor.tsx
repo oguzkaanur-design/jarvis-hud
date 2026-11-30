@@ -1,0 +1,2316 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal, flushSync } from 'react-dom'
+import type { Attachment, InkStroke, Note, NoteColor } from '../shared/types'
+import { AttachmentStrip, useAttachments } from './Attachments'
+import { VoiceInputModal } from './VoiceInput'
+import { ShareLinksModal } from './ShareLinks'
+import { ReminderModal } from './ReminderModal'
+import {
+  remindersAvailable,
+  reminderFor,
+  reminderLabel,
+} from './reminders'
+import { selectionMarkdown } from './blockSnippet'
+import { desktop } from './desktop'
+import {
+  copyText,
+  downloadBlob,
+  downloadText,
+  noteToMarkdown,
+  noteToText,
+  safeFilename,
+  shareNote,
+} from './export'
+import { AiEditorModal } from './AiEditor'
+import { VersionHistoryModal } from './History'
+import { InkCanvas } from './InkCanvas'
+import { INK_COLORS, INK_WIDTHS, inkToDataUrl } from './ink'
+import { renderMarkdown, wikiLinks } from './markdown'
+import { RichBody } from './RichBody'
+import type { AiProvider } from './prefs'
+import { fold, wordHits, type SearchLetters } from './search'
+import { PageColorModal, SheetStyleModal } from './SheetStyle'
+import type { SyncStatus } from './useNotes'
+
+const COLORS: { id: NoteColor; label: string }[] = [
+  { id: 'none', label: 'Varsayılan' },
+  { id: 'sand', label: 'Kum' },
+  { id: 'rose', label: 'Gül' },
+  { id: 'mint', label: 'Nane' },
+  { id: 'sky', label: 'Gökyüzü' },
+  { id: 'lilac', label: 'Lila' },
+  { id: 'lemon', label: 'Limon' },
+  { id: 'slate', label: 'Füme' },
+]
+
+/** Preset text colours; the note stores the hex value in a small marker. */
+const TEXT_COLORS = [
+  { label: 'Kırmızı', value: '#c0392b' },
+  { label: 'Turuncu', value: '#d35400' },
+  { label: 'Altın', value: '#b7791f' },
+  { label: 'Yeşil', value: '#1e8449' },
+  { label: 'Turkuaz', value: '#0e7490' },
+  { label: 'Mavi', value: '#1f618d' },
+  { label: 'Mor', value: '#6c3483' },
+  { label: 'Pembe', value: '#a93262' },
+  { label: 'Gri', value: '#5d6d7e' },
+]
+
+type ViewId = 'note' | 'ink'
+
+/** One formatted view: the note looks like the preview while you edit it. */
+const VIEWS: { id: ViewId; label: string }[] = [
+  { id: 'note', label: 'Not' },
+  { id: 'ink', label: 'Çizim' },
+]
+
+type Props = {
+  note: Note
+  /** A query handed over from the all-notes search panel. */
+  initialFind?: string
+  status: SyncStatus
+  penOnly: boolean
+  onPenOnlyChange: (value: boolean) => void
+  onBack: () => void
+  onChange: (
+    patch: Partial<Note>,
+    options?: { forceVersion?: boolean },
+  ) => void
+  onPurge: () => void
+  onToast: (message: string) => void
+  /** Saves the current selection as a reusable block. */
+  onSaveBlock: (text: string) => void
+  autoContrast: boolean
+  noteScale: number
+  onNoteScale: (value: number) => void
+  /** Shared-letter threshold for the find bar's similar words. */
+  searchLetters: SearchLetters
+  onSearchLetters: (value: SearchLetters) => void
+  aiProvider: AiProvider
+  /** Every live note, so [[links]] and backlinks can be resolved. */
+  notes: Note[]
+  onOpenNote: (id: string) => void
+  /** Opens the note named in a [[link]], creating it when it does not exist. */
+  onOpenLink: (title: string) => void
+}
+
+function Popover({
+  label,
+  title,
+  wide = false,
+  children,
+}: {
+  label: React.ReactNode
+  title: string
+  wide?: boolean
+  children: (close: () => void) => React.ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const host = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: PointerEvent) => {
+      if (!host.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  return (
+    <div className="popover-host" ref={host}>
+      <button
+        type="button"
+        className={wide ? 'icon-btn icon-btn--wide' : 'icon-btn'}
+        title={title}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        {label}
+      </button>
+      {open && <div className="popover">{children(() => setOpen(false))}</div>}
+    </div>
+  )
+}
+
+/** Searchable note picker for [[links]]; safer than a free-text prompt. */
+function LinkPicker({
+  notes,
+  onPick,
+  onClose,
+}: {
+  notes: Note[]
+  onPick: (title: string) => void
+  onClose: () => void
+}) {
+  const [query, setQuery] = useState('')
+  const needle = fold(query.trim())
+  const matches = useMemo(() => {
+    const unique = new Map<string, Note>()
+    for (const note of notes) {
+      if (note.deleted) continue
+      const title = note.title.trim()
+      if (!title) continue
+      const key = fold(title)
+      if (!unique.has(key)) unique.set(key, note)
+    }
+    return [...unique.values()]
+      .filter((note) => !needle || fold(note.title).includes(needle))
+      .sort((left, right) =>
+        left.title.localeCompare(right.title, 'tr'),
+      )
+      .slice(0, 10)
+  }, [needle, notes])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const typed = query.trim()
+  const exact = matches.some(
+    (note) => fold(note.title.trim()) === fold(typed),
+  )
+
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label="Not bağlantısı">
+      <button className="modal__scrim" aria-label="Kapat" onClick={onClose} />
+      <div className="modal__card link-picker">
+        <header className="modal__head">
+          <h2>Nota bağlan</h2>
+          <button className="icon-btn" type="button" onClick={onClose} aria-label="Kapat">
+            ×
+          </button>
+        </header>
+        <div className="modal__body">
+          <input
+            className="link-picker__search"
+            autoFocus
+            value={query}
+            placeholder="Not adı ara…"
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                const pick = matches[0]?.title.trim() || typed
+                if (pick) onPick(pick)
+              }
+            }}
+          />
+          <div className="link-picker__list">
+            {matches.map((note) => (
+              <button
+                key={note.id}
+                type="button"
+                onClick={() => onPick(note.title.trim())}
+              >
+                <span>{note.title.trim()}</span>
+                <small>{note.folder || 'Not'}</small>
+              </button>
+            ))}
+            {typed && !exact && (
+              <button
+                type="button"
+                className="link-picker__new"
+                onClick={() => onPick(typed)}
+              >
+                <span>“{typed}” adlı yeni not oluştur</span>
+                <small>Bağlantı yeni nota gider</small>
+              </button>
+            )}
+            {!matches.length && !typed && (
+              <p className="ai-note">Henüz bağlanacak bir not yok.</p>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function NoteEditor({
+  note,
+  initialFind = '',
+  status,
+  penOnly,
+  onPenOnlyChange,
+  onBack,
+  onChange,
+  onPurge,
+  onToast,
+  onSaveBlock,
+  autoContrast,
+  noteScale,
+  onNoteScale,
+  searchLetters,
+  onSearchLetters,
+  aiProvider,
+  notes,
+  onOpenNote,
+  onOpenLink,
+}: Props) {
+  const [view, setView] = useState<ViewId>(
+    note.ink.length && !note.body ? 'ink' : 'note',
+  )
+  const [revision, setRevision] = useState(0)
+  const [pdfBusy, setPdfBusy] = useState(false)
+  const [tagDraft, setTagDraft] = useState('')
+  const [inkTool, setInkTool] = useState<'pen' | 'marker' | 'eraser'>('pen')
+  const [inkColor, setInkColor] = useState(INK_COLORS[0]!)
+  const [inkWidth, setInkWidth] = useState(INK_WIDTHS[1]!.value)
+  const [redo, setRedo] = useState<InkStroke[]>([])
+  const [printInk, setPrintInk] = useState<string | undefined>(undefined)
+  const [uploading, setUploading] = useState(false)
+  const [findOpen, setFindOpen] = useState(() => Boolean(initialFind.trim()))
+  const [findQuery, setFindQuery] = useState(initialFind)
+  const [findReplace, setFindReplace] = useState('')
+  const [findAt, setFindAt] = useState(0)
+  const [colorOpen, setColorOpen] = useState(false)
+  const [formatOpen, setFormatOpen] = useState(false)
+  /** Text offsets survive the editor's blur repaint (native colour picker). */
+  const savedSelection = useRef<{ start: number; end: number } | null>(null)
+  const pickingColor = useRef(false)
+  const undoSteps = useRef<string[]>([])
+  const redoSteps = useRef<string[]>([])
+  const lastHistoryPush = useRef(0)
+  const [canUndo, setCanUndo] = useState(false)
+  const [canRedo, setCanRedo] = useState(false)
+
+  const titleRef = useRef<HTMLInputElement>(null)
+  const bodyRef = useRef<HTMLDivElement | null>(null)
+  /** Selection survives the menu click, which moves focus away from the body. */
+  const selectedText = useRef('')
+  const findRef = useRef<HTMLInputElement>(null)
+  const imageInput = useRef<HTMLInputElement>(null)
+  const pdfInput = useRef<HTMLInputElement>(null)
+  const locked = note.deleted
+  const [panel, setPanel] = useState<
+    'style' | 'color' | 'history' | 'ai' | null
+  >(
+    null,
+  )
+  /** When set, the AI modal edits only this range instead of the whole note. */
+  const [aiScope, setAiScope] = useState<{
+    start: number
+    end: number
+    text: string
+  } | null>(null)
+  const [linkOpen, setLinkOpen] = useState(false)
+  const [voiceOpen, setVoiceOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
+  const [reminderOpen, setReminderOpen] = useState(false)
+  const [zen, setZen] = useState(false)
+  const [sourceMode, setSourceMode] = useState(() => {
+    try {
+      return window.localStorage.getItem('murekkep.source-mode') === '1'
+    } catch {
+      return false
+    }
+  })
+  const sourceRef = useRef<HTMLTextAreaElement>(null)
+  const sourceSelection = useRef<{ start: number; end: number } | null>(null)
+  const styled = note.template !== 'blank' || note.pageColor !== 'default'
+
+  const { attachments, upload, remove } = useAttachments(
+    note.id,
+    true,
+    onToast,
+  )
+
+  useEffect(() => {
+    selectedText.current = ''
+    savedSelection.current = null
+    sourceSelection.current = null
+    setAiScope(null)
+  }, [note.id])
+
+  useEffect(() => {
+    const remember = () => {
+      const selection = window.getSelection()
+      const element = bodyRef.current
+      if (
+        !element ||
+        !selection ||
+        selection.isCollapsed ||
+        !selection.rangeCount
+      )
+        return
+      const range = selection.getRangeAt(0)
+      if (!element.contains(range.commonAncestorContainer)) return
+      const offsets = offsetsOf(range)
+      if (offsets) savedSelection.current = offsets
+      const text = selection.toString().trim()
+      if (text) selectedText.current = text
+    }
+    document.addEventListener('selectionchange', remember)
+    return () => document.removeEventListener('selectionchange', remember)
+  }, [])
+
+  const runPrint = () => {
+    if (desktop) {
+      desktop.print()
+      return
+    }
+    try {
+      window.print()
+    } catch {
+      onToast('Tarayıcı yazdırma penceresini engelledi. PDF olarak indirebilirsin.')
+    }
+  }
+
+  /**
+   * Builds the print sheet first, then asks for the dialog in the same click.
+   * Embedded previews can block the dialog silently; the sheet stays open with
+   * its own Print and PDF actions instead of the button doing nothing.
+   */
+  const startPrint = () => {
+    flushSync(() => setPrintInk(note.ink.length ? inkToDataUrl(note.ink) : ''))
+    runPrint()
+  }
+
+  const startPrintRef = useRef(startPrint)
+  startPrintRef.current = startPrint
+
+  useEffect(() => {
+    const onPrint = () => startPrintRef.current()
+    window.addEventListener('murekkep:print', onPrint)
+    return () => window.removeEventListener('murekkep:print', onPrint)
+  }, [])
+
+  /** A real PDF file, built in the browser; works without a print dialog. */
+  const exportPdf = async () => {
+    if (pdfBusy) return
+    if (desktop) {
+      setPrintInk(note.ink.length ? inkToDataUrl(note.ink) : '')
+      return
+    }
+    setPdfBusy(true)
+    onToast('PDF hazırlanıyor…')
+    try {
+      const { buildNotePdf } = await import('./pdf')
+      const blob = await buildNotePdf(
+        note,
+        attachments,
+        note.ink.length ? inkToDataUrl(note.ink) : undefined,
+        noteScale,
+      )
+      downloadBlob(safeFilename(note, 'pdf'), blob)
+      onToast('PDF indirildi')
+    } catch (cause) {
+      onToast(cause instanceof Error ? cause.message : 'PDF oluşturulamadı')
+    } finally {
+      setPdfBusy(false)
+    }
+  }
+
+  const toggleZen = (next: boolean) => {
+    setZen(next)
+    try {
+      if (next) void document.documentElement.requestFullscreen?.()
+      else if (document.fullscreenElement) void document.exitFullscreen()
+    } catch {
+      // Fullscreen is a bonus; the compact layout still applies.
+    }
+  }
+
+  useEffect(() => {
+    const onChange = () => {
+      if (!document.fullscreenElement) setZen(false)
+    }
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
+
+  useEffect(() => {
+    if (!note.title && !note.body && !note.ink.length) titleRef.current?.focus()
+    // The editor is keyed by note id, so this runs once per note.
+  }, [])
+
+  useEffect(() => {
+    if (printInk === undefined) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPrintInk(undefined)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [printInk])
+
+  const words = note.body.trim() ? note.body.trim().split(/\s+/).length : 0
+
+  const matches = useMemo(() => {
+    if (!findQuery) return [] as number[]
+    const haystack = note.body.toLocaleLowerCase('tr')
+    const needle = findQuery.toLocaleLowerCase('tr')
+    const found: number[] = []
+    let index = haystack.indexOf(needle)
+    while (index !== -1) {
+      found.push(index)
+      index = haystack.indexOf(needle, index + Math.max(1, needle.length))
+    }
+    return found
+  }, [note.body, findQuery])
+
+  const refreshHistory = () => {
+    setCanUndo(undoSteps.current.length > 0)
+    setCanRedo(redoSteps.current.length > 0)
+  }
+
+  /**
+   * Saves the previous body before a change. Typing within a short pause is
+   * grouped, so one undo removes a whole burst instead of a single letter.
+   */
+  const commitBody = (next: string, force = false) => {
+    const prev = note.body
+    if (next === prev) return
+    const now = Date.now()
+    if (force || now - lastHistoryPush.current > 650) {
+      undoSteps.current.push(prev)
+      if (undoSteps.current.length > 40) undoSteps.current.shift()
+      lastHistoryPush.current = now
+    }
+    redoSteps.current = []
+    refreshHistory()
+    onChange({ body: next })
+  }
+
+  const undoBody = () => {
+    const previous = undoSteps.current.pop()
+    if (previous === undefined) return
+    redoSteps.current.push(note.body)
+    lastHistoryPush.current = 0
+    refreshHistory()
+    onChange({ body: previous })
+    setRevision((value) => value + 1)
+  }
+
+  const redoBody = () => {
+    const next = redoSteps.current.pop()
+    if (next === undefined) return
+    undoSteps.current.push(note.body)
+    lastHistoryPush.current = 0
+    refreshHistory()
+    onChange({ body: next })
+    setRevision((value) => value + 1)
+  }
+
+  /** Opens the AI panel for the whole note or for the current selection. */
+  const openAi = (selectionOnly: boolean) => {
+    if (!selectionOnly) {
+      setAiScope(null)
+      setPanel('ai')
+      return
+    }
+
+    if (sourceMode) {
+      const picked = sourceSelection.current
+      const text = picked
+        ? note.body.slice(picked.start, picked.end)
+        : ''
+      if (!picked || !text.trim()) {
+        onToast('Önce AI ile düzenlenecek metni seç.')
+        return
+      }
+      setAiScope({ ...picked, text })
+    } else {
+      const saved = savedSelection.current
+      const text = selectedText.current.trim()
+      if (!saved || !text) {
+        onToast('Önce AI ile düzenlenecek metni seç.')
+        return
+      }
+      setAiScope({ ...saved, text })
+    }
+    setPanel('ai')
+  }
+
+  /** Writes the AI result back to the whole note or just the saved range. */
+  const applyAi = (text: string) => {
+    if (!aiScope) {
+      // Force a history step so one tap of Geri al restores the note.
+      commitBody(text, true)
+      setRevision((value) => value + 1)
+    } else if (sourceMode) {
+      commitBody(
+        note.body.slice(0, aiScope.start) +
+          text +
+          note.body.slice(aiScope.end),
+        true,
+      )
+      setRevision((value) => value + 1)
+    } else {
+      const element = bodyRef.current
+      const range = element ? rangeFromOffsets(element, aiScope) : null
+      if (!element || !range) {
+        onToast('Seçim kayboldu; metni yeniden seçip dene.')
+        return
+      }
+      element.focus()
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+      document.execCommand('insertHTML', false, renderMarkdown(text))
+      element.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    setPanel(null)
+    setAiScope(null)
+    onToast('AI düzenlemesi uygulandı')
+  }
+
+  /** Links this note makes, with a target id when the note already exists. */
+  const outgoing = useMemo(() => {
+    const byTitle = new Map<string, Note>()
+    for (const item of notes) {
+      if (item.deleted || !item.title.trim()) continue
+      const key = fold(item.title.trim())
+      if (!byTitle.has(key)) byTitle.set(key, item)
+    }
+    return wikiLinks(note.body).map((name) => {
+      const target = byTitle.get(fold(name.trim()))
+      return { name, target }
+    })
+  }, [note.body, notes])
+
+  /** Notes that link here through [[this note's title]]. */
+  const backlinks = useMemo(() => {
+    const own = fold(note.title.trim())
+    if (!own) return []
+    return notes.filter(
+      (item) =>
+        !item.deleted &&
+        item.id !== note.id &&
+        wikiLinks(item.body).some((link) => fold(link.trim()) === own),
+    )
+  }, [notes, note.id, note.title])
+
+  /** Near spellings in this note, so a typo still finds the right words. */
+  const similar = useMemo(() => {
+    const needle = findQuery.trim()
+    if (needle.length < searchLetters || /\s/.test(needle)) return []
+    const map = new Map<string, { word: string; count: number; score: number }>()
+    for (const hit of wordHits(note.body, needle, 2000, searchLetters)) {
+      const key = fold(hit.word)
+      if (key === fold(needle)) continue
+      const current = map.get(key)
+      if (current) current.count += 1
+      else map.set(key, { word: hit.word, count: 1, score: hit.score })
+    }
+    return [...map.values()]
+      .sort(
+        (left, right) =>
+          right.score - left.score || right.count - left.count,
+      )
+      .slice(0, 8)
+  }, [note.body, findQuery, searchLetters])
+
+  useEffect(() => {
+    if (!initialFind.trim()) return
+    window.requestAnimationFrame(() => {
+      findRef.current?.focus()
+      findRef.current?.select()
+    })
+    // Only on mount: the all-notes search handed us its query.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const openFind = () => {
+    setView('note')
+    setFindOpen(true)
+    window.requestAnimationFrame(() => {
+      findRef.current?.focus()
+      findRef.current?.select()
+    })
+  }
+
+  const focusBody = () => {
+    setView('note')
+    window.requestAnimationFrame(() => bodyRef.current?.focus())
+  }
+
+  const esc = (value: string) =>
+    value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+
+  /** Runs a formatting command on the live editor and saves the result. */
+  const command = (name: string, value?: string) => {
+    setView('note')
+    window.requestAnimationFrame(() => {
+      const element = bodyRef.current
+      if (!element) return
+      // Toolbar taps can blur the note on touch devices; restore the range the
+      // toolbar remembered before the command so bold can toggle back off.
+      const live = window.getSelection()
+      if (!live?.rangeCount || !element.contains(live.anchorNode)) {
+        restoreSelection()
+      }
+      element.focus()
+      document.execCommand(name, false, value)
+      rememberSelection()
+      element.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  const offsetsOf = (range: Range) => {
+    const element = bodyRef.current
+    if (!element || !element.contains(range.commonAncestorContainer)) return null
+    const before = range.cloneRange()
+    before.selectNodeContents(element)
+    before.setEnd(range.startContainer, range.startOffset)
+    const start = before.toString().length
+    return { start, end: start + range.toString().length }
+  }
+
+  /** Keeps the selected text alive while the colour picker has focus. */
+  const rememberSelection = () => {
+    const selection = window.getSelection()
+    if (!selection?.rangeCount) return
+    const offsets = offsetsOf(selection.getRangeAt(0))
+    if (offsets) savedSelection.current = offsets
+  }
+
+  const rangeFromOffsets = (
+    element: HTMLElement,
+    saved: { start: number; end: number },
+  ) => {
+    const range = document.createRange()
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    let position = 0
+    let startNode: Node | null = null
+    let endNode: Node | null = null
+    let startOffset = 0
+    let endOffset = 0
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const length = node.textContent?.length ?? 0
+      // An exact block boundary belongs to the next text run, not the end of
+      // the previous heading or list item.
+      if (!startNode && saved.start < position + length) {
+        startNode = node
+        startOffset = Math.max(0, saved.start - position)
+      }
+      if (!endNode && saved.end <= position + length) {
+        endNode = node
+        endOffset = Math.max(0, saved.end - position)
+        break
+      }
+      position += length
+    }
+    if (!startNode || !endNode) return null
+    range.setStart(startNode, startOffset)
+    range.setEnd(endNode, endOffset)
+    return range
+  }
+
+  const restoreSelection = () => {
+    const element = bodyRef.current
+    const saved = savedSelection.current
+    if (!element || !saved) return false
+    const range = rangeFromOffsets(element, saved)
+    if (!range) return false
+    element.focus()
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+    return true
+  }
+
+  /** Removes colour wrappers inside the selection, leaving bold and links. */
+  const clearSelectionColor = () => {
+    const element = bodyRef.current
+    const selection = window.getSelection()
+    if (!element || !selection?.rangeCount) return
+    const range = selection.getRangeAt(0)
+    if (range.collapsed || !element.contains(range.commonAncestorContainer))
+      return
+    const fragment = range.extractContents()
+    for (const node of fragment.querySelectorAll<HTMLElement>('font, span')) {
+      if (node.tagName === 'FONT') node.removeAttribute('color')
+      else {
+        node.style.color = ''
+        if (!node.getAttribute('style')) node.removeAttribute('style')
+      }
+    }
+    range.insertNode(fragment)
+  }
+
+  /** Applies a text colour to the selection; null restores the default ink. */
+  const applyTextColor = (color: string | null) => {
+    setView('note')
+    window.requestAnimationFrame(() => {
+      const element = bodyRef.current
+      if (!element) return
+      element.focus()
+      const live = window.getSelection()
+      // The native colour dialog blurs the note and repaints it, so the
+      // remembered text has to be selected again before colouring.
+      if (pickingColor.current) {
+        pickingColor.current = false
+        restoreSelection()
+      } else if (!live?.rangeCount || !element.contains(live.anchorNode)) {
+        restoreSelection()
+      }
+      const selection = window.getSelection()
+      if (!selection?.rangeCount || selection.isCollapsed) {
+        onToast('Önce renklendirilecek metni seç')
+        return
+      }
+      if (color) document.execCommand('foreColor', false, color)
+      else clearSelectionColor()
+      rememberSelection()
+      element.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  /** Wraps the selection in a tag the Markdown renderer understands. */
+  const surround = (tag: string) => {
+    window.requestAnimationFrame(() => {
+      const element = bodyRef.current
+      if (!element) return
+      element.focus()
+      const selected = window.getSelection()?.toString() ?? ''
+      document.execCommand(
+        'insertHTML',
+        false,
+        `<${tag}>${esc(selected || 'metin')}</${tag}>`,
+      )
+      element.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  const insertHtml = (markup: string) => {
+    window.requestAnimationFrame(() => {
+      const element = bodyRef.current
+      if (!element) return
+      // The file picker and the menus blur the note, so the caret has to come
+      // back before inserting. With no remembered caret (the note was never
+      // focused), append at the end instead of dropping the content.
+      const restored = restoreSelection()
+      element.focus()
+      if (restored) document.execCommand('insertHTML', false, markup)
+      else element.insertAdjacentHTML('beforeend', markup)
+      element.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  const linkNow = () => {
+    const href = window.prompt('Bağlantı adresi', 'https://')
+    if (!href) return
+    const selected = window.getSelection()?.toString() || href
+    insertHtml(`<a href="${esc(href)}">${esc(selected)}</a>`)
+  }
+
+  /** Inserts a [[note link]]; clicking it later jumps to that note. */
+  const wikiNow = () => setLinkOpen(true)
+
+  /** Moves to the next match; the browser highlights it in place. */
+  const goToMatch = (position: number, query = findQuery) => {
+    if (!query.trim()) return
+    if (query === findQuery) {
+      if (!matches.length) return
+      const next = ((position % matches.length) + matches.length) % matches.length
+      setFindAt(next)
+    } else {
+      setFindAt(0)
+    }
+    focusBody()
+    window.requestAnimationFrame(() => {
+      const find = (
+        window as unknown as {
+          find?: (text: string, cs?: boolean, back?: boolean, wrap?: boolean) => boolean
+        }
+      ).find
+      find?.(query, false, false, true)
+    })
+  }
+
+  /** A near-spelling chip replaces the query so Enter keeps navigating it. */
+  const jumpToWord = (word: string) => {
+    setFindQuery(word)
+    setFindAt(0)
+    goToMatch(0, word)
+  }
+
+  const replaceCurrent = () => {
+    if (!matches.length) {
+      onToast('Eşleşme yok')
+      return
+    }
+    const start = matches[Math.min(findAt, matches.length - 1)]!
+    commitBody(
+      note.body.slice(0, start) +
+        findReplace +
+        note.body.slice(start + findQuery.length),
+      true,
+    )
+    setFindAt(0)
+    setRevision((value) => value + 1)
+  }
+
+  const replaceAll = () => {
+    if (!findQuery) return
+    const pattern = findQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    commitBody(note.body.replace(new RegExp(pattern, 'gi'), findReplace), true)
+    setFindAt(0)
+    setRevision((value) => value + 1)
+    onToast(`${matches.length} eşleşme değiştirildi`)
+  }
+
+  /** Strips bold/italic/strike/color from the selection, keeping the words. */
+  const clearFormatting = () => {
+    setView('note')
+    window.requestAnimationFrame(() => {
+      const element = bodyRef.current
+      if (!element) return
+      const live = window.getSelection()
+      if (!live?.rangeCount || !element.contains(live.anchorNode)) {
+        restoreSelection()
+      }
+      element.focus()
+      document.execCommand('removeFormat')
+      clearSelectionColor()
+      element.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  const tools: { label: string; hint: string; run: () => void }[] = [
+    { label: 'Başlık', hint: 'Başlık', run: () => command('formatBlock', 'h2') },
+    { label: 'Kalın', hint: 'Kalın (⌘B)', run: () => command('bold') },
+    { label: 'İtalik', hint: 'İtalik (⌘I)', run: () => command('italic') },
+    { label: 'Vurgu', hint: 'Vurgu', run: () => surround('mark') },
+    { label: 'Üstü çizili', hint: 'Üstü çizili', run: () => surround('del') },
+    {
+      label: 'Temizle',
+      hint: 'Seçili metnin kalın/italik/renk biçimini temizle',
+      run: clearFormatting,
+    },
+    {
+      label: 'Madde',
+      hint: 'Madde listesi',
+      run: () => command('insertUnorderedList'),
+    },
+    {
+      label: 'Numaralı',
+      hint: 'Numaralı liste',
+      run: () => command('insertOrderedList'),
+    },
+    {
+      label: 'Görev',
+      hint: 'Yapılacaklar',
+      run: () =>
+        insertHtml('<ul><li><input type="checkbox"> görev</li></ul><p><br></p>'),
+    },
+    {
+      label: 'Alıntı',
+      hint: 'Alıntı',
+      run: () => command('formatBlock', 'blockquote'),
+    },
+    { label: 'Kod', hint: 'Kod bloğu', run: () => command('formatBlock', 'pre') },
+    {
+      label: 'Tablo',
+      hint: 'Tablo ekle',
+      run: () =>
+        insertHtml(
+          '<table><thead><tr><th>Başlık</th><th>Başlık</th></tr></thead><tbody><tr><td>Hücre</td><td>Hücre</td></tr></tbody></table><p><br></p>',
+        ),
+    },
+    { label: 'Bağlantı', hint: 'Bağlantı', run: linkNow },
+    {
+      label: 'Not bağlantısı',
+      hint: 'Başka bir nota bağlan: [[not adı]]',
+      run: wikiNow,
+    },
+    { label: 'Bul', hint: 'Bul ve değiştir (⌘F)', run: openFind },
+  ]
+
+  const primaryTools = tools.slice(0, 4)
+  const moreTools = tools.slice(4)
+
+  const addTag = () => {
+    const tag = tagDraft.trim().replace(/^#+/, '').slice(0, 40)
+    setTagDraft('')
+    if (!tag || note.tags.includes(tag)) return
+    onChange({ tags: [...note.tags, tag].slice(0, 24) })
+  }
+
+  async function handleUpload(files: FileList | null, kind: 'image' | 'pdf') {
+    const file = files?.[0]
+    if (!file) return
+    setUploading(true)
+    try {
+      const attachment: Attachment = await upload(file)
+      if (kind === 'image') {
+        insertHtml(
+          `<p><img src="/api/files/${attachment.id}" alt="${esc(attachment.name)}"></p>`,
+        )
+        onToast('Fotoğraf nota eklendi')
+      } else {
+        insertHtml(
+          `<p><a href="/api/files/${attachment.id}">📄 ${esc(attachment.name)}</a></p>`,
+        )
+        onToast('PDF nota eklendi')
+      }
+    } catch (cause) {
+      onToast(cause instanceof Error ? cause.message : 'Dosya yüklenemedi')
+    } finally {
+      setUploading(false)
+      if (imageInput.current) imageInput.current.value = ''
+      if (pdfInput.current) pdfInput.current.value = ''
+    }
+  }
+
+  const exportText = () => noteToText(note, attachments)
+
+  const inkActions = (
+    <div className="ink-tools">
+      <div className="segmented">
+        {(
+          [
+            ['pen', 'Kalem'],
+            ['marker', 'Fosforlu'],
+            ['eraser', 'Silgi'],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className={inkTool === value ? 'on' : ''}
+            onClick={() => setInkTool(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="ink-colors" role="group" aria-label="Kalem rengi">
+        {INK_COLORS.map((color) => (
+          <button
+            key={color}
+            type="button"
+            className={inkColor === color ? 'dot dot--on' : 'dot'}
+            style={{ background: color }}
+            aria-label={color}
+            onClick={() => {
+              setInkColor(color)
+              if (inkTool === 'eraser') setInkTool('pen')
+            }}
+          />
+        ))}
+      </div>
+      <div className="segmented">
+        {INK_WIDTHS.map((item) => (
+          <button
+            key={item.value}
+            type="button"
+            className={inkWidth === item.value ? 'on' : ''}
+            onClick={() => setInkWidth(item.value)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <div className="ink-actions">
+        <button
+          type="button"
+          className="ghost"
+          disabled={!note.ink.length}
+          onClick={() => {
+            const last = note.ink[note.ink.length - 1]
+            if (!last) return
+            setRedo((stack) => [...stack, last])
+            onChange({ ink: note.ink.slice(0, -1) })
+          }}
+        >
+          Geri al
+        </button>
+        <button
+          type="button"
+          className="ghost"
+          disabled={!redo.length}
+          onClick={() => {
+            const next = redo[redo.length - 1]
+            if (!next) return
+            setRedo(redo.slice(0, -1))
+            onChange({ ink: [...note.ink, next] })
+          }}
+        >
+          Yinele
+        </button>
+        <button
+          type="button"
+          className="ghost ghost--danger"
+          disabled={!note.ink.length}
+          onClick={() => {
+            setRedo([])
+            onChange({ ink: [] })
+          }}
+        >
+          Temizle
+        </button>
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={penOnly}
+            onChange={(event) => onPenOnlyChange(event.target.checked)}
+          />
+          Sadece kalem
+        </label>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className={zen ? 'editor editor--zen' : 'editor'}>
+      <div className="editor__bar">
+        <button
+          type="button"
+          className="icon-btn editor__back"
+          onClick={onBack}
+          aria-label="Panoya dön"
+          title="Panoya dön"
+        >
+          ←
+        </button>
+
+        <input
+          className="folder-input"
+          list="murekkep-folders"
+          value={note.folder}
+          placeholder="Defter"
+          maxLength={60}
+          disabled={locked}
+          onChange={(event) => onChange({ folder: event.target.value })}
+        />
+
+        <div className="editor__actions">
+          <button
+            type="button"
+            className="icon-btn"
+            title="Notta ara (Ctrl/⌘+F)"
+            aria-label="Notta ara"
+            onClick={openFind}
+          >
+            ⌕
+          </button>
+
+          <button
+            type="button"
+            className={note.pinned ? 'icon-btn icon-btn--on' : 'icon-btn'}
+            title={note.pinned ? 'Sabitlemeyi kaldır' : 'Sabitle'}
+            onClick={() => onChange({ pinned: !note.pinned })}
+          >
+            {note.pinned ? '★' : '☆'}
+          </button>
+
+          <div className="text-size" role="group" aria-label="Yazı boyutu">
+            <button
+              type="button"
+              className="icon-btn icon-btn--text"
+              title="Yazıyı küçült"
+              aria-label="Yazıyı küçült"
+              disabled={noteScale <= 0.8}
+              onClick={() =>
+                onNoteScale(Math.max(0.8, Math.round((noteScale - 0.1) * 10) / 10))
+              }
+            >
+              A−
+            </button>
+            <button
+              type="button"
+              className="icon-btn icon-btn--text"
+              title="Yazıyı büyüt"
+              aria-label="Yazıyı büyüt"
+              disabled={noteScale >= 1.6}
+              onClick={() =>
+                onNoteScale(Math.min(1.6, Math.round((noteScale + 0.1) * 10) / 10))
+              }
+            >
+              A+
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="icon-btn icon-btn--text"
+            title="PDF olarak dışa aktar"
+            disabled={pdfBusy}
+            onClick={() => void exportPdf()}
+          >
+            {pdfBusy ? 'PDF…' : 'PDF'}
+          </button>
+
+          <Popover wide label="Renk" title="Not rengi">
+            {(close) => (
+              <div className="swatches">
+                {COLORS.map((color) => (
+                  <button
+                    key={color.id}
+                    type="button"
+                    className={`swatch swatch--${color.id} ${note.color === color.id ? 'swatch--on' : ''}`}
+                    title={color.label}
+                    aria-label={color.label}
+                    onClick={() => {
+                      onChange({ color: color.id })
+                      close()
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </Popover>
+
+          <Popover wide label="Dışa aktar" title="Dışa aktar ve paylaş">
+            {(close) => (
+              <div className="menu">
+                <button
+                  type="button"
+                  onClick={() => {
+                    close()
+                    void exportPdf()
+                  }}
+                >
+                  PDF olarak dışa aktar
+                  <small>PDF dosyası olarak indirilir</small>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close()
+                    startPrint()
+                  }}
+                >
+                  Yazdır
+                  <small>{desktop ? 'Windows yazdırma penceresi' : 'Tarayıcı yazdırma penceresi'}</small>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close()
+                    downloadText(safeFilename(note, 'txt'), exportText())
+                    onToast('TXT dosyası indirildi')
+                  }}
+                >
+                  TXT olarak indir
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close()
+                    void copyText(exportText()).then((ok) =>
+                      onToast(
+                        ok ? 'Not panoya kopyalandı' : 'Panoya kopyalanamadı',
+                      ),
+                    )
+                  }}
+                >
+                  Metni kopyala
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close()
+                    downloadText(safeFilename(note, 'md'), noteToMarkdown(note))
+                    onToast('Markdown dosyası indirildi')
+                  }}
+                >
+                  Markdown (.md) indir
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close()
+                    void shareNote(note, exportText()).then((result) =>
+                      onToast(
+                        result === 'shared'
+                          ? 'Paylaşım penceresi açıldı'
+                          : result === 'copied'
+                            ? 'Not panoya kopyalandı'
+                            : 'Paylaşılamadı',
+                      ),
+                    )
+                  }}
+                >
+                  Paylaş
+                </button>
+              </div>
+            )}
+          </Popover>
+
+          <Popover label="⋯" title="Diğer işlemler">
+            {(close) => (
+              <div className="menu">
+                <button
+                  type="button"
+                  disabled={locked}
+                  onClick={() => {
+                    close()
+                    setPanel('style')
+                  }}
+                >
+                  Not stili
+                </button>
+                <button
+                  type="button"
+                  disabled={locked}
+                  onClick={() => {
+                    close()
+                    setPanel('color')
+                  }}
+                >
+                  Sayfa rengi
+                </button>
+                <button
+                  type="button"
+                  disabled={locked}
+                  onClick={() => {
+                    close()
+                    setPanel('history')
+                  }}
+                >
+                  Sürüm geçmişi
+                  <small>Önceki hâllere dön</small>
+                </button>
+                <button
+                  type="button"
+                  disabled={locked}
+                  onClick={() => {
+                    close()
+                    openAi(false)
+                  }}
+                >
+                  AI ile düzenle
+                  <small>Genel düzenleme, tablo, madde listesi</small>
+                </button>
+                <button
+                  type="button"
+                  disabled={locked}
+                  onClick={() => {
+                    close()
+                    openAi(true)
+                  }}
+                >
+                  Seçimi AI ile düzenle
+                  <small>Yalnızca seçili metni işler</small>
+                </button>
+                <button
+                  type="button"
+                  disabled={locked}
+                  onClick={() => {
+                    close()
+                    setSourceMode((value) => {
+                      const next = !value
+                      try {
+                        window.localStorage.setItem(
+                          'murekkep.source-mode',
+                          next ? '1' : '0',
+                        )
+                      } catch {
+                        // The mode still works for this session.
+                      }
+                      return next
+                    })
+                    setView('note')
+                  }}
+                >
+                  {sourceMode ? 'Markdown kaynağı · açık' : 'Markdown kaynağı'}
+                  <small># ve ** işaretleriyle yaz</small>
+                </button>
+                <button
+                  type="button"
+                  disabled={locked}
+                  onClick={() => {
+                    close()
+                    const element = bodyRef.current
+                    const saved = savedSelection.current
+                    let markdown = ''
+                    if (element && saved) {
+                      const range = rangeFromOffsets(element, saved)
+                      if (range) markdown = selectionMarkdown(element, range)
+                    }
+                    const selected =
+                      markdown.trim() ||
+                      selectedText.current.trim() ||
+                      window.getSelection()?.toString().trim() ||
+                      ''
+                    if (!selected) {
+                      onToast('Önce notta bir metin seç.')
+                      return
+                    }
+                    selectedText.current = ''
+                    savedSelection.current = null
+                    onSaveBlock(selected)
+                  }}
+                >
+                  Bloğu kaydet
+                  <small>Seçili metni yeniden kullan</small>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close()
+                    toggleZen(!zen)
+                  }}
+                >
+                  {zen ? 'Tam ekrandan çık' : 'Tam ekran'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close()
+                    startPrint()
+                  }}
+                >
+                  Yazdır
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    close()
+                    setShareOpen(true)
+                  }}
+                >
+                  Paylaşım bağlantıları
+                  <small>Süreli, salt okunur; tek tek iptal</small>
+                </button>
+                {remindersAvailable() && (
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => {
+                      close()
+                      setReminderOpen(true)
+                    }}
+                  >
+                    Hatırlatıcı
+                    <small>
+                      {reminderFor(note.id)
+                        ? reminderLabel(reminderFor(note.id)!.at)
+                        : 'Saat kur, hatırlatılsın'}
+                    </small>
+                  </button>
+                )}
+                <hr className="menu__sep" />
+                {locked ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChange({ deleted: false })
+                        close()
+                      }}
+                    >
+                      Çöpten geri yükle
+                    </button>
+                    <button
+                      type="button"
+                      className="danger"
+                      onClick={() => {
+                        close()
+                        onPurge()
+                      }}
+                    >
+                      Kalıcı olarak sil
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChange({ archived: !note.archived })
+                        close()
+                      }}
+                    >
+                      {note.archived ? 'Arşivden çıkar' : 'Arşivle'}
+                    </button>
+                    <button
+                      type="button"
+                      className="danger"
+                      onClick={() => {
+                        onChange({ deleted: true, pinned: false })
+                        close()
+                      }}
+                    >
+                      Çöpe taşı
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </Popover>
+        </div>
+
+        <div className="viewport">
+          {VIEWS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={view === item.id ? 'on' : ''}
+              onClick={() => setView(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="editor__scroll">
+                  <div
+            className={styled ? 'sheet sheet--styled' : 'sheet'}
+            data-template={note.template}
+            data-page={note.pageColor}
+            data-contrast={
+              autoContrast && note.pageColor !== 'default' ? 'on' : undefined
+            }
+            style={{ zoom: noteScale }}
+          >
+          <input
+            ref={titleRef}
+            className="title-input"
+            value={note.title}
+            placeholder="Başlıksız not"
+            maxLength={300}
+            disabled={locked}
+            onChange={(event) => onChange({ title: event.target.value })}
+          />
+
+          <div className="meta-line">
+            <span>
+              {new Date(note.updatedAt).toLocaleString('tr-TR', {
+                day: 'numeric',
+                month: 'long',
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>{words} kelime</span>
+            <span aria-hidden="true">·</span>
+            <span>{note.body.length.toLocaleString('tr-TR')} karakter</span>
+            {note.ink.length > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{note.ink.length} çizim</span>
+              </>
+            )}
+            {note.archived && <span className="pill">Arşiv</span>}
+            {locked && <span className="pill pill--danger">Çöpte</span>}
+          </div>
+
+          <div className="tag-row">
+            {note.tags.map((tag) => (
+              <span className="tag-chip" key={tag}>
+                #{tag}
+                <button
+                  type="button"
+                  aria-label={`${tag} etiketini kaldır`}
+                  onClick={() =>
+                    onChange({
+                      tags: note.tags.filter((item) => item !== tag),
+                    })
+                  }
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            {!locked && (
+              <input
+                className="tag-input"
+                value={tagDraft}
+                placeholder="+ etiket"
+                maxLength={40}
+                onChange={(event) => setTagDraft(event.target.value)}
+                onBlur={addTag}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ',') {
+                    event.preventDefault()
+                    addTag()
+                  }
+                }}
+              />
+            )}
+          </div>
+
+          <div className="sheet__body">
+            {view === 'note' && (
+              <div
+                className={sourceMode ? 'typing typing--source' : 'typing'}
+                onKeyDown={(event) => {
+                  if (!(event.metaKey || event.ctrlKey)) return
+                  const key = event.key.toLowerCase()
+                  // Text fields inside the toolbar keep their own undo history.
+                  if (
+                    (key === 'z' || key === 'y') &&
+                    (event.target as HTMLElement | null)?.closest(
+                      'input, textarea',
+                    )
+                  )
+                    return
+                  if (key === 'z') {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    if (event.shiftKey) redoBody()
+                    else undoBody()
+                  } else if (key === 'y') {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    redoBody()
+                  } else if (
+                    (key === 'f' || key === 'h') &&
+                    // Shift+F is the all-notes search; let it reach the app.
+                    !(key === 'f' && event.shiftKey)
+                  ) {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    openFind()
+                  }
+                }}
+              >
+                <div className="toolbar toolbar--quick" aria-label="Hızlı biçimlendirme">
+                  {primaryTools.map((tool) => (
+                    <button
+                      key={tool.label}
+                      type="button"
+                      className="tool"
+                      title={tool.hint}
+                      disabled={locked}
+                      onPointerDown={(event) => {
+                        event.preventDefault()
+                        rememberSelection()
+                      }}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        tool.run()
+                        setFormatOpen(false)
+                      }}
+                    >
+                      {tool.label}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className={colorOpen ? 'tool tool--on' : 'tool'}
+                    title="Yazı rengi"
+                    disabled={locked}
+                    onPointerDown={(event) => {
+                      event.preventDefault()
+                      rememberSelection()
+                    }}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => setColorOpen((value) => !value)}
+                  >
+                    Renk
+                  </button>
+                  <button
+                    type="button"
+                    className={formatOpen ? 'tool tool--on' : 'tool'}
+                    title="Diğer biçimler, ekler ve ses"
+                    aria-expanded={formatOpen}
+                    onPointerDown={(event) => {
+                      event.preventDefault()
+                      rememberSelection()
+                    }}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => setFormatOpen((value) => !value)}
+                  >
+                    Diğer
+                  </button>
+                </div>
+
+                {formatOpen && (
+                  <div className="format-sheet">
+                    <div className="format-sheet__grid">
+                      {moreTools.map((tool) => (
+                        <button
+                          key={tool.label}
+                          type="button"
+                          disabled={locked}
+                          title={tool.hint}
+                          onPointerDown={(event) => {
+                            event.preventDefault()
+                            rememberSelection()
+                          }}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            tool.run()
+                            setFormatOpen(false)
+                          }}
+                        >
+                          {tool.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="format-sheet__row">
+                      <button
+                        type="button"
+                        disabled={locked || uploading}
+                        onPointerDown={(event) => {
+                          event.preventDefault()
+                          rememberSelection()
+                        }}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setFormatOpen(false)
+                          imageInput.current?.click()
+                        }}
+                      >
+                        📷 Fotoğraf
+                      </button>
+                      <button
+                        type="button"
+                        disabled={locked || uploading}
+                        onPointerDown={(event) => {
+                          event.preventDefault()
+                          rememberSelection()
+                        }}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setFormatOpen(false)
+                          pdfInput.current?.click()
+                        }}
+                      >
+                        📄 PDF
+                      </button>
+                      <button
+                        type="button"
+                        disabled={locked}
+                        onClick={() => {
+                          setFormatOpen(false)
+                          setVoiceOpen(true)
+                        }}
+                      >
+                        🎙 Sesle yaz
+                      </button>
+                    </div>
+                    <div className="format-sheet__row">
+                      <button
+                        type="button"
+                        disabled={locked || !canUndo}
+                        onClick={undoBody}
+                      >
+                        ↶ Geri al
+                      </button>
+                      <button
+                        type="button"
+                        disabled={locked || !canRedo}
+                        onClick={redoBody}
+                      >
+                        ↷ İleri al
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="toolbar toolbar--desktop">
+                  <button
+                    type="button"
+                    className="tool"
+                    title="Geri al (Ctrl/⌘+Z)"
+                    disabled={locked || !canUndo}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={undoBody}
+                  >
+                    ↶ Geri al
+                  </button>
+                  <button
+                    type="button"
+                    className="tool"
+                    title="İleri al (Ctrl/⌘+Shift+Z)"
+                    disabled={locked || !canRedo}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={redoBody}
+                  >
+                    ↷ İleri al
+                  </button>
+                  <span className="toolbar__sep" aria-hidden="true" />
+                  {tools.map((tool) => (
+                    <button
+                      key={tool.label}
+                      type="button"
+                      className="tool"
+                      title={tool.hint}
+                      disabled={locked}
+                      // Keeps the selection while the button is tapped; touch
+                      // needs pointerdown too, or focus clears the range.
+                      onPointerDown={(event) => {
+                        event.preventDefault()
+                        rememberSelection()
+                      }}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={tool.run}
+                    >
+                      {tool.label}
+                    </button>
+                  ))}
+                  <span className="toolbar__sep" aria-hidden="true" />
+                  <button
+                    type="button"
+                    className={colorOpen ? 'tool tool--on' : 'tool'}
+                    title="Yazı rengi: metni seç, renk paletinden birini seç"
+                    disabled={locked}
+                    onMouseDown={(event) => {
+                      event.preventDefault()
+                      rememberSelection()
+                    }}
+                    onClick={() => setColorOpen((value) => !value)}
+                  >
+                    Yazı rengi
+                  </button>
+                  <button
+                    type="button"
+                    className="tool"
+                    disabled={locked || uploading}
+                    onMouseDown={(event) => {
+                      event.preventDefault()
+                      rememberSelection()
+                    }}
+                    onClick={() => imageInput.current?.click()}
+                  >
+                    {uploading ? 'Yükleniyor…' : 'Fotoğraf'}
+                  </button>
+                  <button
+                    type="button"
+                    className="tool"
+                    disabled={locked || uploading}
+                    onMouseDown={(event) => {
+                      event.preventDefault()
+                      rememberSelection()
+                    }}
+                    onClick={() => pdfInput.current?.click()}
+                  >
+                    PDF
+                  </button>
+                  <button
+                    type="button"
+                    className="tool"
+                    disabled={locked}
+                    onClick={() => setVoiceOpen(true)}
+                  >
+                    🎙 Sesle yaz
+                  </button>
+                </div>
+
+                {colorOpen && (
+                  <div className="colorbar" role="group" aria-label="Yazı rengi">
+                    <span className="colorbar__label">Yazı rengi</span>
+                    {TEXT_COLORS.map((color) => (
+                      <button
+                        key={color.value}
+                        type="button"
+                        className="dot"
+                        style={{ background: color.value }}
+                        title={color.label}
+                        aria-label={color.label}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          pickingColor.current = false
+                          applyTextColor(color.value)
+                        }}
+                      />
+                    ))}
+                    <button
+                      type="button"
+                      className="colorbar__default"
+                      title="Seçili metni varsayılan renge döndür"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        pickingColor.current = false
+                        applyTextColor(null)
+                      }}
+                    >
+                      Varsayılan
+                    </button>
+                    <label className="colorbar__custom" title="Özel renk seç">
+                      <input
+                        type="color"
+                        defaultValue="#c0392b"
+                        aria-label="Özel metin rengi"
+                        onMouseDown={() => {
+                          pickingColor.current = true
+                          rememberSelection()
+                        }}
+                        onChange={(event) => applyTextColor(event.target.value)}
+                      />
+                      Özel renk
+                    </label>
+                    <button
+                      type="button"
+                      className="colorbar__close"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => setColorOpen(false)}
+                    >
+                      Kapat
+                    </button>
+                  </div>
+                )}
+
+                {findOpen && (
+                  <div className="findbar" role="search">
+                    <input
+                      ref={findRef}
+                      value={findQuery}
+                      placeholder="Notta bul…"
+                      aria-label="Notta bul"
+                      onChange={(event) => {
+                        setFindQuery(event.target.value)
+                        setFindAt(0)
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          goToMatch(findAt + (event.shiftKey ? -1 : 1))
+                        }
+                        if (event.key === 'Escape') setFindOpen(false)
+                      }}
+                    />
+                    <input
+                      value={findReplace}
+                      placeholder="Şununla değiştir…"
+                      aria-label="Şununla değiştir"
+                      onChange={(event) => setFindReplace(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          replaceCurrent()
+                        }
+                        if (event.key === 'Escape') setFindOpen(false)
+                      }}
+                    />
+                    <span className="findbar__count">
+                      {matches.length ? `${findAt + 1}/${matches.length}` : '0/0'}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!matches.length}
+                      title="Önceki (Shift+Enter)"
+                      onClick={() => goToMatch(findAt - 1)}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!matches.length}
+                      title="Sonraki (Enter)"
+                      onClick={() => goToMatch(findAt + 1)}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      className="findbar__go"
+                      disabled={!matches.length}
+                      onClick={replaceCurrent}
+                    >
+                      Değiştir
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!matches.length}
+                      onClick={replaceAll}
+                    >
+                      Tümü
+                    </button>
+                    <button type="button" onClick={() => setFindOpen(false)}>
+                      Kapat
+                    </button>
+
+                    {findQuery.trim().length >= searchLetters &&
+                      (similar.length > 0 || matches.length === 0) && (
+                        <div className="findbar__similar-row">
+                          {similar.length > 0 ? (
+                            <>
+                              <span>
+                                {matches.length
+                                  ? 'Benzer kelimeler:'
+                                  : 'Tam eşleşme yok; benzer kelimeler:'}
+                              </span>
+                              {similar.map((item) => (
+                                <button
+                                  key={item.word}
+                                  type="button"
+                                  className="findbar__similar"
+                                  title={`“${item.word}” kelimesine git`}
+                                  onClick={() => jumpToWord(item.word)}
+                                >
+                                  {item.word} <em>{item.count}</em>
+                                </button>
+                              ))}
+                            </>
+                          ) : (
+                            <span className="findbar__none">
+                              Eşleşen kelime yok.
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                    <div className="findbar__letters">
+                      <span>Benzer kelime eşiği</span>
+                      <div
+                        className="segmented"
+                        role="group"
+                        aria-label="Benzer kelime eşiği"
+                      >
+                        {([2, 3, 4] as SearchLetters[]).map((letters) => (
+                          <button
+                            key={letters}
+                            type="button"
+                            className={searchLetters === letters ? 'on' : ''}
+                            aria-pressed={searchLetters === letters}
+                            title={
+                              letters === 2
+                                ? 'En az 2 ortak harf: daha çok, daha gevşek eşleşme'
+                                : letters === 4
+                                  ? 'En az 4 ortak harf: yalnızca çok yakın kelimeler'
+                                  : 'En az 3 ortak harf: dengeli eşleşme'
+                            }
+                            onClick={() => onSearchLetters(letters)}
+                          >
+                            {letters}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {sourceMode ? (
+                  <>
+                    <p className="source-hint">
+                      Ham Markdown: <code>#</code>, <code>**</code>, <code>-</code>{' '}
+                      işaretleriyle yaz. Önizleme için menüden kapat.
+                    </p>
+                    <textarea
+                      ref={sourceRef}
+                      className="source-input"
+                      value={note.body}
+                      readOnly={locked}
+                      spellCheck
+                      aria-label="Markdown kaynağı"
+                      placeholder="# Başlık&#10;&#10;Metin, **kalın**, *italik*, - liste…"
+                      onSelect={(event) => {
+                        const field = event.currentTarget
+                        sourceSelection.current =
+                          field.selectionStart === field.selectionEnd
+                            ? null
+                            : {
+                                start: field.selectionStart,
+                                end: field.selectionEnd,
+                              }
+                      }}
+                      onChange={(event) => commitBody(event.target.value)}
+                    />
+                  </>
+                ) : (
+                  <RichBody
+                    value={note.body}
+                    readOnly={locked}
+                    revision={revision}
+                    placeholder="Yazmaya başla… Yazdığın gibi görünür: kalın, başlık, liste, tablo."
+                    onChange={(body) => commitBody(body)}
+                    elRef={bodyRef}
+                    onOpenNote={onOpenLink}
+                  />
+                )}
+              </div>
+            )}
+
+            {view === 'ink' && (
+              <div className="ink">
+                {inkActions}
+                <div className="ink-surface">
+                  <InkCanvas
+                    strokes={note.ink}
+                    tool={inkTool}
+                    color={inkColor}
+                    width={inkWidth}
+                    penOnly={penOnly}
+                    onChange={(next) => {
+                      setRedo([])
+                      onChange({ ink: next })
+                    }}
+                  />
+                </div>
+                <p className="ink-hint">
+                  Parmakla ya da kalemle çiz. Basınç destekleyen kalemlerde çizgi
+                  kalınlığı değişir; yanlış dokunuşlar için “Sadece kalem” modunu aç.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {outgoing.length > 0 && (
+            <section className="backlinks" aria-label="Bu notun bağlantıları">
+              <h3>
+                <span aria-hidden="true">→</span> Bu notun bağlantıları
+                <em>{outgoing.length}</em>
+              </h3>
+              <div className="backlinks__list">
+                {outgoing.map((link) => (
+                  <button
+                    key={link.name}
+                    type="button"
+                    onClick={() => onOpenLink(link.name)}
+                  >
+                    <span>{link.name}</span>
+                    <small>
+                      {link.target
+                        ? link.target.folder || 'Not'
+                        : 'yeni not oluştur'}
+                    </small>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {backlinks.length > 0 && (
+            <section className="backlinks" aria-label="Bu nota bağlananlar">
+              <h3>
+                <span aria-hidden="true">⇄</span> Bu nota bağlananlar
+                <em>{backlinks.length}</em>
+              </h3>
+              <div className="backlinks__list">
+                {backlinks.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onOpenNote(item.id)}
+                  >
+                    <span>{item.title.trim() || 'Başlıksız not'}</span>
+                    {item.folder && <small>{item.folder}</small>}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <AttachmentStrip
+            attachments={attachments}
+            onInsertText={(text) =>
+              insertHtml(`<p>${esc(text).replace(/\n/g, '<br>')}</p>`)
+            }
+            onInsert={(attachment) => {
+              const src = `/api/files/${attachment.id}`
+              insertHtml(
+                attachment.mime.startsWith('image/')
+                  ? `<p><img src="${src}" alt="${esc(attachment.name)}"></p>`
+                  : `<p><a href="${src}">📄 ${esc(attachment.name)}</a></p>`,
+              )
+            }}
+            onDelete={(attachment) => {
+              void remove(attachment)
+                .then(() => onToast('Ek silindi'))
+                .catch((cause) =>
+                  onToast(
+                    cause instanceof Error ? cause.message : 'Ek silinemedi',
+                  ),
+                )
+            }}
+          />
+
+          <p className="editor__foot">
+            {status === 'saving'
+              ? 'Kaydediliyor…'
+              : status === 'offline'
+                ? 'Çevrimdışısın. Yazdıkların bu cihazda duruyor, bağlantı gelince gönderilecek.'
+                : 'Otomatik kaydedildi · değişiklikler cihazlarına eşitleniyor'}
+            <span>{note.ink.length ? `${note.ink.length} çizim · ` : ''}Markdown</span>
+          </p>
+        </div>
+      </div>
+
+      <input
+        ref={imageInput}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+        hidden
+        onChange={(event) => void handleUpload(event.target.files, 'image')}
+      />
+      <input
+        ref={pdfInput}
+        type="file"
+        accept="application/pdf"
+        hidden
+        onChange={(event) => void handleUpload(event.target.files, 'pdf')}
+      />
+
+      {zen && (
+        <button
+          type="button"
+          className="zen-exit ghost"
+          onClick={() => toggleZen(false)}
+        >
+          Tam ekrandan çık
+        </button>
+      )}
+
+      {panel === 'style' && (
+        <SheetStyleModal
+          template={note.template}
+          pageColor={note.pageColor}
+          onChange={(patch) => onChange(patch)}
+          onClose={() => setPanel(null)}
+        />
+      )}
+
+      {panel === 'color' && (
+        <PageColorModal
+          template={note.template}
+          pageColor={note.pageColor}
+          onChange={(patch) => onChange(patch)}
+          onClose={() => setPanel(null)}
+        />
+      )}
+
+      {shareOpen && (
+        <ShareLinksModal
+          noteId={note.id}
+          noteTitle={note.title}
+          onToast={onToast}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
+
+      {voiceOpen && (
+        <VoiceInputModal
+          onInsert={(text) =>
+            insertHtml(`<p>${esc(text).replace(/\n/g, '<br>')}</p>`)
+          }
+          onClose={() => setVoiceOpen(false)}
+        />
+      )}
+
+      {reminderOpen && (
+        <ReminderModal
+          note={note}
+          onToast={onToast}
+          onClose={() => setReminderOpen(false)}
+        />
+      )}
+
+      {linkOpen && (
+        <LinkPicker
+          notes={notes}
+          onClose={() => setLinkOpen(false)}
+          onPick={(title) => {
+            setLinkOpen(false)
+            insertHtml(
+              `<span class="wikilink" role="link" data-note="${esc(title)}">${esc(title)}</span>`,
+            )
+          }}
+        />
+      )}
+
+      {panel === 'ai' && (
+        <AiEditorModal
+          body={aiScope?.text ?? note.body}
+          scope={aiScope ? 'selection' : 'note'}
+          provider={aiProvider}
+          onClose={() => {
+            setPanel(null)
+            setAiScope(null)
+          }}
+          onApply={applyAi}
+        />
+      )}
+
+      {panel === 'history' && (
+        <VersionHistoryModal
+          noteId={note.id}
+          onClose={() => setPanel(null)}
+          onRestore={(version) =>
+            onChange(
+              {
+                title: version.title,
+                body: version.body,
+                tags: version.tags,
+                folder: version.folder,
+                color: version.color,
+                ink: version.ink,
+                template: version.template,
+                pageColor: version.pageColor,
+              },
+              // The state being replaced must enter history even inside the
+              // one-minute coalescing window.
+              { forceVersion: true },
+            )
+          }
+          onToast={onToast}
+        />
+      )}
+
+      {printInk !== undefined &&
+        createPortal(
+          <div
+            id="print-root"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Yazdırma önizlemesi"
+          >
+            <div className="print-toolbar">
+              <div className="print-toolbar__title">
+                <strong>Yazdırma önizlemesi</strong>
+                <small>Pencere açılmazsa PDF indirip yazdırabilirsin.</small>
+              </div>
+              <div className="print-toolbar__actions">
+                <button type="button" className="primary" onClick={runPrint}>
+                  Yazdır
+                </button>
+                <button
+                  type="button"
+                  disabled={pdfBusy}
+                  onClick={() => void exportPdf()}
+                >
+                  {pdfBusy ? 'Hazırlanıyor…' : 'PDF indir'}
+                </button>
+                <button type="button" onClick={() => setPrintInk(undefined)}>
+                  Kapat
+                </button>
+              </div>
+            </div>
+            <div className="print-paper">
+              <article className="print-sheet">
+                <h1>{note.title.trim() || 'Başlıksız not'}</h1>
+                <p className="print-meta">
+                  {new Date(note.createdAt).toLocaleDateString('tr-TR', {
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric',
+                  })}
+                  {note.folder ? ` · ${note.folder}` : ''}
+                  {note.tags.length
+                    ? ` · ${note.tags.map((tag) => `#${tag}`).join(' ')}`
+                    : ''}
+                </p>
+                <div
+                  className="markdown"
+                  dangerouslySetInnerHTML={{ __html: renderMarkdown(note.body) }}
+                />
+                {printInk && (
+                  <img className="print-ink" src={printInk} alt="El yazısı" />
+                )}
+                {attachments.length > 0 && (
+                  <ul className="print-attachments">
+                    {attachments.map((attachment) => (
+                      <li key={attachment.id}>{attachment.name}</li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </div>
+  )
+}

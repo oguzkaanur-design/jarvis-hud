@@ -1,0 +1,92 @@
+# Mürekkep — Android
+
+Uygulamanın Android kabuğu. İçinde ayrı bir kopya değil, yayındaki Mürekkep
+adresi açılıyor (`https://murekkep-2lpe3f-preview.freebuff.page/`). Bu sayede
+telefon, tablet ve bilgisayar aynı hesapla aynı notları görür; sitede yaptığımız
+her güncelleme APK'yı yeniden kurmadan telefona da yansır.
+
+Kabuk neler yapıyor:
+
+- Tam ekran, tarayıcı çubuğu olmayan WebView.
+- Android geri tuşu uygulama içinde geri gider: açık not, panel veya menü önce
+  kapanır; uygulama ancak kapatacak katman kalmadıysa kapanır. Android 13+
+  jest geri hareketi de aynı davranışı kullanır.
+- **Dosya seçici**: fotoğraf ve PDF eklemek için sistem seçicisi açılır.
+- **Mikrofon**: izin Android penceresinden istenir; kayıt WebView'e
+  bırakılmaz. Uygulama kendi `MediaRecorder`'ıyla kaydeder ve klibi yazıya
+  çevrilmek üzere sayfaya verir; bazı WebView'ler izin verilse bile ses
+  kaynağını açamıyor. İzin reddedilirse hata kartındaki **Uygulama ayarlarını
+  aç** düğmesi mikrofonu yeniden açmayı sağlar.
+- **Hatırlatıcı bildirimleri**: notun ⋯ menüsünden saat kurulur. AlarmManager,
+  uygulama kapalıyken ve yeniden başlatmadan sonra da çalışır; bildirime
+  dokununca ilgili not açılır. İlk kurulumda Android 13+ bildirim izni istenir.
+  İsteğe bağlı **Alarm sesiyle çal** seçeneği, saatinde telefonun alarm sesini
+  çalar, ekranı uyandırır ve **Kapat**'a dokunana kadar (en fazla bir dakika)
+  susmaz. Telefonda çalınabilir bir alarm sesi yoksa uygulama sesi kendisi
+  açamaz; bu durumda bildirim sessiz kalmaz, yedek kanalın kendi sesi ve
+  titreşimi devreye girer.
+- Dış bağlantılar (mailto:, tel:, başka site) cihazın kendi uygulamasında açılır.
+- Çerez ve yerel depolama açık; oturum cihazda kalır.
+
+## APK üretmek
+
+Gereken: JDK 17 ve Android SDK (platform 34 + build-tools 34.0.0).
+
+```bash
+export JAVA_HOME=/yol/jdk-17
+export ANDROID_HOME=/yol/android-sdk
+bash android/build.sh
+```
+
+Çıktı: `android/build/Murekkep.apk` ve `artifacts/Murekkep-1.6.0.apk`.
+
+Derleme Gradle kullanmıyor; `aapt2 → javac → d8 → zipalign → apksigner`
+sırasıyla doğrudan SDK araçlarıyla paketliyor. Bu yüzden ilk derleme saniyeler
+sürüyor.
+
+İmzalama `android/murekkep.keystore` ile yapılır; parolalar `MUREKKEP_STORE_PASS` ve `MUREKKEP_KEY_PASS` ortam değişkenlerinden okunur. Keystore repoda tutulmaz. Bu, yan
+yükleme için kendi ürettiğimiz bir anahtar; Play Store'a yükleyeceksen kendi
+anahtarını kullan. Aynı anahtarla imzalanan yeni sürümler, eskisinin üzerine
+kurulabilir.
+
+## Telefona kurmak
+
+1. APK'yı telefona aktar (Drive, USB ya da doğrudan indirme).
+2. Dosyaya dokun; Android "bilinmeyen kaynaklardan yüklemeye izin ver" derse
+   izin ver.
+3. Kurulumdan sonra Mürekkep simgesi ana ekranda görünür; uygulama içinde
+   e-posta ve şifreyle giriş yap.
+4. Sesle yazmayı ilk kez açınca Android mikrofon izni sorar. Hatırlatıcı
+   kurunca Android 13+ bildirim izni sorar; ikisi de reddedilirse aynı
+   ekrandaki **Uygulama ayarlarını aç** düğmesinden düzeltilebilir.
+
+> 1.5.0'dan önceki APK'larda ses kaydı WebView'e bırakılıyordu ve bazı
+> telefonlarda izin verilse bile başlamıyordu; alarmlı hatırlatıcı da yoktu. Bu
+> özellikler için APK'nın yeniden kurulması gerekir. Web içeriğinin geri kalanı
+> eskisi gibi sunucudan gelir.
+
+## Ana ekran widget'ı
+
+Ana ekranda boş bir alana basılı tut → **Widget'lar** → **Mürekkep** →
+**Hızlı not** widget'ını sürükle. 2×1'lik kart tek dokunuşla hızlı yakalama
+panelini açar; imleç yazmaya hazırdır. Widget'ın kendisi metin alamaz (Android
+widget'ları metin kutusu barındıramaz), bu yüzden dokunuş uygulamayı
+`?capture=1` ile açar. Widget değişikliği yeni APK ister; panelin kendisi yine
+sunucudan gelir.
+
+## Hızlı yakalama (paylaşım ve kısayol)
+
+- Başka bir uygulamada metni seç → **Paylaş → Mürekkep**: uygulama açılır ve
+  metin hazır hâlde hızlı yakalama paneli gelir.
+- Ana ekranda Mürekkep simgesine uzun bas → **Hızlı not** kısayolu aynı paneli açar.
+- Panelde ilk satır notun başlığı olur; defter/etiket seçip kaydedebilirsin.
+
+Bu özellikler `AndroidManifest.xml` ve `res/xml/shortcuts.xml` içinde tanımlı;
+ telefonda görünmeleri için APK'nın yeniden üretilip kurulması gerekir. Web
+ içeriği aynı adresten geldiği için panelin kendisi yeni APK beklemez.
+
+## Sürüm yükseltmek
+
+`AndroidManifest.xml` içindeki `versionCode` ve `versionName` değerlerini
+artırıp `build.sh`'ı yeniden çalıştır. Uygulamanın web içeriği zaten sunucudan
+geldiği için çoğu geliştirme yeni APK gerektirmez.

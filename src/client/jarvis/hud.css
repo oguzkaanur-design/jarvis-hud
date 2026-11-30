@@ -1,0 +1,5316 @@
+/* ==========================================================================
+   JARVIS · Komuta Merkezi (HUD)
+   --------------------------------------------------------------------------
+   The app is a cockpit, not a sidebar + page. Everything is themed through
+   the app's own CSS variables (--bg, --panel, --card, --ink, --accent, --gold)
+   so switching the theme in Settings really recolours the shell.
+
+   Layer order: aurora (0) · hud canvas (2) · library (54) · scrim (55) ·
+   dock (60) · modals (style.css / jarvis.css, above).
+   ========================================================================== */
+
+.app--hud {
+  display: block;
+  height: 100dvh;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.app--hud .rail {
+  display: none;
+}
+
+/* ------------------------------- tokens ---------------------------------- */
+
+:root {
+  --hud-line: color-mix(in srgb, var(--ink) 11%, transparent);
+  --hud-line-strong: color-mix(in srgb, var(--ink) 20%, transparent);
+  --hud-glass: color-mix(in srgb, var(--panel) 62%, transparent);
+  --hud-glass-soft: color-mix(in srgb, var(--panel) 38%, transparent);
+  --hud-glow: 0 26px 60px -34px rgba(0, 0, 0, 0.5);
+  --hud-accent: var(--accent);
+}
+
+/* ------------------------------- canvas ---------------------------------- */
+
+.hud {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  /* `safe` keeps the top of a taller-than-viewport cockpit reachable. */
+  justify-content: safe center;
+  overflow: auto;
+  padding: max(clamp(14px, 2.2vh, 24px), env(safe-area-inset-top))
+    clamp(12px, 2vw, 26px) 108px;
+  box-sizing: border-box;
+  scrollbar-width: thin;
+}
+
+/* Faint cockpit grid, faded towards the edges. */
+.hud::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(var(--hud-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--hud-line) 1px, transparent 1px);
+  background-size: 64px 64px;
+  opacity: 0.28;
+  mask-image: radial-gradient(
+    ellipse at 50% 44%,
+    rgba(0, 0, 0, 0.9) 0%,
+    transparent 74%
+  );
+}
+
+.hud__ring {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(330px, 470px) minmax(0, 1fr);
+  grid-template-rows: minmax(132px, 0.9fr) minmax(0, 1.6fr) minmax(132px, 0.9fr);
+  gap: clamp(10px, 1.3vw, 18px);
+  /* A fixed-band cockpit: on very tall screens it stays a centred instrument
+     panel instead of stretching into empty space. */
+  height: min(calc(100dvh - 150px), 940px);
+  min-height: 660px;
+  width: 100%;
+  max-width: 1560px;
+  margin: 0 auto;
+  flex: 0 0 auto;
+  align-items: stretch;
+}
+
+/* --------------------------------- core ---------------------------------- */
+
+.hud-core {
+  grid-area: 2 / 2 / 3 / 3;
+  align-self: center;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 26px 20px 22px;
+}
+
+/* Targeting brackets around the instrument. */
+.hud-core::before,
+.hud-core::after {
+  content: '';
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  opacity: 0.7;
+}
+
+.hud-core::before {
+  top: 0;
+  left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-radius: 18px 0 0 0;
+}
+
+.hud-core::after {
+  right: 0;
+  bottom: 0;
+  border-left: 0;
+  border-top: 0;
+  border-radius: 0 0 18px 0;
+}
+
+.hud-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 11.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud-caption__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
+  animation: hud-pulse 2.6s ease-in-out infinite;
+}
+
+@keyframes hud-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.hud-greeting {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(26px, 2.7vw, 40px);
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+  font-weight: 620;
+  color: var(--ink);
+}
+
+.hud-greeting span {
+  background: linear-gradient(
+    100deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 40%, var(--gold))
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hud-clock {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  margin: 2px 0 6px;
+  font-family: var(--display);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  line-height: 0.9;
+}
+
+.hud-clock__hm {
+  font-size: clamp(66px, 8.2vw, 118px);
+  font-weight: 560;
+  letter-spacing: -0.055em;
+  color: var(--ink);
+  text-shadow: 0 18px 50px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.hud-clock__hm i {
+  font-style: normal;
+  animation: hud-blink 2s steps(1) infinite;
+  color: color-mix(in srgb, var(--accent) 80%, var(--ink));
+}
+
+@keyframes hud-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0.28;
+  }
+}
+
+.hud-clock__sec {
+  margin-top: 10px;
+  min-width: 2ch;
+  font-size: clamp(18px, 1.8vw, 26px);
+  font-weight: 520;
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+/* -------------------------------- panels --------------------------------- */
+
+.hud-panels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.hud-panel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  border: 1px solid var(--hud-line);
+  background: var(--hud-glass-soft);
+  box-shadow: var(--hud-glow);
+  backdrop-filter: blur(18px) saturate(140%);
+  text-align: left;
+}
+
+.hud-panel__glyph {
+  font-size: 24px;
+  line-height: 1;
+  filter: saturate(0.8);
+}
+
+.hud-panel strong {
+  display: block;
+  font-family: var(--display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.hud-panel strong small {
+  margin-left: 1px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hud-panel span:not(.hud-panel__glyph) {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.hud-panel--counts {
+  gap: 16px;
+  padding-inline: 16px;
+}
+
+.hud-panel--counts b {
+  display: block;
+  font-family: var(--display);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-panel--counts small {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+/* -------------------------------- actions -------------------------------- */
+
+.hud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.hud-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 17px;
+  border-radius: 999px;
+  border: 1px solid var(--hud-line-strong);
+  background: var(--hud-glass);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 540;
+  cursor: pointer;
+  backdrop-filter: blur(16px);
+  transition: border-color 0.25s ease, background 0.25s ease;
+}
+
+.hud-btn:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--hud-glass));
+}
+
+.hud-btn--primary {
+  border: 0;
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--accent) 92%, #000),
+    color-mix(in srgb, var(--accent) 55%, var(--gold))
+  );
+  color: #fff;
+  box-shadow: 0 16px 34px -18px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+:root[data-theme='snow'] .hud-btn--primary,
+:root[data-theme='rose'] .hud-btn--primary,
+:root[data-theme='cream'] .hud-btn--primary {
+  color: #fff;
+}
+
+.hud-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.hud-sync span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.hud-sync[data-status='offline'] span,
+.hud-sync[data-status='error'] span {
+  background: var(--danger, #c0563f);
+}
+
+.hud-sync[data-status='saving'] span,
+.hud-sync[data-status='syncing'] span {
+  animation: hud-pulse 1.4s ease-in-out infinite;
+}
+
+/* -------------------------------- widgets -------------------------------- */
+
+.hud-slot {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+}
+
+.hud-slot--a {
+  grid-area: 1 / 1 / 2 / 2;
+}
+.hud-slot--b {
+  grid-area: 1 / 2 / 2 / 3;
+}
+.hud-slot--c {
+  grid-area: 1 / 3 / 2 / 4;
+}
+.hud-slot--d {
+  grid-area: 2 / 1 / 3 / 2;
+}
+.hud-slot--e {
+  grid-area: 2 / 3 / 3 / 4;
+}
+.hud-slot--f {
+  grid-area: 3 / 2 / 4 / 3;
+}
+.hud-slot--g {
+  grid-area: 3 / 1 / 4 / 2;
+}
+.hud-slot--h {
+  grid-area: 3 / 3 / 4 / 4;
+}
+
+.hud-widget {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  min-height: 132px;
+  padding: 15px 16px 13px;
+  border-radius: 20px;
+  border: 1px solid var(--hud-line);
+  background: var(--hud-glass);
+  box-shadow: var(--hud-glow);
+  backdrop-filter: blur(24px) saturate(150%);
+  color: var(--ink);
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease,
+    background 0.3s ease;
+}
+
+.hud-widget:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 26px 60px -34px color-mix(in srgb, var(--accent) 55%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #fff 24%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--hud-glass));
+}
+
+/* Glass shine that sweeps across on hover. */
+.hud-widget__shine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 28%,
+    color-mix(in srgb, #fff 26%, transparent) 46%,
+    color-mix(in srgb, var(--accent) 18%, transparent) 54%,
+    transparent 70%
+  );
+  transform: translateX(-130%);
+  transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0.9;
+}
+
+.hud-widget:hover .hud-widget__shine {
+  transform: translateX(130%);
+}
+
+.hud-widget__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud-widget__kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 62%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--accent) 72%, var(--ink));
+}
+
+.hud-widget__age {
+  white-space: nowrap;
+}
+
+.hud-widget__title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-family: var(--display);
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.hud-widget__excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--ink) 55%, var(--muted));
+}
+
+.hud-widget__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.hud-widget__tags {
+  display: flex;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.hud-widget__open {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--hud-line);
+  font-size: 10px;
+  color: var(--muted);
+  transition: transform 0.3s ease, color 0.3s ease;
+}
+
+.hud-widget:hover .hud-widget__open {
+  transform: translate(2px, -2px);
+  color: var(--accent);
+}
+
+.hud-folders {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.hud-folders li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--ink) 78%, var(--muted));
+}
+
+.hud-folders li b {
+  font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-meters {
+  display: flex;
+  gap: 14px;
+  margin: 2px 0;
+}
+
+.hud-meters b {
+  display: block;
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-meters small {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.hud-widget--mission .hud-widget__foot button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.hud-widget--mission .hud-widget__foot button:hover {
+  text-decoration: underline;
+}
+
+.hud-more {
+  position: fixed;
+  right: clamp(14px, 2vw, 28px);
+  bottom: 104px;
+  z-index: 20;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--hud-line-strong);
+  background: var(--hud-glass);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+  backdrop-filter: blur(18px);
+}
+
+/* --------------------------- instrument strip ---------------------------- */
+
+.hud__strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(10px, 1.3vw, 18px);
+  width: 100%;
+  max-width: 1560px;
+  margin: 16px auto 0;
+  flex: 0 0 auto;
+}
+
+.hud-mini {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 172px;
+  padding: 14px 15px 13px;
+  border-radius: 20px;
+  border: 1px solid var(--hud-line);
+  background: var(--hud-glass);
+  box-shadow: var(--hud-glow);
+  backdrop-filter: blur(24px) saturate(150%);
+  overflow: hidden;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.hud-mini:hover {
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  box-shadow: 0 24px 54px -34px
+    color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.hud-mini:hover .hud-widget__shine {
+  transform: translateX(130%);
+}
+
+.hud-mini__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud-mini__title {
+  font-weight: 600;
+  color: color-mix(in srgb, var(--accent) 70%, var(--ink));
+}
+
+.hud-mini__accent {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 58%;
+}
+
+.hud-mini__empty {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.hud-mini__empty code {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+/* calendar */
+
+.hud-cal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px 2px;
+  font-size: 11px;
+  margin-top: auto;
+  margin-bottom: auto;
+}
+
+.hud-cal__dow {
+  text-align: center;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.hud-cal__day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 20px;
+  border-radius: 6px;
+  color: color-mix(in srgb, var(--ink) 82%, var(--muted));
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-cal__day.is-today {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 650;
+  box-shadow: 0 8px 16px -10px
+    color-mix(in srgb, var(--accent) 90%, transparent);
+}
+
+.hud-cal__day.is-empty {
+  visibility: hidden;
+}
+
+.hud-mini[role='button'] {
+  cursor: pointer;
+}
+
+.hud-cal__day.is-holiday {
+  position: relative;
+  color: var(--danger);
+  font-weight: 650;
+}
+
+.hud-cal__day.is-holiday::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+.hud-cal__day.is-today.is-holiday {
+  color: #fff;
+}
+
+.hud-cal__day.is-today.is-holiday::after {
+  background: #fff;
+}
+
+.hud-cal__mark {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg) 45%, transparent);
+}
+
+.hud-cal__day.is-today .hud-cal__mark {
+  background: #fff;
+  box-shadow: none;
+}
+
+/* ------------------------------ calendar modal ---------------------------- */
+
+.calendar-modal {
+  z-index: 70;
+}
+
+.calendar-sheet {
+  width: min(980px, 96vw);
+  max-height: 90dvh;
+}
+
+.calendar-sheet__head {
+  align-items: flex-start;
+}
+
+.calendar-sheet__head p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.calendar-sheet__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(280px, 0.95fr);
+  gap: 20px;
+  min-height: 0;
+  padding: 18px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.calendar-month {
+  min-width: 0;
+}
+
+.calendar-month__nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.calendar-month__nav strong {
+  min-width: 128px;
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.calendar-month__arrow,
+.calendar-month__today {
+  display: inline-grid;
+  place-items: center;
+  min-height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.calendar-month__arrow {
+  width: 30px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.calendar-month__today {
+  margin-left: auto;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+.calendar-month__arrow:hover,
+.calendar-month__today:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.calendar-weekdays,
+.calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.calendar-weekdays {
+  margin-bottom: 5px;
+}
+
+.calendar-weekdays span {
+  padding: 2px 0;
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.calendar-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 46px;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease,
+    background 0.16s ease;
+}
+
+.calendar-day:hover,
+.calendar-day:focus-visible {
+  border-color: var(--line-strong);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  color: var(--ink);
+  outline: none;
+}
+
+.calendar-day.is-empty {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.calendar-day.is-today {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent-ink);
+  font-weight: 650;
+}
+
+.calendar-day.is-selected {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 650;
+  box-shadow: 0 8px 18px -12px color-mix(in srgb, var(--accent) 90%, transparent);
+}
+
+.calendar-day.is-holiday {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.calendar-day.is-holiday::after {
+  content: '';
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+.calendar-day.is-holiday.is-selected {
+  color: #fff;
+}
+
+.calendar-day.is-holiday.is-selected::after {
+  background: #fff;
+}
+
+.calendar-day__reminder {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg) 40%, transparent);
+}
+
+.calendar-day.is-selected .calendar-day__reminder {
+  background: #fff;
+  box-shadow: none;
+}
+
+.calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.calendar-legend i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+.calendar-legend span {
+  color: color-mix(in srgb, var(--muted) 80%, transparent);
+}
+
+.calendar-legend__reminder {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 10px;
+}
+
+.calendar-legend__reminder i {
+  background: var(--gold);
+}
+
+.calendar-day-panel {
+  min-width: 0;
+  padding-left: 19px;
+  border-left: 1px solid var(--line);
+}
+
+.calendar-day-panel__eyebrow {
+  margin: 0 0 3px;
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.calendar-day-panel h3 {
+  margin: 0 0 12px;
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.calendar-holiday {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 16px;
+  padding: 11px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger) 24%, transparent);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--danger) 8%, var(--card));
+}
+
+.calendar-holiday__badge {
+  align-self: flex-start;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  color: var(--danger);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.calendar-holiday strong {
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.calendar-holiday small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.calendar-holiday p {
+  margin: 5px 0 0;
+  color: var(--ink-soft);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.calendar-day-panel__empty {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.calendar-reminders {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.calendar-reminders__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.calendar-reminders__head h4 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.calendar-reminders__head small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.calendar-reminder-list {
+  display: grid;
+  gap: 5px;
+  margin: 9px 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.calendar-reminder-list li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 6px 7px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  font-size: 11px;
+}
+
+.calendar-reminder-list time {
+  flex: none;
+  color: var(--accent-ink);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-reminder-list span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calendar-reminder-list button {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.calendar-reminder-list button:hover {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+.calendar-reminder-form {
+  display: grid;
+  grid-template-columns: 0.65fr 1.35fr;
+  gap: 7px;
+}
+
+.calendar-reminder-form label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.calendar-reminder-form input {
+  width: 100%;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+
+.calendar-reminder-form input:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.calendar-reminder-form button {
+  grid-column: 1 / -1;
+  min-height: 35px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.calendar-reminder-form button:hover {
+  filter: brightness(1.06);
+}
+
+.calendar-reminder-notice {
+  margin: 9px 0 0;
+  color: var(--danger);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.calendar-reminder-notice.is-ok {
+  color: var(--accent-ink);
+}
+
+.calendar-reminder-hint,
+.calendar-day-panel__hint {
+  margin: 9px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.calendar-day-panel__hint {
+  margin-top: 14px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 760px) {
+  .calendar-sheet {
+    width: min(620px, 96vw);
+  }
+
+  .calendar-sheet__body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .calendar-day-panel {
+    padding-top: 16px;
+    padding-left: 0;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+
+@media (max-width: 430px) {
+  .calendar-sheet__body {
+    padding: 12px;
+  }
+
+  .calendar-day {
+    min-height: 39px;
+    font-size: 11.5px;
+  }
+
+  .calendar-month__nav strong {
+    min-width: 0;
+    flex: 1;
+    font-size: 15px;
+  }
+}
+
+/* quick tasks */
+
+.hud-tasks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  align-content: center;
+}
+
+.hud-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 1px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 11.5px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hud-task__box {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  border: 1px solid var(--hud-line-strong);
+  font-size: 9px;
+  color: #fff;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.hud-task:hover .hud-task__box {
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
+.hud-task.is-done .hud-task__box {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.hud-task.is-done .hud-task__text {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.hud-task__text {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.hud-task-add {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.hud-task-add button {
+  flex: none;
+  width: 27px;
+  height: 27px;
+  border-radius: 8px;
+  border: 1px solid var(--hud-line-strong);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.hud-task-add button:hover {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.hud-task-add input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 27px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px dashed var(--hud-line-strong);
+  background: color-mix(in srgb, var(--panel) 30%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11.5px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.hud-task-add input::placeholder {
+  color: var(--muted);
+}
+
+.hud-task-add input:focus {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+/* today agenda */
+
+.hud-agenda {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 0;
+}
+
+.hud-agenda__date {
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-agenda__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.hud-agenda__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hud-agenda__time {
+  flex: 0 0 54px;
+  padding-top: 1px;
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-agenda__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.hud-agenda__text strong {
+  font-size: 11px;
+  font-weight: 560;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-agenda__text small {
+  font-size: 9.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-agenda__more {
+  margin: 0;
+  font-size: 9.5px;
+  color: var(--muted);
+}
+
+.hud-agenda__error {
+  margin: 0;
+  font-size: 9.5px;
+  line-height: 1.4;
+  color: var(--danger);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.hud-agenda__error button {
+  padding: 0;
+  color: var(--accent);
+  font-size: 9.5px;
+  text-decoration: underline;
+}
+
+.hud-agenda__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 5px;
+  border-top: 1px solid var(--hud-line);
+}
+
+.hud-agenda__foot > span {
+  min-width: 0;
+  font-size: 9px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-agenda__actions {
+  display: flex;
+  flex: none;
+  gap: 1px;
+}
+
+.hud-agenda__foot button,
+.hud-agenda__cancel {
+  padding: 3px 5px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.hud-agenda__foot button:hover,
+.hud-agenda__cancel:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--ink);
+}
+
+.hud-agenda__foot button.is-danger {
+  color: var(--danger);
+}
+
+.hud-agenda-form {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hud-agenda-form label {
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud-agenda-form input {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px dashed var(--hud-line-strong);
+  background: color-mix(in srgb, var(--panel) 30%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 10.5px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.hud-agenda-form input::placeholder {
+  color: var(--muted);
+}
+
+.hud-agenda-form input:focus {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.hud-agenda__save {
+  align-self: flex-start;
+  height: 27px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--ink);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.hud-agenda__save:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.hud-agenda__hint {
+  margin: 0;
+  font-size: 9px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.hud-agenda__cancel {
+  align-self: flex-start;
+}
+
+/* system status */
+
+.hud-status {
+  list-style: none;
+  margin: auto 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.hud-status li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: color-mix(in srgb, var(--ink) 62%, var(--muted));
+}
+
+.hud-status__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.hud-status__dot.is-ok {
+  background: #3fbf7f;
+  box-shadow: 0 0 0 3px rgba(63, 191, 127, 0.16);
+}
+
+.hud-status__dot.is-bad {
+  background: #e05555;
+  box-shadow: 0 0 0 3px rgba(224, 85, 85, 0.16);
+}
+
+.hud-status__dot.is-wait {
+  background: var(--gold);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 18%, transparent);
+  animation: hud-pulse 2s ease-in-out infinite;
+}
+
+.hud-status b {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 560;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* world clocks */
+
+.hud-clocks {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  margin: auto 0;
+}
+
+.hud-clocks__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.hud-clocks li {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--ink) 68%, var(--muted));
+}
+
+.hud-clocks em {
+  font-style: normal;
+  font-size: 9.5px;
+  padding: 1px 4px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--accent);
+}
+
+.hud-clocks b {
+  margin-left: auto;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.hud-clocks__edit,
+.hud-clocks__actions button {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--accent) 78%, var(--ink));
+  font: inherit;
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.hud-clocks__edit:hover,
+.hud-clocks__actions button:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.hud-clocks__editor {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hud-clocks__select {
+  width: 100%;
+  height: 23px;
+  padding: 0 5px;
+  border: 1px solid var(--hud-line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel) 30%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 10px;
+  outline: none;
+}
+
+.hud-clocks__select:focus {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.hud-clocks__select option {
+  background: var(--card);
+  color: var(--ink);
+}
+
+.hud-clocks__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hud-clocks__actions button:last-child {
+  color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .hud-clocks__editor {
+    gap: 3px;
+  }
+
+  .hud-clocks__select {
+    height: 21px;
+    font-size: 9.5px;
+  }
+}
+
+/* --------------------------------- dock ---------------------------------- */
+
+.hud-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  margin-inline: auto;
+  padding: 9px 12px;
+  border-radius: 24px;
+  border: 1px solid var(--hud-line-strong);
+  background: var(--hud-glass);
+  box-shadow: 0 30px 70px -38px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 color-mix(in srgb, #fff 30%, transparent);
+  backdrop-filter: blur(30px) saturate(170%);
+  overflow: visible;
+}
+
+.hud-dock::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #fff 12%, transparent),
+    transparent 55%
+  );
+}
+
+.hud-dock__item {
+  position: relative;
+}
+
+.hud-dock__btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  color: color-mix(in srgb, var(--ink) 78%, var(--muted));
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.22s ease, color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.hud-dock__btn svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hud-dock__btn:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 26%, transparent);
+}
+
+.hud-dock__btn.is-active {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: color-mix(in srgb, var(--accent) 70%, var(--ink));
+}
+
+.hud-dock__dot {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.hud-dock__label {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 50%;
+  transform: translate(-50%, 6px);
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--hud-line);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  color: var(--ink);
+  font-size: 11px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  box-shadow: var(--hud-glow);
+}
+
+.hud-dock__item:hover .hud-dock__label {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.hud-dock__sep {
+  width: 1px;
+  height: 26px;
+  margin: 0 5px;
+  background: var(--hud-line);
+}
+
+.hud-dock__account {
+  position: relative;
+  margin-left: 4px;
+}
+
+.hud-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: color-mix(in srgb, var(--accent) 65%, var(--ink));
+  font-family: var(--display);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.hud-account {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 14px);
+  width: 224px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--hud-line);
+  background: var(--hud-glass);
+  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(26px) saturate(160%);
+  transform-origin: bottom right;
+}
+
+.hud-account strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.hud-account small {
+  margin-bottom: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-account button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hud-account button:hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.hud-account button.is-danger {
+  color: var(--danger, #b4432f);
+}
+
+/* ------------------------------ quick access ----------------------------- */
+
+.hud-quick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.hud-quick__title {
+  margin: 0;
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud-quick__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+}
+
+.hud-quick__card {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 33px;
+  padding: 0 13px;
+  border-radius: 11px;
+  border: 1px solid var(--hud-line);
+  background: var(--hud-glass-soft);
+  color: color-mix(in srgb, var(--ink) 78%, var(--muted));
+  font-size: 11.5px;
+  font-weight: 530;
+  text-decoration: none;
+  cursor: pointer;
+  backdrop-filter: blur(14px) saturate(140%);
+  transition: border-color 0.22s ease, background 0.22s ease, color 0.22s ease;
+}
+
+.hud-quick__card:hover {
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--hud-glass-soft));
+  color: var(--ink);
+}
+
+.hud-quick__card svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 75%, var(--ink));
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ------------------------------ mail cards ------------------------------- */
+
+.hud-mail {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  width: 100%;
+  max-width: 430px;
+  margin-top: 6px;
+}
+
+.hud-mail__title {
+  margin: 0;
+  padding-left: 4px;
+  text-align: left;
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud-mail__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.hud-mail__card {
+  --mail-accent: var(--accent);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 78px;
+  padding: 13px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--mail-accent) 26%, var(--hud-line-strong));
+  background: radial-gradient(
+      120% 140% at 0% 0%,
+      color-mix(in srgb, var(--mail-accent) 22%, transparent),
+      transparent 62%
+    ),
+    var(--hud-glass);
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 28%, transparent),
+    0 18px 40px -30px rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(24px) saturate(165%);
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.hud-mail__card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #fff 10%, transparent),
+    transparent 52%
+  );
+}
+
+.hud-mail__card--gmail {
+  --mail-accent: #e35b4f;
+}
+
+.hud-mail__card--outlook {
+  --mail-accent: #4f8ef7;
+}
+
+.hud-mail__card:hover {
+  border-color: color-mix(in srgb, var(--mail-accent) 55%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 32%, transparent),
+    0 24px 48px -28px rgba(0, 0, 0, 0.75);
+}
+
+.hud-mail__icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--mail-accent) 38%, transparent);
+  background: color-mix(in srgb, var(--mail-accent) 16%, transparent);
+  color: color-mix(in srgb, var(--mail-accent) 82%, var(--ink));
+}
+
+.hud-mail__icon svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hud-mail__text {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hud-mail__text strong {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-mail__text small {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.hud-mail__arrow {
+  position: relative;
+  z-index: 1;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--mail-accent);
+  opacity: 0.75;
+}
+
+/* Settings: the HUD city picker (the rest of the modal is global). */
+.setting__select {
+  max-width: 240px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+/* ------------------------------ Metis modal ------------------------------ */
+
+.metis-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: color-mix(in srgb, #000 52%, transparent);
+  backdrop-filter: blur(14px) saturate(120%);
+}
+
+.metis-modal {
+  position: relative;
+  width: min(420px, 100%);
+  padding: 30px 26px 22px;
+  border-radius: 26px;
+  border: 1px solid var(--hud-line-strong);
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  box-shadow: 0 50px 120px -40px rgba(0, 0, 0, 0.7),
+    inset 0 1px 0 color-mix(in srgb, #fff 30%, transparent);
+  backdrop-filter: blur(30px) saturate(160%);
+  text-align: center;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.metis-modal__glow {
+  position: absolute;
+  inset: -45% -10% auto;
+  height: 230px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 0%,
+    color-mix(in srgb, var(--accent) 26%, transparent),
+    transparent 70%
+  );
+}
+
+.metis-modal__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 12px;
+  border-radius: 17px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.metis-modal__icon svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 82%, var(--ink));
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.metis-modal__eyebrow {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.metis-modal h2 {
+  margin: 9px 0 6px;
+  font-family: var(--display);
+  font-size: 23px;
+  font-weight: 620;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+.metis-modal__body {
+  margin: 0 0 16px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--ink) 58%, var(--muted));
+}
+
+.metis-modal__badge {
+  display: inline-block;
+  margin-bottom: 18px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: color-mix(in srgb, var(--accent) 80%, var(--ink));
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.metis-modal__close {
+  display: block;
+  width: 100%;
+  height: 42px;
+  border-radius: 13px;
+  border: 1px solid var(--hud-line-strong);
+  background: var(--hud-glass);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: border-color 0.22s ease, background 0.22s ease;
+}
+
+.metis-modal__close:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--hud-glass));
+}
+
+/* -------------------------------- library -------------------------------- */
+
+.list-pane.hud-library {
+  position: fixed;
+  left: 50%;
+  bottom: 92px;
+  top: auto;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  width: min(1040px, calc(100vw - 28px));
+  height: min(72vh, 700px);
+  padding: 0;
+  transform: translate(-50%, 26px) scale(0.985);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  border-radius: 24px;
+  background: var(--hud-glass);
+  border: 1px solid var(--hud-line-strong);
+  box-shadow: 0 50px 120px -50px rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(32px) saturate(165%);
+  transition: opacity 0.28s ease, transform 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.28s;
+}
+
+.list-pane.hud-library.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.hud-library .list-pane__head {
+  padding: 14px 16px 10px;
+}
+
+.hud-library__close {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--hud-line);
+  background: var(--hud-glass-soft);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.hud-library__close:hover {
+  color: var(--ink);
+  border-color: var(--hud-line-strong);
+}
+
+.hud-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 54;
+  border: 0;
+  padding: 0;
+  background: color-mix(in srgb, #000 42%, transparent);
+  backdrop-filter: blur(4px);
+  cursor: default;
+}
+
+/* Notes are a page of their own, not a sheet floating over the cockpit. */
+.app--notes .hud,
+.app--notes .hud-dock,
+.app--notes .offline-bar {
+  display: none;
+}
+
+.app--notes:not(.app--editing) .pane {
+  display: none;
+}
+
+.app--notes.app--editing .list-pane.hud-library {
+  display: none;
+}
+
+.app--notes.app--editing.app--hud .pane {
+  padding-bottom: 0;
+}
+
+.app--notes .list-pane.hud-library {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+  box-shadow: none;
+  backdrop-filter: none;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition: none;
+}
+
+.app--notes .list-pane.hud-library.is-open {
+  transform: none;
+}
+
+.app--notes .hud-library .list-pane__head,
+.app--notes .hud-library .list-pane__tools,
+.app--notes .hud-library .note-list,
+.app--notes .hud-library .bulk-bar {
+  width: 100%;
+  max-width: 1180px;
+  margin-inline: auto;
+}
+
+.app--notes .hud-library .list-pane__head {
+  padding: max(18px, env(safe-area-inset-top)) clamp(14px, 3vw, 30px) 10px;
+}
+
+.app--notes .hud-library .list-pane__tools {
+  padding: 0 clamp(14px, 3vw, 30px) 12px;
+}
+
+.app--notes .hud-library .note-list {
+  padding: 0 clamp(14px, 3vw, 30px) calc(28px + env(safe-area-inset-bottom));
+}
+
+.hud-library__close.notes-page__home {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.notes-page__home-label {
+  white-space: nowrap;
+}
+
+@media (max-width: 430px) {
+  .notes-page__home-label {
+    display: none;
+  }
+
+  .hud-library__close.notes-page__home {
+    width: 30px;
+    padding: 0;
+  }
+}
+
+/* --------------------------------- editor -------------------------------- */
+
+.app--hud .pane {
+  position: relative;
+  z-index: 3;
+  height: 100dvh;
+  width: 100%;
+  border-radius: 0;
+  border: 0;
+  /* Transparent so the aurora and cursor glow stay visible behind the HUD. */
+  background: transparent;
+  box-shadow: none;
+  padding-bottom: 0;
+  box-sizing: border-box;
+}
+
+.hud-editor {
+  height: 100%;
+  transform-origin: center center;
+}
+
+.app--hud.app--editing .pane {
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  padding-bottom: 86px;
+}
+
+/* ------------------------------- responsive ------------------------------ */
+
+@media (max-width: 1120px) {
+  .hud__ring {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto auto auto auto auto;
+    height: auto;
+    min-height: 0;
+  }
+
+  .hud-core {
+    grid-area: 1 / 1 / 2 / 3;
+    padding-bottom: 34px;
+  }
+
+  .hud-slot {
+    min-height: 150px;
+  }
+
+  .hud-slot--a,
+  .hud-slot--b,
+  .hud-slot--c,
+  .hud-slot--d,
+  .hud-slot--e,
+  .hud-slot--f,
+  .hud-slot--g,
+  .hud-slot--h {
+    grid-area: auto;
+  }
+
+  .hud-slot--b,
+  .hud-slot--f {
+    grid-column: span 2;
+  }
+
+  .hud__strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hud-more {
+    bottom: 100px;
+  }
+}
+
+@media (max-width: 680px) {
+  .hud {
+    padding-bottom: 132px;
+  }
+
+  .hud__ring {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hud-slot--b,
+  .hud-slot--f {
+    grid-column: auto;
+  }
+
+  .hud__strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hud-core {
+    padding-inline: 6px;
+  }
+
+  .hud-core::before,
+  .hud-core::after {
+    display: none;
+  }
+
+  .hud-dock {
+    gap: 1px;
+    padding: 7px 8px;
+    bottom: 10px;
+    border-radius: 20px;
+  }
+
+  .hud-dock__btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  .hud-dock__btn svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .hud-dock__sep {
+    margin: 0 2px;
+  }
+
+  .hud-avatar {
+    width: 30px;
+    height: 30px;
+  }
+
+  .list-pane.hud-library {
+    bottom: 76px;
+    height: min(78vh, 760px);
+    width: calc(100vw - 16px);
+  }
+}
+
+@media (max-width: 430px) {
+  .hud-mail__card {
+    gap: 8px;
+    padding: 11px 10px;
+  }
+
+  .hud-mail__icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+
+  .hud-mail__icon svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .hud-mail__text strong {
+    font-size: 12.5px;
+  }
+
+  .hud-mail__text small,
+  .hud-mail__arrow {
+    display: none;
+  }
+
+  .hud-dock {
+    gap: 0;
+    padding: 7px 6px;
+  }
+
+  .hud-dock__sep {
+    display: none;
+  }
+
+  .hud-dock__btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+
+  .hud-dock__btn svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .hud-dock__account {
+    margin-left: 2px;
+  }
+
+  .hud-avatar {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-caption__dot,
+  .hud-clock__hm i {
+    animation: none;
+  }
+
+  .hud-widget__shine {
+    display: none;
+  }
+}
+/* ------------------------------ HUD v2 layout ----------------------------- */
+
+.hud::before {
+  opacity: 0.16;
+}
+
+.hud__stage {
+  display: grid;
+  grid-template-columns: minmax(340px, 440px) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(16px, 2vw, 28px);
+  width: 100%;
+  max-width: 1560px;
+  margin: 0 auto;
+  flex: 0 0 auto;
+}
+
+.hud-core {
+  grid-area: auto;
+  align-self: start;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  gap: clamp(12px, 1.5vw, 18px);
+  padding: clamp(20px, 2.4vw, 32px);
+  border: 1px solid color-mix(in srgb, var(--line-strong) 72%, transparent);
+  border-radius: clamp(24px, 2.4vw, 34px);
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      color-mix(in srgb, var(--accent) 8%, transparent),
+      transparent 62%
+    ),
+    color-mix(in srgb, var(--panel) 74%, transparent);
+  box-shadow:
+    0 34px 80px -48px #000,
+    inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent);
+  backdrop-filter: blur(22px) saturate(112%);
+  -webkit-backdrop-filter: blur(22px) saturate(112%);
+  overflow: hidden;
+}
+
+.hud-core::before,
+.hud-core::after {
+  display: none;
+}
+
+.hud-panels {
+  width: 100%;
+}
+
+.hud-panel--weather {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.hud-panel__range {
+  display: block;
+  margin-top: 3px;
+  font-style: normal;
+  font-size: 10.5px;
+  letter-spacing: 0.01em;
+  color: color-mix(in srgb, var(--accent) 68%, var(--muted));
+}
+
+.hud-actions,
+.hud-mail,
+.hud-quick {
+  margin-top: 0;
+}
+
+/* ------------------------------- widget board ----------------------------- */
+
+.hud-board {
+  min-width: 0;
+  width: 100%;
+}
+
+.hud-board__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 0 2px 12px;
+}
+
+.hud-board__eyebrow {
+  margin: 0 0 3px;
+  font-size: 9.5px;
+  font-weight: 560;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud-board__title {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(18px, 1.6vw, 22px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+.hud-board__reset {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--hud-line);
+  background: var(--hud-glass-soft);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 540;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.hud-board__reset:hover {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--accent) 46%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--hud-glass-soft));
+}
+
+.hud-board__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: clamp(10px, 1.2vw, 16px);
+  width: 100%;
+}
+
+.hud-dragwrap {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 188px;
+  border-radius: 20px;
+  transition: z-index 0s;
+}
+
+.hud-dragwrap:hover,
+.hud-dragwrap:focus-within {
+  z-index: 3;
+}
+
+.hud-dragwrap.is-expanded {
+  grid-column: span 2;
+  min-height: 392px;
+}
+
+.hud-dragwrap.is-expanded > .hud-mini,
+.hud-dragwrap.is-expanded > .hud-widget {
+  min-height: 392px;
+}
+
+.hud-dragwrap > .hud-mini,
+.hud-dragwrap > .hud-widget {
+  width: 100%;
+  height: 100%;
+}
+
+.hud-dragwrap > .hud-mini,
+.hud-dragwrap > .hud-widget {
+  transition:
+    border-color 0.24s ease,
+    box-shadow 0.24s ease,
+    background 0.24s ease,
+    transform 0.24s ease;
+}
+
+.hud-dragwrap:hover > .hud-mini,
+.hud-dragwrap:hover > .hud-widget {
+  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+  box-shadow:
+    0 30px 64px -34px color-mix(in srgb, var(--accent) 56%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #fff 20%, transparent);
+}
+
+.hud-dragwrap:active > .hud-mini,
+.hud-dragwrap:active > .hud-widget {
+  transform: translateY(-1px);
+}
+
+.hud-dragwrap__grip {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 80%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 78%, transparent);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  cursor: grab;
+  touch-action: none;
+  opacity: 0;
+  transform: translate(-50%, 2px);
+  backdrop-filter: blur(10px);
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease,
+    color 0.18s ease,
+    border-color 0.18s ease,
+    background 0.18s ease;
+}
+
+.hud-dragwrap__grip:active {
+  cursor: grabbing;
+}
+
+.hud-dragwrap:hover .hud-dragwrap__grip,
+.hud-dragwrap:focus-within .hud-dragwrap__grip {
+  opacity: 1;
+  transform: translate(-50%, -1px);
+}
+
+.hud-dragwrap__grip:hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+
+.hud-dragwrap__resize {
+  position: absolute;
+  top: -9px;
+  right: 10px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  height: 18px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 80%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 78%, transparent);
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  opacity: 0.62;
+  backdrop-filter: blur(10px);
+  transition:
+    opacity 0.18s ease,
+    color 0.18s ease,
+    border-color 0.18s ease,
+    background 0.18s ease;
+}
+
+.hud-dragwrap:hover .hud-dragwrap__resize,
+.hud-dragwrap:focus-within .hud-dragwrap__resize,
+.hud-dragwrap.is-expanded .hud-dragwrap__resize {
+  opacity: 1;
+}
+
+.hud-dragwrap__resize:hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+
+.hud-dragwrap__resize:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (hover: none) {
+  .hud-dragwrap__grip {
+    opacity: 0.72;
+    transform: translate(-50%, -1px);
+  }
+
+  .hud-dragwrap__resize {
+    opacity: 1;
+  }
+}
+
+/* -------------------------------- timer ---------------------------------- */
+
+.hud-timer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
+  min-height: 0;
+  margin-top: 1px;
+}
+
+.hud-timer__presets {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.hud-timer__preset {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 23px;
+  padding: 0 4px;
+  border: 1px solid var(--hud-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.18s ease,
+    border-color 0.18s ease,
+    background 0.18s ease;
+}
+
+.hud-timer__preset:hover,
+.hud-timer__preset:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+  color: var(--ink);
+  outline: none;
+}
+
+.hud-timer__preset.is-active {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--hud-glass-soft));
+  color: var(--ink);
+}
+
+.hud-timer__custom {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 23px;
+}
+
+.hud-timer__custom input {
+  flex: 1;
+  min-width: 0;
+  height: 23px;
+  padding: 0 7px;
+  border: 1px solid var(--hud-line);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--panel) 30%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  appearance: textfield;
+}
+
+.hud-timer__custom input::-webkit-outer-spin-button,
+.hud-timer__custom input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.hud-timer__custom input::placeholder {
+  color: var(--muted);
+}
+
+.hud-timer__custom input:focus {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.hud-timer__custom input.is-invalid {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.hud-timer__custom > span {
+  flex: none;
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.hud-timer__custom button {
+  flex: none;
+  height: 23px;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 9px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.hud-timer__custom button:hover,
+.hud-timer__custom button:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  outline: none;
+}
+
+.hud-pomodoro {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 2px;
+}
+
+.hud-timer .hud-pomodoro {
+  flex: 1;
+  gap: 10px;
+  min-height: 0;
+  margin-top: 0;
+}
+
+.hud-timer .hud-pomodoro__ring {
+  flex: 0 0 72px;
+  min-width: 60px;
+}
+
+.hud-timer .hud-pomodoro__time strong {
+  font-size: clamp(17px, 1.55vw, 19px);
+}
+
+.hud-timer .hud-pomodoro__actions button {
+  min-height: 27px;
+}
+
+.hud-timer.is-ringing .hud-pomodoro__fill {
+  stroke: var(--danger);
+  animation: hud-timer-ring 0.9s ease-in-out infinite;
+}
+
+.hud-timer.is-ringing .hud-pomodoro__time strong {
+  color: var(--danger);
+}
+
+@keyframes hud-timer-ring {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.hud-pomodoro__ring {
+  position: relative;
+  flex: 0 1 96px;
+  min-width: 78px;
+  aspect-ratio: 1;
+}
+
+.hud-pomodoro__ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+
+.hud-pomodoro__track,
+.hud-pomodoro__fill {
+  fill: none;
+  stroke-width: 5;
+}
+
+.hud-pomodoro__track {
+  stroke: color-mix(in srgb, var(--line-strong) 82%, transparent);
+}
+
+.hud-pomodoro__fill {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.4s linear;
+  filter: drop-shadow(
+    0 0 6px color-mix(in srgb, var(--accent) 38%, transparent)
+  );
+}
+
+.hud-pomodoro__time {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  text-align: center;
+}
+
+.hud-pomodoro__time strong {
+  font-family: var(--display);
+  font-size: clamp(17px, 1.7vw, 21px);
+  font-weight: 560;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-pomodoro__time small {
+  font-size: 8.5px;
+  font-weight: 560;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud-pomodoro__actions {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hud-pomodoro__actions button {
+  min-height: 29px;
+  padding: 0 10px;
+  border: 1px solid var(--hud-line-strong);
+  border-radius: 999px;
+  background: var(--hud-glass-soft);
+  color: color-mix(in srgb, var(--ink) 84%, var(--muted));
+  font-size: 10.5px;
+  font-weight: 560;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease,
+    background 0.2s ease,
+    transform 0.15s ease;
+}
+
+.hud-pomodoro__actions button:first-child {
+  border-color: color-mix(in srgb, var(--accent) 46%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--hud-glass-soft));
+  color: var(--ink);
+}
+
+.hud-pomodoro__actions button:hover {
+  border-color: color-mix(in srgb, var(--accent) 68%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--hud-glass-soft));
+}
+
+.hud-pomodoro__actions button:active {
+  transform: scale(0.97);
+}
+
+/* ----------------------------- rates + calculator ------------------------- */
+
+.hud-rates {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
+
+.hud-rates > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--hud-line);
+  border-radius: 8px;
+  background: var(--hud-glass-soft);
+}
+
+.hud-rates span {
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.hud-rates b {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hud-calc {
+  margin-top: 6px;
+}
+
+.hud-calc__display {
+  display: block;
+  width: 100%;
+  min-height: 31px;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--hud-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 58%, transparent);
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 560;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-calc__keys {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.hud-calc__key {
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--hud-line);
+  border-radius: 6px;
+  background: var(--hud-glass-soft);
+  color: color-mix(in srgb, var(--ink) 84%, var(--muted));
+  font-size: 10.5px;
+  font-weight: 560;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease,
+    background 0.16s ease,
+    transform 0.12s ease;
+}
+
+.hud-calc__key:hover {
+  border-color: color-mix(in srgb, var(--accent) 56%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--hud-glass-soft));
+  color: var(--ink);
+}
+
+.hud-calc__key:active {
+  transform: scale(0.95);
+}
+
+.hud-calc__key.is-op {
+  color: color-mix(in srgb, var(--accent) 78%, var(--ink));
+}
+
+.hud-calc__key.is-clear {
+  color: var(--danger, #c0563f);
+}
+
+.hud-calc__key.is-zero {
+  grid-column: span 2;
+}
+
+.hud-calc__key.is-eq {
+  border-color: color-mix(in srgb, var(--accent) 72%, transparent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.hud-calc__key.is-eq:hover {
+  background: color-mix(in srgb, var(--accent) 86%, #fff);
+  color: #fff;
+}
+
+:root[data-theme='agent'] .hud-calc__key.is-eq,
+:root[data-theme='agent'] .hud-calc__key.is-eq:hover {
+  color: #04140c;
+}
+
+/* -------------------------------- responsive ------------------------------ */
+
+@media (max-width: 1180px) {
+  .hud__stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hud-core {
+    max-width: 720px;
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 900px) {
+  .hud-board__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .hud__stage {
+    gap: 16px;
+  }
+
+  .hud-timer {
+    gap: 5px;
+  }
+
+  .hud-timer .hud-pomodoro__ring {
+    flex-basis: 64px;
+    min-width: 56px;
+  }
+
+  .hud-core {
+    padding: 20px 16px 18px;
+    border-radius: 26px;
+  }
+
+  .hud-board__head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .hud-board__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hud-dragwrap {
+    min-height: 176px;
+  }
+
+  .hud-dragwrap.is-expanded {
+    grid-column: span 1;
+    min-height: 340px;
+  }
+
+  .hud-dragwrap.is-expanded > .hud-mini,
+  .hud-dragwrap.is-expanded > .hud-widget {
+    min-height: 340px;
+  }
+}
+
+@media (max-width: 430px) {
+  .hud-board__title {
+    font-size: 18px;
+  }
+
+  .hud-board__reset {
+    height: 26px;
+    font-size: 9.5px;
+  }
+
+  .hud-pomodoro {
+    gap: 10px;
+  }
+}
+
+/* Bright accents in the dark palettes need dark type on primary actions. */
+:root[data-theme='night'] .hud-btn--primary,
+:root[data-theme='graphite'] .hud-btn--primary,
+:root[data-theme='forest'] .hud-btn--primary,
+:root[data-theme='ocean'] .hud-btn--primary,
+:root[data-theme='agent'] .hud-btn--primary,
+:root[data-theme='night'] .hud-calc__key.is-eq,
+:root[data-theme='graphite'] .hud-calc__key.is-eq,
+:root[data-theme='forest'] .hud-calc__key.is-eq,
+:root[data-theme='ocean'] .hud-calc__key.is-eq,
+:root[data-theme='agent'] .hud-calc__key.is-eq {
+  color: #071018;
+}
+
+:root[data-theme='night'] .hud-calc__key.is-eq:hover,
+:root[data-theme='graphite'] .hud-calc__key.is-eq:hover,
+:root[data-theme='forest'] .hud-calc__key.is-eq:hover,
+:root[data-theme='ocean'] .hud-calc__key.is-eq:hover,
+:root[data-theme='agent'] .hud-calc__key.is-eq:hover {
+  color: #071018;
+}
+
+/* ------------------------------- weather tile ------------------------------ */
+
+.hud-panel.hud-weather {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  width: 100%;
+  padding: 12px 14px 10px;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: default;
+  transition:
+    transform 0.18s ease,
+    border-color 0.18s ease,
+    background 0.18s ease;
+}
+
+.hud-weather__open {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hud-weather__open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+
+.hud-weather__foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 18px;
+}
+
+.hud-weather__retry {
+  flex: none;
+  padding: 3px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font: inherit;
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.hud-weather__retry:hover {
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.hud-weather__retry:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hud-weather__retry:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.hud-panel.hud-weather:hover {
+  transform: translateY(-1px);
+  border-color: var(--hud-line-strong);
+  background: var(--hud-glass-soft);
+}
+
+.hud-panel.hud-weather:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.hud-panel.hud-weather .hud-weather__now {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.hud-panel.hud-weather .hud-weather__now .hud-panel__glyph {
+  flex: none;
+  font-size: 32px;
+  line-height: 1;
+}
+
+.hud-panel.hud-weather span.hud-weather__reading {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+
+.hud-panel.hud-weather .hud-weather__reading strong {
+  display: block;
+  font-family: var(--display);
+  font-size: 27px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-panel.hud-weather .hud-weather__reading strong small {
+  margin-left: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  vertical-align: 8px;
+  color: var(--muted);
+}
+
+.hud-panel.hud-weather span.hud-weather__condition {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-panel.hud-weather span.hud-weather__range {
+  display: block;
+  margin-top: 3px;
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-panel.hud-weather .hud-weather__week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  width: 100%;
+  padding-top: 8px;
+  border-top: 1px solid var(--hud-line);
+}
+
+.hud-panel.hud-weather .hud-weather__day {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 3px 0;
+  border-radius: 8px;
+}
+
+.hud-panel.hud-weather .hud-weather__day.is-today {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.hud-panel.hud-weather .hud-weather__day em {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 8.5px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-panel.hud-weather .hud-weather__day.is-today em {
+  color: var(--accent);
+}
+
+.hud-panel.hud-weather .hud-weather__day .hud-weather__glyph {
+  display: block;
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.hud-panel.hud-weather .hud-weather__day b {
+  display: block;
+  font-family: var(--display);
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1.1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-panel.hud-weather .hud-weather__day small {
+  display: block;
+  font-size: 8.5px;
+  line-height: 1.1;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-panel.hud-weather span.hud-weather__hint {
+  display: block;
+  margin-left: auto;
+  font-size: 8.5px;
+  letter-spacing: 0.09em;
+  text-align: right;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--accent) 55%, var(--muted));
+}
+
+.hud-weather__glyph.is-clear,
+.hud-weather__day .hud-weather__glyph.is-clear {
+  color: var(--gold);
+}
+
+.hud-weather__glyph.is-cloud {
+  color: color-mix(in srgb, var(--ink) 54%, var(--muted));
+}
+
+.hud-weather__glyph.is-fog {
+  color: var(--muted);
+}
+
+.hud-weather__glyph.is-rain {
+  color: #77a8c7;
+}
+
+.hud-weather__glyph.is-snow {
+  color: #a7c8da;
+}
+
+.hud-weather__glyph.is-storm {
+  color: var(--gold);
+}
+
+/* ---------------------------- weather detail sheet -------------------------- */
+
+.weather-modal {
+  z-index: 72;
+}
+
+.weather-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(1040px, 96vw);
+  max-height: 92dvh;
+  overflow: hidden;
+}
+
+.weather-sheet__head {
+  align-items: flex-start;
+  padding: 18px 20px 14px;
+}
+
+.weather-sheet__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.weather-sheet__actions .icon-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.weather-refresh {
+  display: inline-block;
+  font-size: 17px;
+  line-height: 1;
+}
+
+.weather-refresh.is-spinning {
+  animation: weather-spin 0.9s linear infinite;
+}
+
+@keyframes weather-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.weather-sheet__notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border: 1px solid var(--hud-line);
+  border-radius: 12px;
+  background: var(--hud-glass-soft);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.weather-sheet__notice.is-error {
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  color: var(--ink-soft);
+}
+
+.weather-retry {
+  flex: none;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 46%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  color: var(--accent);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.weather-retry:hover {
+  border-color: color-mix(in srgb, var(--accent) 72%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.weather-retry:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.weather-retry:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.weather-sheet__eyebrow {
+  margin: 0 0 4px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.weather-sheet__head h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 27px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+.weather-sheet__sub {
+  margin: 5px 0 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-sheet__body {
+  display: grid;
+  gap: 18px;
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hud-line-strong) transparent;
+}
+
+.weather-now {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(280px, 0.95fr);
+  gap: 18px;
+  padding: 16px;
+  border: 1px solid var(--hud-line);
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 8% 0%, color-mix(in srgb, var(--gold) 12%, transparent), transparent 55%),
+    var(--hud-glass-soft);
+}
+
+.weather-now__hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.weather-now__glyph {
+  flex: none;
+  font-size: 66px;
+  line-height: 1;
+}
+
+.weather-now__glyph.is-clear {
+  color: var(--gold);
+}
+
+.weather-now__glyph.is-cloud {
+  color: color-mix(in srgb, var(--ink) 54%, var(--muted));
+}
+
+.weather-now__glyph.is-fog {
+  color: var(--muted);
+}
+
+.weather-now__glyph.is-rain {
+  color: #77a8c7;
+}
+
+.weather-now__glyph.is-snow {
+  color: #a7c8da;
+}
+
+.weather-now__glyph.is-storm {
+  color: var(--gold);
+}
+
+.weather-now__hero strong {
+  display: block;
+  font-family: var(--display);
+  font-size: 54px;
+  font-weight: 600;
+  line-height: 0.95;
+  letter-spacing: -0.06em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-now__hero strong small {
+  margin-left: 2px;
+  font-size: 20px;
+  font-weight: 500;
+  vertical-align: 18px;
+  color: var(--muted);
+}
+
+.weather-now__hero > div > span {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.weather-now__hero p {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.weather-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  align-content: center;
+  margin: 0;
+}
+
+.weather-facts > div {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--hud-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 18%, transparent);
+}
+
+.weather-facts dt {
+  margin: 0;
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.weather-facts dd {
+  margin: 3px 0 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-facts dd small {
+  margin-left: 5px;
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--accent);
+}
+
+.weather-block__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 9px;
+}
+
+.weather-block__head h3 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.weather-block__head span {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.weather-hours__strip {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 2px 2px 9px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hud-line-strong) transparent;
+}
+
+.weather-hour {
+  display: grid;
+  flex: 0 0 58px;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border: 1px solid var(--hud-line);
+  border-radius: 12px;
+  background: var(--hud-glass-soft);
+}
+
+.weather-hour time {
+  font-size: 9.5px;
+  line-height: 1;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-hour__glyph {
+  font-size: 17px;
+  line-height: 1.2;
+}
+
+.weather-hour__glyph.is-clear {
+  color: var(--gold);
+}
+
+.weather-hour__glyph.is-cloud {
+  color: color-mix(in srgb, var(--ink) 54%, var(--muted));
+}
+
+.weather-hour__glyph.is-fog {
+  color: var(--muted);
+}
+
+.weather-hour__glyph.is-rain {
+  color: #77a8c7;
+}
+
+.weather-hour__glyph.is-snow {
+  color: #a7c8da;
+}
+
+.weather-hour__glyph.is-storm {
+  color: var(--gold);
+}
+
+.weather-hour strong {
+  font-family: var(--display);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-hour small {
+  min-height: 10px;
+  font-size: 8.5px;
+  line-height: 1;
+  color: #77a8c7;
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-days__list {
+  display: grid;
+  gap: 5px;
+}
+
+.weather-day {
+  display: grid;
+  grid-template-columns: minmax(94px, 1.1fr) 32px minmax(0, 1fr) 64px 74px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--hud-glass-soft);
+}
+
+.weather-day:first-child {
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--hud-line));
+  background: color-mix(in srgb, var(--accent) 7%, var(--hud-glass-soft));
+}
+
+.weather-day__when strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.weather-day__when small {
+  display: block;
+  margin-top: 1px;
+  font-size: 9.5px;
+  line-height: 1.2;
+  color: var(--muted);
+}
+
+.weather-day__glyph {
+  font-size: 19px;
+  line-height: 1;
+  text-align: center;
+}
+
+.weather-day__glyph.is-clear {
+  color: var(--gold);
+}
+
+.weather-day__glyph.is-cloud {
+  color: color-mix(in srgb, var(--ink) 54%, var(--muted));
+}
+
+.weather-day__glyph.is-fog {
+  color: var(--muted);
+}
+
+.weather-day__glyph.is-rain {
+  color: #77a8c7;
+}
+
+.weather-day__glyph.is-snow {
+  color: #a7c8da;
+}
+
+.weather-day__glyph.is-storm {
+  color: var(--gold);
+}
+
+.weather-day__label {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weather-day__rain {
+  font-size: 10.5px;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-day__temps {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.weather-day__temps b {
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.weather-day__temps small {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.weather-sheet__foot {
+  padding: 10px 20px 12px;
+  border-top: 1px solid var(--hud-line);
+  font-size: 9.5px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.weather-sheet__foot a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.weather-sheet__foot a:hover {
+  text-decoration: underline;
+}
+
+.weather-sheet__state {
+  display: grid;
+  place-items: center;
+  gap: 7px;
+  padding: 46px 20px;
+  text-align: center;
+}
+
+.weather-sheet__state > span {
+  font-size: 34px;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.weather-sheet__state strong {
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.weather-sheet__state p {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.weather-sheet__state .weather-retry {
+  margin-top: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weather-refresh.is-spinning {
+    animation: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .weather-sheet {
+    width: min(96vw, 720px);
+    max-height: 94dvh;
+  }
+
+  .weather-sheet__head {
+    padding: 15px 16px 12px;
+  }
+
+  .weather-sheet__head h2 {
+    font-size: 22px;
+  }
+
+  .weather-sheet__body {
+    gap: 15px;
+    padding: 13px 14px 16px;
+  }
+
+  .weather-now {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 13px;
+  }
+
+  .weather-now__glyph {
+    font-size: 50px;
+  }
+
+  .weather-now__hero strong {
+    font-size: 44px;
+  }
+
+  .weather-day {
+    grid-template-columns: minmax(66px, 1fr) 24px minmax(0, 1fr) 50px 60px;
+    gap: 5px;
+    padding: 7px 8px;
+  }
+
+  .weather-day__label {
+    font-size: 10.5px;
+  }
+}
+
+@media (max-width: 430px) {
+  .weather-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .weather-day {
+    grid-template-columns: minmax(72px, 1.1fr) 26px 50px 60px;
+  }
+
+  .weather-day__label {
+    display: none;
+  }
+
+  .weather-day__rain {
+    text-align: center;
+  }
+
+  .hud-panel.hud-weather {
+    padding-inline: 11px;
+  }
+
+  .hud-panel.hud-weather .hud-weather__day em {
+    font-size: 8px;
+  }
+}
+/* ==========================================================================
+   JARVIS · CANLI ATMOSFER
+   --------------------------------------------------------------------------
+   The canvas is a real constellation field, not a static gradient: it reacts
+   to the pointer, taps spawn ripples, and the weather paints rain or snow.
+   Everything decorative is aria-hidden and reduced-motion safe.
+   ========================================================================== */
+
+.hud-atmosphere {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  overflow: clip;
+  contain: layout paint;
+  pointer-events: none;
+  opacity: 0.94;
+}
+
+/* The orbit can sit a few pixels outside the core; never create a sideways
+   scrollbar on a phone because of a decorative ring. */
+.hud {
+  overflow-x: hidden;
+}
+
+.hud-atmosphere__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.hud-atmosphere::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.3'/%3E%3C/svg%3E"),
+    radial-gradient(
+      ellipse at 50% 40%,
+      transparent 34%,
+      color-mix(in srgb, var(--bg) 72%, transparent) 100%
+    );
+  background-size: 160px 160px, 100% 100%;
+  opacity: 0.32;
+  mix-blend-mode: soft-light;
+}
+
+/* ------------------------------- core aura -------------------------------- */
+
+.hud-core {
+  overflow: visible;
+  isolation: isolate;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.hud-core > :not(.hud-core__aura):not(.hud-orbit) {
+  position: relative;
+  z-index: 1;
+}
+
+.hud-core__aura {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.55;
+  background:
+    radial-gradient(
+      420px circle at var(--jv-mx, 50%) var(--jv-my, 14%),
+      color-mix(in srgb, var(--accent) 19%, transparent),
+      transparent 68%
+    ),
+    radial-gradient(
+      280px circle at 82% 88%,
+      color-mix(in srgb, var(--gold) 8%, transparent),
+      transparent 72%
+    );
+  transition: opacity 0.45s ease;
+}
+
+.hud-core:hover .hud-core__aura {
+  opacity: 1;
+}
+
+/* ------------------------------- orbit rings ------------------------------ */
+
+.hud-orbit {
+  position: absolute;
+  inset: -26px;
+  z-index: 0;
+  overflow: hidden;
+  contain: paint;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.hud-orbit__ring {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(88%, 400px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 1px dashed color-mix(in srgb, var(--accent) 20%, transparent);
+  opacity: 0.58;
+  animation: hud-orbit-spin 38s linear infinite;
+}
+
+.hud-orbit__ring--inner {
+  width: min(68%, 304px);
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--accent) 12%, transparent);
+  opacity: 0.45;
+  animation-duration: 26s;
+  animation-direction: reverse;
+}
+
+.hud-orbit__satellite {
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 88%, #fff);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--accent) 11%, transparent),
+    0 0 18px color-mix(in srgb, var(--accent) 74%, transparent);
+}
+
+.hud-orbit__satellite--alt {
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  background: color-mix(in srgb, var(--gold) 82%, #fff);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--gold) 10%, transparent),
+    0 0 14px color-mix(in srgb, var(--gold) 62%, transparent);
+}
+
+.hud-orbit__cross {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 94%;
+  height: 1px;
+  transform: translate(-50%, -50%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--accent) 18%, transparent) 24%,
+    transparent 50%,
+    color-mix(in srgb, var(--accent) 18%, transparent) 76%,
+    transparent
+  );
+  opacity: 0.4;
+}
+
+.hud-orbit__cross::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1px;
+  height: 76vh;
+  max-height: 480px;
+  transform: translate(-50%, -50%);
+  background: linear-gradient(
+    transparent,
+    color-mix(in srgb, var(--accent) 16%, transparent),
+    transparent
+  );
+}
+
+.hud-orbit::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(88%, 400px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 68%,
+    color-mix(in srgb, var(--accent) 20%, transparent) 84%,
+    transparent 92%
+  );
+  -webkit-mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - 2px),
+    #000 calc(100% - 1px)
+  );
+  mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - 2px),
+    #000 calc(100% - 1px)
+  );
+  filter: blur(0.4px);
+  opacity: 0.5;
+  animation: hud-orbit-scan 9s linear infinite;
+}
+
+@keyframes hud-orbit-spin {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes hud-orbit-scan {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+/* --------------------------- living card surfaces ------------------------- */
+
+.hud-widget,
+.hud-mini {
+  background-image: radial-gradient(
+    300px circle at var(--jv-mx, 50%) var(--jv-my, 18%),
+    color-mix(in srgb, var(--accent) 12%, transparent),
+    transparent 68%
+  );
+}
+
+.hud-panel--weather {
+  background-image: radial-gradient(
+    240px circle at var(--jv-mx, 50%) var(--jv-my, 30%),
+    color-mix(in srgb, var(--accent) 10%, transparent),
+    transparent 70%
+  );
+}
+
+.hud-widget:hover,
+.hud-mini:hover {
+  box-shadow:
+    0 30px 68px -34px color-mix(in srgb, var(--accent) 58%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent),
+    inset 0 1px 0 color-mix(in srgb, #fff 26%, transparent);
+}
+
+.hud-widget:hover,
+.hud-mini:hover {
+  background-image: radial-gradient(
+    300px circle at var(--jv-mx, 50%) var(--jv-my, 18%),
+    color-mix(in srgb, var(--accent) 16%, transparent),
+    transparent 70%
+  );
+}
+
+.hud-panel.hud-weather:hover {
+  background-image: radial-gradient(
+    240px circle at var(--jv-mx, 50%) var(--jv-my, 30%),
+    color-mix(in srgb, var(--accent) 14%, transparent),
+    transparent 72%
+  );
+}
+
+/* ------------------------------ command button ---------------------------- */
+
+.hud-btn--command {
+  gap: 6px;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--hud-glass));
+}
+
+.hud-btn--command > span {
+  color: var(--accent);
+  font-size: 14px;
+}
+
+.hud-btn--command kbd {
+  min-width: 16px;
+  padding: 2px 4px;
+  border: 1px solid var(--hud-line);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--panel) 56%, transparent);
+  color: var(--muted);
+  font-family: var(--display);
+  font-size: 8.5px;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+}
+
+/* ------------------------------- responsive ------------------------------- */
+
+@media (max-width: 820px) {
+  /* Keep the decorative ring inside the phone/tablet viewport. */
+  .hud-orbit {
+    inset: -10px;
+  }
+}
+
+@media (max-width: 760px) {
+  .hud-orbit__ring {
+    width: min(94%, 340px);
+  }
+
+  .hud-orbit__ring--inner {
+    width: min(72%, 260px);
+  }
+
+  .hud-core__aura {
+    opacity: 0.7;
+  }
+}
+
+/* ------------------- service widgets: chat, markets, feed, home ----------- */
+
+.hud-mini--service {
+  min-height: 200px;
+  gap: 10px;
+}
+
+.hud-board__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hud-board__add {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--hud-glass-soft));
+  color: color-mix(in srgb, var(--accent) 80%, var(--ink));
+  font-size: 10px;
+  font-weight: 580;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.hud-board__add:hover,
+.hud-board__add[aria-expanded='true'] {
+  color: var(--ink);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, var(--hud-glass-soft));
+}
+
+.hud-board__empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 34px 16px;
+  border: 1px dashed var(--hud-line);
+  border-radius: 18px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.hud-widget-picker {
+  overflow: hidden;
+  margin: 0 2px 14px;
+  padding: 12px;
+  border: 1px solid var(--hud-line);
+  border-radius: 18px;
+  background: var(--hud-glass);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+.hud-widget-picker__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 10px;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud-widget-picker__head strong {
+  font-weight: 600;
+  color: color-mix(in srgb, var(--accent) 70%, var(--ink));
+}
+
+.hud-widget-picker__head button {
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  color: var(--muted);
+  font-size: 9.5px;
+  cursor: pointer;
+}
+
+.hud-widget-picker__head button:hover {
+  color: var(--ink);
+}
+
+.hud-widget-picker ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-widget-picker li button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title add'
+    'hint add';
+  gap: 2px 10px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--hud-line);
+  background: var(--hud-glass-soft);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.hud-widget-picker li button:hover {
+  border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--hud-glass-soft));
+}
+
+.hud-widget-picker li strong {
+  grid-area: title;
+  font-size: 11.5px;
+  font-weight: 560;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-widget-picker li small {
+  grid-area: hint;
+  font-size: 9.5px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.hud-widget-picker li span {
+  grid-area: add;
+  align-self: center;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.hud-dragwrap__remove {
+  position: absolute;
+  top: -9px;
+  left: 10px;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 80%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 78%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.62;
+  backdrop-filter: blur(10px);
+  transition:
+    opacity 0.18s ease,
+    color 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.hud-dragwrap:hover .hud-dragwrap__remove,
+.hud-dragwrap:focus-within .hud-dragwrap__remove,
+.hud-dragwrap.is-expanded .hud-dragwrap__remove {
+  opacity: 1;
+}
+
+.hud-dragwrap__remove:hover {
+  color: color-mix(in srgb, #ff7a7a 85%, var(--ink));
+  border-color: color-mix(in srgb, #ff7a7a 60%, transparent);
+}
+
+/* chat */
+
+.hud-ai {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.hud-ai__log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 196px;
+  overflow-y: auto;
+  padding-right: 2px;
+  scrollbar-width: thin;
+}
+
+.hud-ai__bubble {
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 12px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hud-ai__bubble.is-user {
+  align-self: flex-end;
+  max-width: 86%;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-bottom-right-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 15%, var(--hud-glass-soft));
+  color: var(--ink);
+}
+
+.hud-ai__bubble.is-assistant {
+  align-self: flex-start;
+  max-width: 92%;
+  border: 1px solid var(--hud-line);
+  border-bottom-left-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
+
+.hud-ai__thinking {
+  margin: 0;
+  font-size: 10.5px;
+  color: color-mix(in srgb, var(--accent) 80%, var(--muted));
+  animation: hud-thinking 1.4s ease-in-out infinite;
+}
+
+@keyframes hud-thinking {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.hud-ai__chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.hud-ai__chips::-webkit-scrollbar {
+  display: none;
+}
+
+.hud-ai__chips button {
+  flex: 0 0 auto;
+  max-width: 190px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--hud-line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 9.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.hud-ai__chips button:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.hud-ai__chips button:disabled {
+  opacity: 0.45;
+}
+
+.hud-ai__form {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.hud-ai__form input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--hud-line);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  outline: none;
+}
+
+.hud-ai__form input::placeholder {
+  color: var(--muted);
+}
+
+.hud-ai__form input:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.hud-ai__form button {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: color-mix(in srgb, var(--accent) 80%, var(--ink));
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hud-ai__form button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.hud-ai__error {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.4;
+  color: #ff8a8a;
+}
+
+/* markets */
+
+.hud-markets {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hud-markets__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-markets__rows li {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) 46px;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 11.5px;
+}
+
+.hud-markets__label {
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud-markets__rows b {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.hud-markets__rows em {
+  font-style: normal;
+  font-size: 9.5px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.hud-markets__rows em.is-up {
+  color: #3ddc97;
+}
+
+.hud-markets__rows em.is-down {
+  color: #ff7a7a;
+}
+
+.hud-markets__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 2px;
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.hud-markets__foot button,
+.hud-feed__actions button,
+.hud-home__actions button {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--accent) 80%, var(--muted));
+  font-size: 9.5px;
+  cursor: pointer;
+}
+
+.hud-markets__foot button:hover,
+.hud-feed__actions button:hover,
+.hud-home__actions button:hover {
+  color: var(--ink);
+}
+
+.hud-markets__foot button:disabled,
+.hud-feed__actions button:disabled,
+.hud-home__actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* feed */
+
+.hud-feed {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.hud-feed__list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 190px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.hud-feed__list a {
+  display: block;
+  padding: 6px 2px;
+  border-bottom: 1px solid color-mix(in srgb, var(--hud-line) 55%, transparent);
+  text-decoration: none;
+}
+
+.hud-feed__list li:last-child a {
+  border-bottom: 0;
+}
+
+.hud-feed__list strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.hud-feed__list a:hover strong {
+  color: var(--accent);
+}
+
+.hud-feed__list small {
+  display: block;
+  margin-top: 2px;
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.hud-feed__actions,
+.hud-home__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.hud-feed__edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hud-feed__edit ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-feed__edit li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--ink);
+}
+
+.hud-feed__edit li button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--muted);
+  font-size: 9px;
+  cursor: pointer;
+}
+
+.hud-feed__edit li button:hover {
+  color: #ff8a8a;
+}
+
+.hud-feed__edit form {
+  display: flex;
+  gap: 6px;
+}
+
+.hud-feed__edit input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 9px;
+  border: 1px solid var(--hud-line);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 10px;
+  outline: none;
+}
+
+.hud-feed__edit input:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.hud-feed__edit form button,
+.hud-feed__done {
+  padding: 0 9px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--ink);
+  font-size: 9.5px;
+  cursor: pointer;
+}
+
+.hud-feed__done {
+  align-self: flex-end;
+  height: 26px;
+}
+
+/* smart home */
+
+.hud-home {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hud-home__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-home__list button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'icon name'
+    'icon state';
+  gap: 1px 7px;
+  align-items: center;
+  width: 100%;
+  padding: 8px 9px;
+  border-radius: 12px;
+  border: 1px solid var(--hud-line);
+  background: var(--hud-glass-soft);
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.hud-home__list button > span {
+  grid-area: icon;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.hud-home__list strong {
+  grid-area: name;
+  font-size: 10.5px;
+  font-weight: 550;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-home__list small {
+  grid-area: state;
+  font-size: 8.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.hud-home__list button.is-on {
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--hud-glass-soft));
+}
+
+.hud-home__list button.is-on > span {
+  color: var(--accent);
+  text-shadow: 0 0 12px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.hud-home__list button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* machine */
+
+.hud-sys {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-sys li {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  grid-template-areas:
+    'label value'
+    'bar bar';
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.hud-sys li > span:first-child {
+  grid-area: label;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud-sys b {
+  grid-area: value;
+  font-size: 10.5px;
+  font-weight: 560;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-sys__bar {
+  grid-area: bar;
+  display: block;
+  height: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  overflow: hidden;
+}
+
+.hud-sys__bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 55%, transparent),
+    var(--accent)
+  );
+  transition: width 0.6s ease;
+}
+
+.hud-sys__hint {
+  margin: auto 0 0;
+  font-size: 9px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+@media (max-width: 720px) {
+  .hud-board__tools {
+    width: 100%;
+  }
+
+  .hud-widget-picker ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Fast path for scrolling: backdrop blur re-samples the animated atmosphere
+   for every moving glass card, which is the expensive part on a phone. The
+   class is added by HudHome only while the surface is moving; the full glass
+   look comes back 140 ms after the scroll settles. */
+.hud.is-scrolling .hud-core,
+.hud.is-scrolling .hud-panel,
+.hud.is-scrolling .hud-widget,
+.hud.is-scrolling .hud-mini,
+.hud.is-scrolling .hud-btn,
+.hud.is-scrolling .hud-dock,
+.hud.is-scrolling .hud-mail__card,
+.hud.is-scrolling .hud-quick__card {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Keep the moving cards legible without the blur they just dropped. */
+.hud.is-scrolling .hud-core,
+.hud.is-scrolling .hud-panel,
+.hud.is-scrolling .hud-widget,
+.hud.is-scrolling .hud-mini,
+.hud.is-scrolling .hud-dock,
+.hud.is-scrolling .hud-mail__card,
+.hud.is-scrolling .hud-quick__card {
+  background-color: var(--panel);
+}
+
+.hud.is-scrolling .hud-orbit__ring,
+.hud.is-scrolling .hud-orbit::after {
+  animation-play-state: paused;
+}
+
+/* A coarse pointer never pays for the glass raster, not even when the scroll
+   settles: restoring it re-rasters every card at once right as the finger
+   lifts. The media query also keeps the first paint flat, so no effect timing
+   can let a blurred frame through. */
+@media (hover: none) and (pointer: coarse) {
+  .hud .hud-core,
+  .hud .hud-panel,
+  .hud .hud-widget,
+  .hud .hud-mini,
+  .hud .hud-btn,
+  .hud .hud-dock,
+  .hud .hud-mail__card,
+  .hud .hud-quick__card {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--panel);
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .hud-core {
+    will-change: auto;
+    transform-style: flat;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-orbit__ring,
+  .hud-orbit::after {
+    animation: none;
+  }
+
+  .hud-core {
+    will-change: auto;
+  }
+
+  .hud-core__aura {
+    transition: none;
+  }
+}

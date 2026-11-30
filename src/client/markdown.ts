@@ -1,0 +1,246 @@
+/**
+ * A small, deliberately limited Markdown renderer for note previews.
+ * Everything is HTML-escaped before any tag is added, so note content can
+ * never inject markup; links are restricted to safe schemes.
+ */
+const ESCAPES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+}
+
+const escapeHtml = (text: string): string =>
+  text.replace(/[&<>"']/g, (char) => ESCAPES[char] ?? char)
+
+function safeHref(href: string): string | null {
+  const trimmed = href.trim()
+  if (/^(https?:\/\/|mailto:)/i.test(trimmed)) return trimmed
+  if (/^(\/|#)/.test(trimmed)) return trimmed
+  return null
+}
+
+function inline(source: string): string {
+  const codes: string[] = []
+  let text = escapeHtml(source).replace(/`([^`\n]+)`/g, (_match, code: string) => {
+    codes.push(code)
+    return `\u0000${codes.length - 1}\u0000`
+  })
+
+  // Colored runs: {color:#rrggbb}metin{/color}. Only a hex value is accepted,
+  // so the generated inline style can never carry extra CSS.
+  text = text.replace(
+    /\{color:(#[0-9a-f]{3,8})\}([\s\S]*?)\{\/color\}/gi,
+    '<span style="color:$1">$2</span>',
+  )
+
+  // [[Not adı]] links another note; the span keeps the name so the editor can
+  // turn it back into Markdown and the click handler can resolve the note.
+  text = text.replace(/\[\[([^[\]\n]{1,160})\]\]/g, (match, label: string) => {
+    const name = label.trim()
+    return name
+      ? `<span class="wikilink" role="link" data-note="${name}">${name}</span>`
+      : match
+  })
+
+  text = text.replace(
+    /!\[([^\]]*)\]\(([^)\s]+)\)/g,
+    (match, alt: string, href: string) => {
+      const safe = safeHref(href)
+      if (!safe) return match
+      // `![ad|320](…)` carries the width the photo was resized to, so the
+      // layout survives sync, export and reopening the note.
+      const [label, size] = alt.split('|')
+      const width = Number(size)
+      const setWidth =
+        Number.isFinite(width) && width >= 40 && width <= 4000
+          ? ` width="${Math.round(width)}"`
+          : ''
+      return `<img src="${safe}" alt="${(label ?? '').trim()}"${setWidth} draggable="false" loading="lazy" />`
+    },
+  )
+  text = text.replace(
+    /\[([^\]]+)\]\(([^)\s]+)\)/g,
+    (match, label: string, href: string) => {
+      const safe = safeHref(href)
+      return safe
+        ? `<a href="${safe}" target="_blank" rel="noreferrer noopener">${label}</a>`
+        : match
+    },
+  )
+
+  text = text.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+  text = text.replace(/__([^_\n]+)__/g, '<strong>$1</strong>')
+  text = text.replace(/(^|[^\w*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+  text = text.replace(/(^|[^\w_])_([^_\n]+)_/g, '$1<em>$2</em>')
+  text = text.replace(/~~([^~\n]+)~~/g, '<del>$1</del>')
+  text = text.replace(/==([^=\n]+)==/g, '<mark>$1</mark>')
+  text = text.replace(
+    /\u0000(\d+)\u0000/g,
+    (_match, index: string) => `<code>${codes[Number(index)] ?? ''}</code>`,
+  )
+  return text
+}
+
+function tableCells(line: string): string[] | null {
+  if (!line.includes('|')) return null
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '')
+  return trimmed.split('|').map((cell) => cell.trim())
+}
+
+const isTableRule = (line: string): boolean =>
+  /^\s*\|?[\s:-]*-{2,}[\s:|-]*\|?\s*$/.test(line)
+
+/** Note names linked with [[...]], used by the backlink panel. */
+export function wikiLinks(source: string): string[] {
+  const found: string[] = []
+  const pattern = /\[\[([^[\]\n]{1,160})\]\]/g
+  let match: RegExpExecArray | null
+  while ((match = pattern.exec(source))) {
+    const name = (match[1] ?? '').trim()
+    if (!name) continue
+    const lowered = name.toLocaleLowerCase('tr')
+    if (found.some((item) => item.toLocaleLowerCase('tr') === lowered)) continue
+    found.push(name)
+  }
+  return found
+}
+
+export function renderMarkdown(source: string): string {
+  const lines = source.replace(/\r\n?/g, '\n').split('\n')
+  const out: string[] = []
+  let list: 'ul' | 'ol' | null = null
+  let paragraph: string[] = []
+
+  const closeParagraph = () => {
+    if (!paragraph.length) return
+    out.push(`<p>${inline(paragraph.join('\n')).replace(/\n/g, '<br />')}</p>`)
+    paragraph = []
+  }
+  const closeList = () => {
+    if (!list) return
+    out.push(`</${list}>`)
+    list = null
+  }
+  const openList = (type: 'ul' | 'ol') => {
+    if (list === type) return
+    closeList()
+    out.push(`<${type}>`)
+    list = type
+  }
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? ''
+    const trimmed = line.trim()
+
+    if (trimmed.startsWith('```')) {
+      closeParagraph()
+      closeList()
+      const code: string[] = []
+      index += 1
+      while (index < lines.length && !(lines[index] ?? '').trim().startsWith('```')) {
+        code.push(lines[index] ?? '')
+        index += 1
+      }
+      out.push(`<pre><code>${escapeHtml(code.join('\n'))}</code></pre>`)
+      continue
+    }
+
+    if (!trimmed) {
+      closeParagraph()
+      closeList()
+      continue
+    }
+
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+      closeParagraph()
+      closeList()
+      out.push('<hr />')
+      continue
+    }
+
+    const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
+    if (heading) {
+      closeParagraph()
+      closeList()
+      const level = (heading[1] ?? '#').length
+      out.push(`<h${level}>${inline(heading[2] ?? '')}</h${level}>`)
+      continue
+    }
+
+    const header = tableCells(trimmed)
+    if (header && isTableRule(lines[index + 1] ?? '')) {
+      closeParagraph()
+      closeList()
+      index += 2
+      const rows: string[][] = []
+      while (index < lines.length) {
+        const cells = tableCells(lines[index] ?? '')
+        if (!cells || isTableRule(lines[index] ?? '')) break
+        rows.push(cells)
+        index += 1
+      }
+      index -= 1
+      const head = `<thead><tr>${header
+        .map((cell) => `<th>${inline(cell)}</th>`)
+        .join('')}</tr></thead>`
+      const body = `<tbody>${rows
+        .map(
+          (row) =>
+            `<tr>${row.map((cell) => `<td>${inline(cell)}</td>`).join('')}</tr>`,
+        )
+        .join('')}</tbody>`
+      out.push(`<div class="table-wrap"><table>${head}${body}</table></div>`)
+      continue
+    }
+
+    if (trimmed.startsWith('>')) {
+      closeParagraph()
+      closeList()
+      const quote: string[] = []
+      while (index < lines.length && (lines[index] ?? '').trim().startsWith('>')) {
+        quote.push((lines[index] ?? '').trim().replace(/^>\s?/, ''))
+        index += 1
+      }
+      index -= 1
+      out.push(
+        `<blockquote>${inline(quote.join('\n')).replace(/\n/g, '<br />')}</blockquote>`,
+      )
+      continue
+    }
+
+    const task = /^[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(trimmed)
+    if (task) {
+      closeParagraph()
+      openList('ul')
+      const checked = (task[1] ?? '').toLowerCase() === 'x'
+      out.push(
+        `<li class="task"><input type="checkbox" disabled${checked ? ' checked' : ''} aria-label="Görev" /> <span${checked ? ' class="done"' : ''}>${inline(task[2] ?? '')}</span></li>`,
+      )
+      continue
+    }
+
+    const bullet = /^[-*+]\s+(.*)$/.exec(trimmed)
+    if (bullet) {
+      closeParagraph()
+      openList('ul')
+      out.push(`<li>${inline(bullet[1] ?? '')}</li>`)
+      continue
+    }
+
+    const ordered = /^\d+[.)]\s+(.*)$/.exec(trimmed)
+    if (ordered) {
+      closeParagraph()
+      openList('ol')
+      out.push(`<li>${inline(ordered[1] ?? '')}</li>`)
+      continue
+    }
+
+    paragraph.push(line)
+  }
+
+  closeParagraph()
+  closeList()
+  return out.join('\n')
+}

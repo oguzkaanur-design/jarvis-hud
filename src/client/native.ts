@@ -1,0 +1,40 @@
+/**
+ * The Android shell injects this object into the WebView. Browser tabs, the
+ * PWA and the Windows shell do not have it, so every call must stay optional.
+ */
+export type NativeBridge = {
+  setBackAvailable?: (open: boolean) => void
+  /** Replaces every scheduled note reminder; returns how many were armed. */
+  syncReminders?: (json: string) => number
+  cancelReminder?: (noteId: string) => void
+  /** Shows the Android 13+ notification permission dialog when needed. */
+  requestNotifications?: () => void
+  notificationsAllowed?: () => boolean
+  /** Opens this app's system settings, where a denied mic can be re-enabled. */
+  openAppSettings?: () => void
+  /** True when Android already granted the microphone. */
+  microphoneAllowed?: () => boolean
+  /** Shows Android's microphone permission dialog. */
+  requestMicrophone?: () => void
+  /** Records with the phone's recorder: "ok", "permission" or "error:…". */
+  startVoiceRecording?: () => string
+  /** Stops the clip and returns its base64 data, or an "error:…" code. */
+  stopVoiceRecording?: () => string
+  cancelVoiceRecording?: () => void
+  /** JSON with battery, RAM, disk and core count; Android shell only. */
+  systemStats?: () => string
+}
+
+declare global {
+  interface Window {
+    /** Called by the Android shell before it lets the back button close the app. */
+    murekkepBack?: () => boolean
+    /** Only present inside the Android shell. */
+    MurekkepNative?: NativeBridge
+  }
+}
+
+export function nativeBridge(): NativeBridge | undefined {
+  if (typeof window === 'undefined') return undefined
+  return window.MurekkepNative
+}

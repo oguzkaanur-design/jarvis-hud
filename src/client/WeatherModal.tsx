@@ -1,0 +1,312 @@
+import { useEffect, useMemo } from 'react'
+import { createPortal } from 'react-dom'
+import type { WeatherForecast } from '../shared/types'
+import type { City } from './cities'
+import {
+  clockLabel,
+  dayAndMonth,
+  rounded,
+  timeText,
+  weatherLook,
+  weekdayShort,
+} from './weather'
+
+/**
+ * The detailed weather sheet opened by the HUD tile. It reads the same
+ * WeatherForecast the tile already has, so opening it never triggers a second
+ * network request.
+ */
+export function WeatherModal({
+  city,
+  weather,
+  failed,
+  refreshing,
+  onRetry,
+  onClose,
+}: {
+  city: City
+  weather: WeatherForecast | null
+  failed: boolean
+  refreshing: boolean
+  onRetry: () => void
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const current = weather?.current ?? null
+  const today = weather?.daily[0] ?? null
+  const look = current
+    ? weatherLook(current.weatherCode, current.isDay)
+    : null
+  const hours = useMemo(() => {
+    if (!weather) return []
+    const upcoming = weather.hourly.filter(
+      (hour) => hour.time >= weather.current.time,
+    )
+    return (upcoming.length ? upcoming : weather.hourly).slice(0, 24)
+  }, [weather])
+
+  const numberText = (value: number | null | undefined, suffix = '') =>
+    value === null || value === undefined ? '—' : `${rounded(value)}${suffix}`
+
+  return createPortal(
+    <div
+      className="modal weather-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${city.name} hava durumu`}
+    >
+      <button className="modal__scrim" aria-label="Kapat" onClick={onClose} />
+      <div className="modal__card weather-sheet">
+        <header className="modal__head weather-sheet__head">
+          <div>
+            <p className="weather-sheet__eyebrow">Hava durumu · {city.name}</p>
+            <h2>
+              {current && look
+                ? look.label
+                : failed
+                  ? 'Hava durumu alınamadı'
+                  : 'Yükleniyor…'}
+            </h2>
+            <p className="weather-sheet__sub">
+              {weather && today && current
+                ? `Bugün ↑ ${rounded(today.max)}° · ↓ ${rounded(today.min)}° · Güncellendi ${clockLabel(weather.updatedAt, city.tz)}`
+                : failed
+                  ? 'Hava durumu servisine ulaşılamadı. “Yenile” ile tekrar deneyebilirsin.'
+                  : 'Yedi günlük tahmin hazırlanıyor…'}
+            </p>
+          </div>
+          <div className="weather-sheet__actions">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={onRetry}
+              disabled={refreshing}
+              aria-label={refreshing ? 'Hava durumu yenileniyor' : 'Hava durumunu yenile'}
+              title={refreshing ? 'Yenileniyor…' : 'Yenile'}
+            >
+              <span
+                className={`weather-refresh${refreshing ? ' is-spinning' : ''}`}
+                aria-hidden="true"
+              >
+                ↻
+              </span>
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={onClose}
+              aria-label="Kapat"
+              title="Kapat"
+            >
+              ×
+            </button>
+          </div>
+        </header>
+
+        <div className="weather-sheet__body">
+          {weather && current && look && today ? (
+            <>
+              {(failed || refreshing) && (
+                <div
+                  className={`weather-sheet__notice${failed ? ' is-error' : ''}`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span>
+                    {failed
+                      ? 'Güncelleme alınamadı; mevcut tahmin gösteriliyor.'
+                      : 'Hava durumu güncelleniyor…'}
+                  </span>
+                  {failed && (
+                    <button
+                      type="button"
+                      className="weather-retry"
+                      onClick={onRetry}
+                      disabled={refreshing}
+                    >
+                      {refreshing ? 'Yeniden deneniyor…' : 'Yeniden dene'}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <section className="weather-now" aria-label="Şu anki hava">
+                <div className="weather-now__hero">
+                  <span
+                    className={`weather-now__glyph is-${look.tone}`}
+                    aria-hidden="true"
+                  >
+                    {look.glyph}
+                  </span>
+                  <div>
+                    <strong>
+                      {rounded(current.temperature)}°<small>C</small>
+                    </strong>
+                    <span>{look.label}</span>
+                    <p>Hissedilen {rounded(current.apparentTemperature)}°</p>
+                  </div>
+                </div>
+
+                <dl className="weather-facts">
+                  <div>
+                    <dt>Rüzgâr</dt>
+                    <dd>{numberText(current.windSpeed, ' km/sa')}</dd>
+                  </div>
+                  <div>
+                    <dt>Hamle</dt>
+                    <dd>{numberText(current.windGust, ' km/sa')}</dd>
+                  </div>
+                  <div>
+                    <dt>Nem</dt>
+                    <dd>{numberText(current.humidity, '%')}</dd>
+                  </div>
+                  <div>
+                    <dt>Yağış</dt>
+                    <dd>
+                      {numberText(current.precipitation, ' mm')}
+                      {today.precipitationProbability !== null && (
+                        <small>
+                          {Math.round(today.precipitationProbability)}%
+                        </small>
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Basınç</dt>
+                    <dd>{numberText(current.pressure, ' hPa')}</dd>
+                  </div>
+                  <div>
+                    <dt>UV</dt>
+                    <dd>{numberText(today.uvIndexMax)}</dd>
+                  </div>
+                  <div>
+                    <dt>Gün doğumu</dt>
+                    <dd>{today.sunrise ? timeText(today.sunrise) : '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Gün batımı</dt>
+                    <dd>{today.sunset ? timeText(today.sunset) : '—'}</dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section className="weather-hours" aria-label="Saatlik tahmin">
+                <header className="weather-block__head">
+                  <h3>Saatlik</h3>
+                  <span>Önümüzdeki 24 saat</span>
+                </header>
+                <div className="weather-hours__strip">
+                  {hours.map((hour) => {
+                    const hourLook = weatherLook(hour.weatherCode)
+                    return (
+                      <article className="weather-hour" key={hour.time}>
+                        <time dateTime={hour.time}>{timeText(hour.time)}</time>
+                        <span
+                          className={`weather-hour__glyph is-${hourLook.tone}`}
+                          aria-hidden="true"
+                        >
+                          {hourLook.glyph}
+                        </span>
+                        <strong>{rounded(hour.temperature)}°</strong>
+                        <small>
+                          {hour.precipitationProbability !== null
+                            ? `☂ ${Math.round(hour.precipitationProbability)}%`
+                            : ' '}
+                        </small>
+                      </article>
+                    )
+                  })}
+                </div>
+              </section>
+
+              <section className="weather-days" aria-label="7 günlük tahmin">
+                <header className="weather-block__head">
+                  <h3>7 günlük tahmin</h3>
+                  <span>{city.name}</span>
+                </header>
+                <div className="weather-days__list">
+                  {weather.daily.slice(0, 7).map((day, index) => {
+                    const dayLook = weatherLook(day.weatherCode)
+                    return (
+                      <article className="weather-day" key={day.date}>
+                        <div className="weather-day__when">
+                          <strong>
+                            {index === 0
+                              ? 'Bugün'
+                              : weekdayShort(day.date, city.tz)}
+                          </strong>
+                          <small>{dayAndMonth(day.date, city.tz)}</small>
+                        </div>
+                        <span
+                          className={`weather-day__glyph is-${dayLook.tone}`}
+                          aria-hidden="true"
+                        >
+                          {dayLook.glyph}
+                        </span>
+                        <span className="weather-day__label">
+                          {dayLook.label}
+                        </span>
+                        <span className="weather-day__rain">
+                          {day.precipitationProbability !== null
+                            ? `☂ ${Math.round(day.precipitationProbability)}%`
+                            : '—'}
+                        </span>
+                        <span className="weather-day__temps">
+                          <b>{rounded(day.max)}°</b>
+                          <small>{rounded(day.min)}°</small>
+                        </span>
+                      </article>
+                    )
+                  })}
+                </div>
+              </section>
+            </>
+          ) : (
+            <div className="weather-sheet__state">
+              <span aria-hidden="true">{failed ? '◌' : '…'}</span>
+              <strong>
+                {failed ? 'Hava durumu alınamadı' : 'Hava durumu yükleniyor'}
+              </strong>
+              <p>
+                {failed
+                  ? 'Bağlantını kontrol edip yeniden deneyebilirsin.'
+                  : 'Saatlik ve haftalık tahmin birazdan burada olacak.'}
+              </p>
+              {failed && (
+                <button
+                  type="button"
+                  className="weather-retry"
+                  onClick={onRetry}
+                  disabled={refreshing}
+                  aria-busy={refreshing}
+                >
+                  {refreshing ? 'Yeniden deneniyor…' : 'Yeniden dene ↻'}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <footer className="weather-sheet__foot">
+          Veri:{' '}
+          <a
+            href="https://open-meteo.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open-Meteo
+          </a>{' '}
+          · DWD ICON, ECMWF ve yerel hava modelleri
+        </footer>
+      </div>
+    </div>,
+    document.body,
+  )
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "web-app",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-11-11",
+  "assets": {
+    // `wrangler dev` (konteyner) bu dizini doğrudan sunar. Cloudflare Vite
+    // eklentisi build sırasında bu alanı yok sayar ve kendi çıktısında
+    // dist/web_app/wrangler.json içine "../client" yazar.
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    // Only API routes go through the Worker. The Worker still serves assets
+    // itself in deployments that route everything to it, but local development
+    // must not proxy page requests back into the dev server.
+    "run_worker_first": ["/api/*"],
+    "not_found_handling": "single-page-application"
+  }
+}

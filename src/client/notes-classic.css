@@ -1,0 +1,8 @@
+/* The notes screen uses the original Mürekkep pane. The only shell that the
+   editor needs is a flex column tall enough for the editor to scroll inside. */
+.app--classic .hud-editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}

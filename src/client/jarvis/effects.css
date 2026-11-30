@@ -1,0 +1,301 @@
+/* ==========================================================================
+   AURA · EFFECTS
+   Spotlight · 3D tilt · moving conic border · Mac-Dock magnification
+   ========================================================================== */
+
+/* ------------------------- 1. card spotlight + depth --------------------- */
+
+.bento-card {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.bento-card__spot {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+  mix-blend-mode: screen;
+}
+
+.bento-card:hover .bento-card__spot,
+.bento-card:focus-visible .bento-card__spot {
+  opacity: 1;
+}
+
+.bento-card__inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  transform: translateZ(26px);
+  pointer-events: none;
+}
+
+.bento-card:hover {
+  /* transform is owned by motion (tilt); only the material changes here. */
+  border-color: rgba(196, 181, 253, 0.5);
+  box-shadow: 0 30px 70px -34px rgba(0, 0, 0, 0.98),
+    0 0 0 1px rgba(167, 139, 250, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.bento-card::after {
+  /* soft top-light so the tilt reads even on dark cards */
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.1),
+    transparent 38%
+  );
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* --------------------------- 2. moving border ---------------------------- */
+
+.aura-orbit {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.aura-orbit::before {
+  content: '';
+  position: absolute;
+  inset: -160%;
+  z-index: -2;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 22%,
+    #a78bfa 34%,
+    #67e8f9 46%,
+    transparent 58% 100%
+  );
+  animation: aura-orbit 5.5s linear infinite;
+}
+
+.aura-orbit::after {
+  content: '';
+  position: absolute;
+  inset: 1.5px;
+  z-index: -1;
+  border-radius: 12px;
+  background: linear-gradient(130deg, #8b5cf6, #6366f1 56%, #0891b2);
+}
+
+.jv-cta.aura-orbit::after {
+  background: linear-gradient(120deg, #8b5cf6, #6366f1 55%, #06b6d4);
+}
+
+@keyframes aura-orbit {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.note-card--on {
+  position: relative;
+}
+
+.note-card--on::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 24%,
+    #a78bfa 36%,
+    #67e8f9 48%,
+    transparent 60% 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: aura-orbit 6s linear infinite;
+  pointer-events: none;
+}
+
+/* ------------------------- 3. Mac-Dock modules --------------------------- */
+
+.jv-dock {
+  --dock-glow: rgba(139, 92, 246, 0.5);
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02) 55%),
+    rgba(18, 18, 24, 0.72);
+  box-shadow: 0 22px 50px -28px rgba(0, 0, 0, 0.95),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(28px) saturate(170%);
+}
+
+.jv-dock__list {
+  overflow: visible;
+}
+
+.jv-mod {
+  transform-origin: 50% 80%;
+  border-radius: 14px;
+  background: linear-gradient(
+    170deg,
+    rgba(255, 255, 255, 0.08),
+    rgba(255, 255, 255, 0.015)
+  );
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  will-change: transform;
+}
+
+.jv-mod:hover {
+  background: linear-gradient(
+    170deg,
+    rgba(255, 255, 255, 0.16),
+    rgba(255, 255, 255, 0.03)
+  );
+  border-color: rgba(196, 181, 253, 0.45);
+  box-shadow: 0 18px 34px -20px rgba(124, 58, 237, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.jv-mod--on {
+  background: linear-gradient(
+    160deg,
+    rgba(167, 139, 250, 0.42),
+    rgba(34, 211, 238, 0.16)
+  );
+  border-color: rgba(196, 181, 253, 0.55);
+  box-shadow: 0 20px 40px -22px rgba(124, 58, 237, 1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.jv-mod__dot {
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #67e8f9;
+  box-shadow: 0 0 8px rgba(103, 232, 249, 0.95);
+  transform: translateX(-50%);
+}
+
+/* ---------------------------- 4. live aurora ----------------------------- */
+
+.jv-aurora {
+  opacity: 0.42;
+  filter: blur(112px) saturate(105%);
+  transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.jv-aurora__blob--one {
+  background: radial-gradient(
+    circle at 35% 35%,
+    color-mix(in srgb, var(--accent) 22%, transparent),
+    transparent 68%
+  );
+}
+
+.jv-aurora__blob--two {
+  background: radial-gradient(
+    circle at 55% 45%,
+    color-mix(in srgb, var(--gold) 13%, transparent),
+    transparent 68%
+  );
+}
+
+.jv-aurora__blob--three {
+  background: radial-gradient(
+    circle at 50% 50%,
+    color-mix(in srgb, var(--accent) 14%, transparent),
+    transparent 70%
+  );
+}
+
+.jv-aurora__blob--four {
+  position: absolute;
+  right: 4%;
+  top: 54%;
+  width: 34vw;
+  height: 34vw;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  background: radial-gradient(
+    circle at 45% 45%,
+    color-mix(in srgb, var(--accent) 10%, transparent),
+    transparent 70%
+  );
+  animation: jv-drift 41s ease-in-out infinite alternate-reverse;
+  will-change: transform;
+}
+
+:root[data-theme='night'] .jv-aurora,
+:root[data-theme='agent'] .jv-aurora {
+  opacity: 0.26;
+  filter: blur(124px) saturate(90%);
+}
+
+/* Cursor spotlight over the whole canvas (behind every panel). */
+.jv-cursor {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    560px circle at var(--jv-cx, 50%) var(--jv-cy, 30%),
+    color-mix(in srgb, var(--accent) 10%, transparent),
+    color-mix(in srgb, var(--gold) 3%, transparent) 34%,
+    transparent 66%
+  );
+  mix-blend-mode: normal;
+}
+
+:root[data-theme='night'] .jv-cursor,
+:root[data-theme='agent'] .jv-cursor,
+:root[data-theme='graphite'] .jv-cursor,
+:root[data-theme='forest'] .jv-cursor,
+:root[data-theme='ocean'] .jv-cursor {
+  mix-blend-mode: screen;
+}
+
+/* --------------------------------- tweaks -------------------------------- */
+
+.bento-card {
+  transition: border-color 0.26s ease, box-shadow 0.26s ease,
+    background 0.26s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aura-orbit::before,
+  .note-card--on::after,
+  .jv-aurora__blob--four {
+    animation: none;
+  }
+
+  .bento-card__inner {
+    transform: none;
+  }
+}
+
+@media (hover: none) {
+  .bento-card:hover {
+    transform: none;
+  }
+}

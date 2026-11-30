@@ -1,0 +1,17 @@
+node_modules
+dist
+.git
+.github
+.wrangler
+.cloud-attachments
+artifacts
+android
+desktop
+e2e
+tests
+playwright-report
+test-results
+public/*.apk
+.dev.vars
+*.tgz
+*.zip

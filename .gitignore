@@ -1,0 +1,38 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+/freebuff-sites-build/
+.wrangler/
+android/build/
+desktop/node_modules/
+desktop/release/
+
+# local configuration and secrets
+.env
+.env.*
+.dev.vars
+!.env.example
+
+# Android signing material
+*.keystore
+*.jks
+
+# generated QA artifacts (screenshots, PDFs)
+artifacts/
+
+# logs and test output
+*.log
+playwright-report/
+test-results/
+.pw-libs/
+coverage/
+
+# editor / OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+.debug-errors

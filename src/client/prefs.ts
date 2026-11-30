@@ -1,0 +1,142 @@
+import { useEffect, useRef, useState } from 'react'
+import { migrateThemePreference, type ThemeId } from '../shared/theme'
+import { api } from './api'
+import type { SearchLetters } from './search'
+
+export type { ThemeId } from '../shared/theme'
+export type FontFamily = 'serif' | 'sans'
+export type FontSize = 'sm' | 'md' | 'lg'
+export type LayoutMode = 'auto' | 'wide'
+export type AiProvider = 'auto' | 'gemini' | 'groq'
+
+export type Prefs = {
+  theme: ThemeId
+  /** One-time theme migration version; absent on pre-migration saves. */
+  themeMigration?: number
+  fontFamily: FontFamily
+  fontSize: FontSize
+  layout: LayoutMode
+  penOnly: boolean
+  /** Darkens the note ink when a page tint would lower contrast. */
+  autoContrast: boolean
+  /** A+ / A−: scales the note surface, 0.8–1.6. */
+  noteScale: number
+  /** Near-word threshold: how many letters a similar word must share. */
+  searchLetters: SearchLetters
+  /** `auto` tries Gemini first, then Groq when it is congested. */
+  aiProvider: AiProvider
+  /** HUD city id from `cities.ts`: drives weather, clock and calendar. */
+  city: string
+}
+
+export const THEMES: {
+  id: ThemeId
+  name: string
+  tone: 'light' | 'dark'
+  color: string
+  accent: string
+}[] = [
+  { id: 'night', name: 'Gece', tone: 'dark', color: '#070a12', accent: '#8fb4ff' },
+  { id: 'snow', name: 'Gündüz', tone: 'light', color: '#eef4fb', accent: '#3f7fae' },
+  { id: 'agent', name: 'Gizli / Ajan', tone: 'dark', color: '#000000', accent: '#2ee6a0' },
+  { id: 'paper', name: 'Kâğıt', tone: 'light', color: '#f2eee6', accent: '#2f5d50' },
+  { id: 'rose', name: 'Gül', tone: 'light', color: '#f8eef1', accent: '#a4485f' },
+  { id: 'graphite', name: 'Grafit', tone: 'dark', color: '#1b1a19', accent: '#c9a86a' },
+  { id: 'forest', name: 'Orman', tone: 'dark', color: '#111917', accent: '#8fc0a9' },
+  { id: 'ocean', name: 'Okyanus', tone: 'dark', color: '#0f1720', accent: '#7eb3d8' },
+]
+
+const DEFAULTS: Prefs = {
+  theme: 'night',
+  fontFamily: 'serif',
+  fontSize: 'md',
+  layout: 'auto',
+  penOnly: false,
+  autoContrast: true,
+  noteScale: 1,
+  searchLetters: 3,
+  aiProvider: 'auto',
+  city: 'munich',
+}
+const KEY = 'murekkep.prefs.v1'
+
+function read(): Prefs {
+  try {
+    const raw = window.localStorage.getItem(KEY)
+    if (!raw) return migrateThemePreference(DEFAULTS)
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+      return migrateThemePreference(DEFAULTS)
+    return migrateThemePreference({
+      ...DEFAULTS,
+      ...(parsed as Partial<Prefs>),
+    })
+  } catch {
+    return migrateThemePreference(DEFAULTS)
+  }
+}
+
+/**
+ * Reading preferences: theme, comfort and layout. They are cached on the device
+ * and, once signed in, follow the account so the phone and the laptop agree.
+ */
+export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>) => void] {
+  const [prefs, setPrefs] = useState<Prefs>(read)
+  /** The first server read must not immediately write its own result back. */
+  const synced = useRef('')
+
+  useEffect(() => {
+    if (!userId) return
+    let live = true
+    void api<{ prefs: Partial<Prefs> | null }>('/api/prefs')
+      .then((data) => {
+        if (!live || !data.prefs) return
+        const stored = { ...DEFAULTS, ...data.prefs }
+        const merged = migrateThemePreference(stored)
+        const migrated =
+          merged.theme !== stored.theme ||
+          merged.themeMigration !== stored.themeMigration
+        // A migrated server value must be written back. Otherwise remember
+        // the server value so the debounced sync does not echo it unchanged.
+        synced.current = JSON.stringify(migrated ? stored : merged)
+        setPrefs(merged)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [userId])
+
+  useEffect(() => {
+    if (!userId) return
+    const json = JSON.stringify(prefs)
+    if (json === synced.current) return
+    const timer = window.setTimeout(() => {
+      synced.current = json
+      void api('/api/prefs', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: json,
+      }).catch(() => {})
+    }, 900)
+    return () => window.clearTimeout(timer)
+  }, [prefs, userId])
+
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.theme = prefs.theme
+    root.dataset.font = prefs.fontFamily
+    root.dataset.size = prefs.fontSize
+    try {
+      window.localStorage.setItem(KEY, JSON.stringify(prefs))
+    } catch {
+      // Preferences are best effort; storage may be unavailable.
+    }
+    const theme = THEMES.find((item) => item.id === prefs.theme)
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme?.color ?? '#f2eee6')
+  }, [prefs])
+
+  return [prefs, (patch) => setPrefs((current) => ({ ...current, ...patch }))]
+}

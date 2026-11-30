@@ -1,0 +1,41 @@
+{
+  "name": "murekkep-desktop",
+  "productName": "Mürekkep",
+  "version": "1.2.1",
+  "private": true,
+  "description": "Mürekkep not defteri için Windows masaüstü uygulaması",
+  "main": "main.cjs",
+  "author": "Mürekkep",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64",
+    "dist:portable": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "^34.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.murekkep.notes",
+    "productName": "Mürekkep",
+    "directories": {
+      "output": "release"
+    },
+    "files": ["main.cjs", "preload.cjs", "pin-bottom.ps1", "icon.png", "package.json"],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Mürekkep",
+      "artifactName": "Murekkep-Setup-${version}.${ext}"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mürekkep</string>
+    <string name="quick_capture_short">Hızlı not</string>
+    <string name="quick_capture_long">Mürekkep\u2019e hızlı not ekle</string>
+    <string name="widget_quick_capture_name">Mürekkep — Hızlı not</string>
+    <string name="widget_quick_capture_title">Hızlı not</string>
+    <string name="widget_quick_capture_hint">Dokun ve yaz</string>
+    <string name="widget_quick_capture_long">Tek dokunuşla yeni not yaz</string>
+</resources>
