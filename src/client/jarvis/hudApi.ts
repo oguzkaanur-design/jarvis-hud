@@ -73,6 +73,18 @@ export function loadMarkets(): Promise<MarketsResult> {
   return request<MarketsResult>('/api/markets')
 }
 
+export type RatesResult = {
+  base: 'TRY'
+  rates: Record<string, number>
+  updatedAt: number
+  source: 'frankfurter' | 'er-api'
+}
+
+/** Lira cross rates for the finance tab; cached for a minute in the Worker. */
+export function loadRates(): Promise<RatesResult> {
+  return request<RatesResult>('/api/rates')
+}
+
 export type HomeDevice = {
   id: string
   name: string

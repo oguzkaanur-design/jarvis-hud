@@ -77,6 +77,7 @@ import './style.css'
 import './notes-classic.css'
 import { SpotlightTiltCard } from './jarvis/effects'
 import { HudDock, HudHome } from './jarvis/HudHome'
+import { FinanceScreen } from './jarvis/FinanceScreen'
 import {
   GMAIL_URL,
   OUTLOOK_URL,
@@ -1716,6 +1717,7 @@ function Workspace({
     return id && /^[A-Za-z0-9_-]{8,64}$/.test(id) ? id : null
   })
   const [libraryOpen, setLibraryOpen] = useState(() => activeId !== null)
+  const [financeOpen, setFinanceOpen] = useState(false)
   const [railOpen, setRailOpen] = useState(false)
   const [settings, setSettings] = useState(false)
   const [syncInfo, setSyncInfo] = useState(false)
@@ -2950,6 +2952,15 @@ function Workspace({
       },
     },
     {
+      id: 'finance',
+      label: 'Finans',
+      hint: 'Kurlar ve döviz hesap makinesi',
+      run: () => {
+        goHome()
+        setFinanceOpen(true)
+      },
+    },
+    {
       id: 'shortcuts',
       label: 'Klavye kısayolları',
       hint: 'Tüm kısayolları listele',
@@ -2964,6 +2975,7 @@ function Workspace({
     setFindSeed(null)
     setActiveId(null)
     setLibraryOpen(false)
+    setFinanceOpen(false)
     setRailOpen(false)
     setNewMenu(false)
     setHudCalendarOpen(false)
@@ -2974,6 +2986,7 @@ function Workspace({
   const openNotes = () => {
     setFindSeed(null)
     setActiveId(null)
+    setFinanceOpen(false)
     setRailOpen(false)
     setLibraryOpen(true)
     setHudCalendarOpen(false)
@@ -2986,7 +2999,7 @@ function Workspace({
         captureStandalone ? 'app--capture' : ''
       } ${stickyStandalone ? 'app--sticky' : ''} ${
         widgetStandalone ? 'app--widget' : ''}`
-    : `app app--hud ${activeNote ? 'app--editing' : ''} ${
+    : `app app--hud ${financeOpen ? 'app--finance' : ''} ${activeNote ? 'app--editing' : ''} ${
         offline ? 'app--offline' : ''
       } ${captureStandalone ? 'app--capture' : ''} ${
         stickyStandalone ? 'app--sticky' : ''
@@ -3072,6 +3085,12 @@ function Workspace({
           onLibrary={openNotes}
           onSearch={() => setGlobalSearch(true)}
           onCalendar={() => setHudCalendarOpen(true)}
+          financeOpen={financeOpen}
+          onFinance={() => {
+            setLibraryOpen(false)
+            setActiveId(null)
+            setFinanceOpen(true)
+          }}
           onSettings={() => setSettings(true)}
           onSync={() => setSyncInfo(true)}
           driveUrl={DRIVE_URL}
@@ -3810,6 +3829,8 @@ function Workspace({
             onSaveBlock={rememberBlock}
           />
           </motion.div>
+        ) : financeOpen ? (
+          <FinanceScreen onBack={goHome} />
         ) : libraryOpen ? (
           <Welcome onNew={() => startNote()} />
         ) : (

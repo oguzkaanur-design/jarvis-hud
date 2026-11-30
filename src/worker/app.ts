@@ -29,6 +29,7 @@ import {
   loadFeed,
   loadHome,
   loadMarkets,
+  loadRates,
   toggleHome,
 } from './hudData'
 
@@ -2089,6 +2090,23 @@ export function createApp() {
         {
           error:
             cause instanceof Error ? cause.message : 'Piyasa verisi alınamadı.',
+        },
+        502,
+      )
+    }
+  })
+
+  /** Lira cross rates for the finance tab; same edge cache as the quotes. */
+  app.get('/api/rates', async (c) => {
+    try {
+      return c.json(await loadRates(), 200, {
+        'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+      })
+    } catch (cause) {
+      return c.json(
+        {
+          error:
+            cause instanceof Error ? cause.message : 'Kur verisi alınamadı.',
         },
         502,
       )

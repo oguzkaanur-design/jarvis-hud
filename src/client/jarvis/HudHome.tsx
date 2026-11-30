@@ -672,6 +672,12 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M8 3v4M16 3v4M3.5 10h17" />
     </>
   ),
+  markets: (
+    <>
+      <path d="M3.5 17.5 9 12l3.5 3.5L20 7" />
+      <path d="M15.5 7H20v4.5" />
+    </>
+  ),
   drive: (
     <>
       <path d="M7 18h10a4 4 0 0 0 .4-8 6 6 0 0 0-11.5-1.6A4.4 4.4 0 0 0 7 18Z" />
@@ -780,6 +786,8 @@ export function HudDock({
   onSettings,
   onSync,
   onCalendar,
+  financeOpen,
+  onFinance,
   driveUrl,
   gmailUrl,
   outlookUrl,
@@ -796,6 +804,8 @@ export function HudDock({
   onSettings: () => void
   onSync: () => void
   onCalendar: () => void
+  financeOpen: boolean
+  onFinance: () => void
   driveUrl: string
   gmailUrl: string
   outlookUrl: string
@@ -840,6 +850,12 @@ export function HudDock({
       <DockIcon label="Ara" icon="search" onClick={onSearch} />
       <span className="hud-dock__sep" aria-hidden="true" />
       <DockIcon label="Takvim" icon="calendar" onClick={onCalendar} />
+      <DockIcon
+        label="Finans"
+        icon="markets"
+        onClick={onFinance}
+        active={financeOpen}
+      />
       <DockIcon label="Drive" icon="drive" href={driveUrl} />
       <span className="hud-dock__sep" aria-hidden="true" />
       <DockIcon label="Ayarlar" icon="settings" onClick={onSettings} />

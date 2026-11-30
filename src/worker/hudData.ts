@@ -323,6 +323,75 @@ export async function loadMarkets(): Promise<MarketsResult> {
   return result
 }
 
+/* ---------------------------------- rates --------------------------------- */
+
+/** TRY per one unit of each currency; the finance tab's single source. */
+export type RatesResult = {
+  base: 'TRY'
+  rates: Record<string, number>
+  updatedAt: number
+  source: 'frankfurter' | 'er-api'
+}
+
+const RATE_CODES = [
+  'USD',
+  'EUR',
+  'GBP',
+  'CHF',
+  'JPY',
+  'CAD',
+  'AUD',
+  'SEK',
+  'NOK',
+  'DKK',
+] as const
+
+let rateCache: { at: number; result: RatesResult } | null = null
+
+/** Both free sources quote "foreign per 1 TRY"; the app needs the inverse. */
+function tryRates(raw: unknown): Record<string, number> | null {
+  if (!raw || typeof raw !== 'object') return null
+  const table = (raw as { rates?: Record<string, unknown> }).rates
+  if (!table || typeof table !== 'object') return null
+  const rates: Record<string, number> = { TRY: 1 }
+  for (const code of RATE_CODES) {
+    const perTry = Number(table[code])
+    if (perTry > 0 && Number.isFinite(perTry)) rates[code] = 1 / perTry
+  }
+  return Object.keys(rates).length > 1 ? rates : null
+}
+
+export async function loadRates(): Promise<RatesResult> {
+  if (rateCache && Date.now() - rateCache.at < MARKET_TTL_MS) {
+    return rateCache.result
+  }
+  const symbols = RATE_CODES.join(',')
+  const attempts: { source: RatesResult['source']; url: string }[] = [
+    {
+      source: 'frankfurter',
+      url: `https://api.frankfurter.dev/v1/latest?base=TRY&symbols=${symbols}`,
+    },
+    { source: 'er-api', url: 'https://open.er-api.com/v6/latest/TRY' },
+  ]
+  for (const attempt of attempts) {
+    try {
+      const rates = tryRates(await fetchJson(attempt.url))
+      if (!rates) continue
+      const result: RatesResult = {
+        base: 'TRY',
+        rates,
+        updatedAt: Date.now(),
+        source: attempt.source,
+      }
+      rateCache = { at: Date.now(), result }
+      return result
+    } catch {
+      // Try the next free source.
+    }
+  }
+  throw new Error('Kur verisi şu anda alınamadı.')
+}
+
 /* ------------------------------- smart home ------------------------------ */
 
 export type HomeDevice = {

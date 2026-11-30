@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useModalDialog } from './useDialog'
 import type { WeatherForecast } from '../shared/types'
@@ -33,19 +33,37 @@ export function WeatherModal({
   onClose: () => void
 }) {
   const { dialogRef, dialogProps } = useModalDialog(onClose)
+  /** Which day the sheet details: 0 is today, the rest come from `daily`. */
+  const [selected, setSelected] = useState(0)
 
   const current = weather?.current ?? null
   const today = weather?.daily[0] ?? null
+  const picked = weather?.daily[selected] ?? null
   const look = current
     ? weatherLook(current.weatherCode, current.isDay)
     : null
   const hours = useMemo(() => {
     if (!weather) return []
-    const upcoming = weather.hourly.filter(
-      (hour) => hour.time >= weather.current.time,
+    const day = weather.daily[selected]
+    if (!day) return []
+    const inDay = weather.hourly.filter(
+      (hour) => hour.time.slice(0, 10) === day.date,
     )
-    return (upcoming.length ? upcoming : weather.hourly).slice(0, 24)
-  }, [weather])
+    if (selected > 0) return inDay.slice(0, 24)
+    // Today: only the hours still ahead, falling back to the whole day.
+    const upcoming = inDay.filter((hour) => hour.time >= weather.current.time)
+    return (upcoming.length ? upcoming : inDay).slice(0, 24)
+  }, [weather, selected])
+
+  const dayTitle = (index: number) => {
+    const day = weather?.daily[index]
+    if (!day) return ''
+    return index === 0
+      ? 'Bugün'
+      : `${weekdayShort(day.date, city.tz)}, ${dayAndMonth(day.date, city.tz)}`
+  }
+
+  const pickedLook = picked ? weatherLook(picked.weatherCode) : null
 
   const numberText = (value: number | null | undefined, suffix = '') =>
     value === null || value === undefined ? '—' : `${rounded(value)}${suffix}`
@@ -75,8 +93,8 @@ export function WeatherModal({
                   : 'Yükleniyor…'}
             </h2>
             <p className="weather-sheet__sub">
-              {weather && today && current
-                ? `Bugün ↑ ${rounded(today.max)}° · ↓ ${rounded(today.min)}° · Güncellendi ${clockLabel(weather.updatedAt, city.tz)}`
+              {weather && picked && current
+                ? `${dayTitle(selected)} ↑ ${rounded(picked.max)}° · ↓ ${rounded(picked.min)}° · Güncellendi ${clockLabel(weather.updatedAt, city.tz)}`
                 : failed
                   ? 'Hava durumu servisine ulaşılamadı. “Yenile” ile tekrar deneyebilirsin.'
                   : 'Yedi günlük tahmin hazırlanıyor…'}
@@ -201,9 +219,14 @@ export function WeatherModal({
               <section className="weather-hours" aria-label="Saatlik tahmin">
                 <header className="weather-block__head">
                   <h3>Saatlik</h3>
-                  <span>Önümüzdeki 24 saat</span>
+                  <span>{dayTitle(selected)}</span>
                 </header>
                 <div className="weather-hours__strip">
+                  {hours.length === 0 && (
+                    <p className="hud-mini__empty">
+                      Bu gün için saatlik veri yok.
+                    </p>
+                  )}
                   {hours.map((hour) => {
                     const hourLook = weatherLook(hour.weatherCode)
                     return (
@@ -236,7 +259,13 @@ export function WeatherModal({
                   {weather.daily.slice(0, 7).map((day, index) => {
                     const dayLook = weatherLook(day.weatherCode)
                     return (
-                      <article className="weather-day" key={day.date}>
+                      <button
+                        type="button"
+                        className={`weather-day${index === selected ? ' is-selected' : ''}`}
+                        key={day.date}
+                        aria-pressed={index === selected}
+                        onClick={() => setSelected(index)}
+                      >
                         <div className="weather-day__when">
                           <strong>
                             {index === 0
@@ -263,10 +292,73 @@ export function WeatherModal({
                           <b>{rounded(day.max)}°</b>
                           <small>{rounded(day.min)}°</small>
                         </span>
-                      </article>
+                      </button>
                     )
                   })}
                 </div>
+              </section>
+
+              <section
+                className="weather-picked"
+                aria-live="polite"
+                aria-label="Seçili gün ayrıntısı"
+              >
+                <header className="weather-block__head">
+                  <h3>{dayTitle(selected)}</h3>
+                  <span>{selected === 0 ? 'bugün' : 'seçili gün'}</span>
+                </header>
+                {picked && pickedLook && (
+                  <div className="weather-picked__card">
+                    <span
+                      className={`weather-picked__glyph is-${pickedLook.tone}`}
+                      aria-hidden="true"
+                    >
+                      {pickedLook.glyph}
+                    </span>
+                    <div className="weather-picked__main">
+                      <strong>{pickedLook.label}</strong>
+                      <p>
+                        ↑ {rounded(picked.max)}° · ↓ {rounded(picked.min)}°
+                      </p>
+                    </div>
+                    <ul className="weather-picked__facts">
+                      <li>
+                        <span>Yağış</span>
+                        <b>
+                          {picked.precipitationProbability !== null
+                            ? `${Math.round(picked.precipitationProbability)}%`
+                            : '—'}
+                        </b>
+                      </li>
+                      <li>
+                        <span>Yağış (mm)</span>
+                        <b>
+                          {picked.precipitationSum !== null
+                            ? picked.precipitationSum.toLocaleString('tr-TR', {
+                                maximumFractionDigits: 1,
+                              })
+                            : '—'}
+                        </b>
+                      </li>
+                      <li>
+                        <span>Rüzgâr</span>
+                        <b>{numberText(picked.windSpeedMax, ' km/sa')}</b>
+                      </li>
+                      <li>
+                        <span>UV</span>
+                        <b>{numberText(picked.uvIndexMax)}</b>
+                      </li>
+                      <li>
+                        <span>Gün doğumu</span>
+                        <b>{picked.sunrise ? timeText(picked.sunrise) : '—'}</b>
+                      </li>
+                      <li>
+                        <span>Gün batımı</span>
+                        <b>{picked.sunset ? timeText(picked.sunset) : '—'}</b>
+                      </li>
+                    </ul>
+                  </div>
+                )}
               </section>
             </>
           ) : (
