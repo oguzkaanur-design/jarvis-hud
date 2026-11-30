@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { motion } from 'motion/react'
 import type { WeatherForecast } from '../../shared/types'
@@ -18,6 +18,8 @@ import {
   type MarketQuote,
 } from './hudApi'
 import { useSystemStats } from './system'
+import { formatterFor } from './clock'
+import { HudSkeleton, useHudIntro } from './hudKit'
 
 /**
  * Second wave of HUD widgets: Jarvis chat, markets, RSS, smart home and the
@@ -38,10 +40,11 @@ function HudCard({
   children: ReactNode
   className?: string
 }) {
+  const intro = useHudIntro()
   return (
     <motion.article
       className={`hud-mini hud-mini--service${className ? ` ${className}` : ''}`}
-      initial={{ opacity: 0, y: 48, scale: 0.96 }}
+      initial={intro ? { opacity: 0, y: 48, scale: 0.96 } : false}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ type: 'spring', stiffness: 120, damping: 18, mass: 0.9, delay }}
     >
@@ -65,7 +68,7 @@ const CHAT_PROMPTS = [
 
 function zonedDay(tz: string, offsetDays = 0): string {
   const date = new Date(Date.now() + offsetDays * 86_400_000)
-  const parts = new Intl.DateTimeFormat('en-CA', {
+  const parts = formatterFor('en-CA', {
     timeZone: tz,
     year: 'numeric',
     month: '2-digit',
@@ -80,7 +83,7 @@ function eventTime(start: string, allDay: boolean, tz: string): string {
   if (allDay) return 'tüm gün'
   const date = new Date(start)
   if (!Number.isFinite(date.getTime())) return ''
-  return new Intl.DateTimeFormat('tr-TR', {
+  return formatterFor('tr-TR', {
     hour: '2-digit',
     minute: '2-digit',
     timeZone: tz,
@@ -90,7 +93,7 @@ function eventTime(start: string, allDay: boolean, tz: string): string {
 function weatherContext(weather: WeatherForecast | null, city: City): string {
   const lines = [
     `Şehir: ${city.name}`,
-    `Yerel zaman: ${new Intl.DateTimeFormat('tr-TR', {
+    `Yerel zaman: ${formatterFor('tr-TR', {
       dateStyle: 'full',
       timeStyle: 'short',
       timeZone: city.tz,
@@ -125,7 +128,7 @@ function weatherContext(weather: WeatherForecast | null, city: City): string {
   return lines.join('\n')
 }
 
-export function AiChatWidget({
+function AiChatWidgetBase({
   city,
   weather,
 }: {
@@ -283,7 +286,7 @@ function changeText(change: number | null): string {
   })}%`
 }
 
-export function MarketsWidget() {
+function MarketsWidgetBase() {
   const [quotes, setQuotes] = useState<MarketQuote[] | null>(null)
   const [updatedAt, setUpdatedAt] = useState(0)
   const [error, setError] = useState('')
@@ -336,15 +339,15 @@ export function MarketsWidget() {
               </li>
             ))}
           </ul>
+        ) : error ? (
+          <p className="hud-mini__empty">{error}</p>
         ) : (
-          <p className="hud-mini__empty">
-            {error || 'Kurlar ve kripto fiyatları okunuyor…'}
-          </p>
+          <HudSkeleton lines={3} />
         )}
         <footer className="hud-markets__foot">
           <span>
             {updatedAt
-              ? new Intl.DateTimeFormat('tr-TR', {
+              ? formatterFor('tr-TR', {
                   hour: '2-digit',
                   minute: '2-digit',
                 }).format(updatedAt)
@@ -416,7 +419,7 @@ function ago(timestamp: number): string {
   return `${Math.round(diff / 86_400_000)} gün`
 }
 
-export function FeedWidget() {
+function FeedWidgetBase() {
   const [feeds, setFeeds] = useState<string[]>(readFeeds)
   const [items, setItems] = useState<FeedItem[]>([])
   const [error, setError] = useState('')
@@ -519,14 +522,15 @@ export function FeedWidget() {
                     {item.source}
                     {item.publishedAt ? ` · ${ago(item.publishedAt)}` : ''}
                   </small>
+                  <span className="sr-only"> (yeni sekmede açılır)</span>
                 </a>
               </li>
             ))}
           </ul>
+        ) : error ? (
+          <p className="hud-mini__empty">{error}</p>
         ) : (
-          <p className="hud-mini__empty">
-            {error || 'Akış okunuyor…'}
-          </p>
+          <HudSkeleton lines={4} />
         )}
         <div className="hud-feed__actions">
           <button type="button" onClick={() => void load(feeds)} disabled={loading}>
@@ -543,7 +547,7 @@ export function FeedWidget() {
 
 /* ------------------------------- smart home ------------------------------ */
 
-export function HomeWidget() {
+function HomeWidgetBase() {
   const [home, setHome] = useState<HomeResult | null>(null)
   const [error, setError] = useState('')
   const [pending, setPending] = useState('')
@@ -666,7 +670,7 @@ function Bar({ value }: { value: number | null }) {
   )
 }
 
-export function SystemPulseWidget() {
+function SystemPulseWidgetBase() {
   const stats = useSystemStats()
   const source =
     stats?.source === 'desktop'
@@ -682,7 +686,7 @@ export function SystemPulseWidget() {
   return (
     <HudCard title="Sistem & pil" accent={source} delay={0.56}>
       {!stats ? (
-        <p className="hud-mini__empty">Donanım okunuyor…</p>
+        <HudSkeleton lines={5} />
       ) : (
         <ul className="hud-sys">
           <li>
@@ -740,3 +744,13 @@ export function SystemPulseWidget() {
     </HudCard>
   )
 }
+
+/*
+ * The board re-renders on a drag, a size toggle or a weather tick. Memoised
+ * exports keep each card out of that work unless its own props changed.
+ */
+export const AiChatWidget = memo(AiChatWidgetBase)
+export const MarketsWidget = memo(MarketsWidgetBase)
+export const FeedWidget = memo(FeedWidgetBase)
+export const HomeWidget = memo(HomeWidgetBase)
+export const SystemPulseWidget = memo(SystemPulseWidgetBase)

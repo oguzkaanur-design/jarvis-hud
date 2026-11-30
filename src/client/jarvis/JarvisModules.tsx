@@ -120,6 +120,7 @@ export function JarvisModules({ onNotes }: { onNotes?: () => void }) {
                   transition={DOCK_SPRING}
                 >
                   {body}
+                  <span className="sr-only"> (yeni sekmede açılır)</span>
                 </motion.a>
               </li>
             )

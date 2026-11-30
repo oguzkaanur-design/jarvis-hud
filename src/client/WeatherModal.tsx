@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
+import { useModalDialog } from './useDialog'
 import type { WeatherForecast } from '../shared/types'
 import type { City } from './cities'
 import {
@@ -31,13 +32,7 @@ export function WeatherModal({
   onRetry: () => void
   onClose: () => void
 }) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const { dialogRef, dialogProps } = useModalDialog(onClose)
 
   const current = weather?.current ?? null
   const today = weather?.daily[0] ?? null
@@ -56,13 +51,18 @@ export function WeatherModal({
     value === null || value === undefined ? '—' : `${rounded(value)}${suffix}`
 
   return createPortal(
-    <div
+    <dialog
+      ref={dialogRef}
       className="modal weather-modal"
-      role="dialog"
-      aria-modal="true"
       aria-label={`${city.name} hava durumu`}
+      {...dialogProps}
     >
-      <button className="modal__scrim" aria-label="Kapat" onClick={onClose} />
+      <button
+        className="modal__scrim"
+        aria-label="Kapat"
+        tabIndex={-1}
+        onClick={onClose}
+      />
       <div className="modal__card weather-sheet">
         <header className="modal__head weather-sheet__head">
           <div>
@@ -90,6 +90,7 @@ export function WeatherModal({
               disabled={refreshing}
               aria-label={refreshing ? 'Hava durumu yenileniyor' : 'Hava durumunu yenile'}
               title={refreshing ? 'Yenileniyor…' : 'Yenile'}
+              data-autofocus
             >
               <span
                 className={`weather-refresh${refreshing ? ' is-spinning' : ''}`}
@@ -302,11 +303,12 @@ export function WeatherModal({
             rel="noopener noreferrer"
           >
             Open-Meteo
+            <span className="sr-only"> (yeni sekmede açılır)</span>
           </a>{' '}
           · DWD ICON, ECMWF ve yerel hava modelleri
         </footer>
       </div>
-    </div>,
+    </dialog>,
     document.body,
   )
 }

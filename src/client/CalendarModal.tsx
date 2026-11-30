@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useModalDialog } from './useDialog'
 import type { City } from './cities'
 import {
   addCalendarReminder,
@@ -119,13 +120,7 @@ export function CalendarModal({
     }
   }, [])
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  const { dialogRef, dialogProps } = useModalDialog(onClose)
 
   const pickDay = (day: number) => {
     const key = calendarDayKey(year, month, day)
@@ -191,13 +186,18 @@ export function CalendarModal({
   }
 
   return createPortal(
-    <div
+    <dialog
+      ref={dialogRef}
       className="modal calendar-modal"
-      role="dialog"
-      aria-modal="true"
       aria-label="Takvim ve hatırlatıcılar"
+      {...dialogProps}
     >
-      <button className="modal__scrim" aria-label="Kapat" onClick={onClose} />
+      <button
+        className="modal__scrim"
+        aria-label="Kapat"
+        tabIndex={-1}
+        onClick={onClose}
+      />
       <div className="modal__card calendar-sheet">
         <header className="modal__head calendar-sheet__head">
           <div>
@@ -212,6 +212,7 @@ export function CalendarModal({
             onClick={onClose}
             aria-label="Kapat"
             title="Kapat"
+            data-autofocus
           >
             ×
           </button>
@@ -415,7 +416,7 @@ export function CalendarModal({
           </aside>
         </div>
       </div>
-    </div>,
+    </dialog>,
     document.body,
   )
 }

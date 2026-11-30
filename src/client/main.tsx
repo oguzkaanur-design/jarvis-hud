@@ -80,12 +80,11 @@ import { HudDock, HudHome } from './jarvis/HudHome'
 import {
   GMAIL_URL,
   OUTLOOK_URL,
-  CALENDAR_URL,
   DRIVE_URL,
 } from './jarvis/JarvisModules'
 import { setJarvisStyles } from './jarvis/styles'
 import { useJarvisMotion } from './jarvis/motion'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 
 // The Jarvis shell is the default surface. The notes screen removes this style
 // element to expose the original Mürekkep layout underneath.
@@ -2931,6 +2930,26 @@ function Workspace({
       run: () => setSyncInfo(true),
     },
     {
+      id: 'hud-calendar',
+      label: 'Takvimi aç',
+      hint: 'Kokpitteki ay görünümünü aç',
+      run: () => {
+        goHome()
+        setHudCalendarOpen(true)
+      },
+    },
+    {
+      id: 'theme',
+      label: 'Tema değiştir',
+      hint: 'Sıradaki renk paletine geç',
+      run: () => {
+        const index = THEMES.findIndex((item) => item.id === prefs.theme)
+        const next = THEMES[(index + 1) % THEMES.length]
+        setPrefs({ theme: next.id })
+        toast(`Tema: ${next.name}`)
+      },
+    },
+    {
       id: 'shortcuts',
       label: 'Klavye kısayolları',
       hint: 'Tüm kısayolları listele',
@@ -3051,12 +3070,13 @@ function Workspace({
           pending={store.pending}
           onHome={goHome}
           onLibrary={openNotes}
-          onNew={() => startNote()}
           onSearch={() => setGlobalSearch(true)}
           onCalendar={() => setHudCalendarOpen(true)}
           onSettings={() => setSettings(true)}
           onSync={() => setSyncInfo(true)}
           driveUrl={DRIVE_URL}
+          gmailUrl={GMAIL_URL}
+          outlookUrl={OUTLOOK_URL}
           onSignOut={onSignOut}
         />
       )}
@@ -3796,6 +3816,8 @@ function Workspace({
           <HudHome
             user={user}
             city={cityById(prefs.city)}
+            hudLayout={prefs.hud}
+            onHudLayoutChange={(hud) => setPrefs({ hud })}
             taskNotes={all}
             total={counts.all}
             counts={counts}
@@ -3805,7 +3827,6 @@ function Workspace({
             onNew={() => startNote()}
             onLibrary={openNotes}
             onSearch={() => setGlobalSearch(true)}
-            onCommands={() => setCommandOpen(true)}
             calendarOpen={hudCalendarOpen}
             onOpenCalendar={() => setHudCalendarOpen(true)}
             onCloseCalendar={() => setHudCalendarOpen(false)}
@@ -3816,10 +3837,6 @@ function Workspace({
                 body: toggleTaskAt(note.body, index),
               })
             }}
-            gmailUrl={GMAIL_URL}
-            outlookUrl={OUTLOOK_URL}
-            calendarUrl={CALENDAR_URL}
-            driveUrl={DRIVE_URL}
             onAddTask={(text) => {
               const clean = text.trim().slice(0, 160)
               if (!clean) return
@@ -4164,7 +4181,9 @@ function Root() {
 installErrorReporting()
 createRoot(document.getElementById('root')!).render(
   <AppErrorBoundary>
-    <Root />
+    <MotionConfig reducedMotion="user">
+      <Root />
+    </MotionConfig>
   </AppErrorBoundary>,
 )
 

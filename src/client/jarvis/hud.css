@@ -1766,6 +1766,12 @@
   position: relative;
 }
 
+.hud-dock__lift {
+  display: grid;
+  place-items: center;
+  transform-origin: bottom center;
+}
+
 .hud-dock__btn {
   position: relative;
   display: grid;
@@ -5311,6 +5317,362 @@
   }
 
   .hud-core__aura {
+    transition: none;
+  }
+}
+
+/* --------------------------- hierarchy & loading -------------------------- */
+/*
+ * Three depths instead of thirteen equal cards:
+ *   core      the instrument (greeting, clock, weather) — brightest
+ *   primary   the cards the day runs on — opaque, full weight
+ *   ambient   world clocks, system pulse, markets — quieter and smaller
+ */
+
+.hud-core {
+  background:
+    radial-gradient(
+      120% 90% at 50% 0%,
+      color-mix(in srgb, var(--accent) 13%, transparent),
+      transparent 62%
+    ),
+    color-mix(in srgb, var(--panel) 88%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--line-strong));
+  box-shadow:
+    0 44px 100px -46px color-mix(in srgb, var(--accent) 22%, #000),
+    inset 0 1px 0 color-mix(in srgb, #fff 12%, transparent);
+}
+
+.hud-dragwrap--primary:not(.is-expanded) {
+  min-height: 196px;
+}
+
+.hud-dragwrap--primary:not(.is-expanded) > .hud-mini,
+.hud-dragwrap--primary:not(.is-expanded) > .hud-widget {
+  min-height: 196px;
+}
+
+.hud-dragwrap--primary > .hud-mini,
+.hud-dragwrap--primary > .hud-widget {
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  border-color: color-mix(in srgb, var(--line-strong) 90%, transparent);
+  box-shadow:
+    0 30px 68px -36px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 color-mix(in srgb, #fff 14%, transparent);
+}
+
+.hud-dragwrap--ambient:not(.is-expanded) {
+  min-height: 158px;
+}
+
+.hud-dragwrap--ambient:not(.is-expanded) > .hud-mini,
+.hud-dragwrap--ambient:not(.is-expanded) > .hud-widget {
+  min-height: 158px;
+}
+
+.hud-dragwrap--ambient > .hud-mini,
+.hud-dragwrap--ambient > .hud-widget {
+  gap: 6px;
+  padding: 11px 12px 10px;
+  /* Dim enough to sit behind the work, light enough to stay readable. */
+  opacity: 0.84;
+  background: color-mix(in srgb, var(--panel) 42%, transparent);
+  box-shadow: none;
+  transition:
+    opacity 0.24s ease,
+    border-color 0.24s ease,
+    background 0.24s ease;
+}
+
+.hud-dragwrap--ambient:hover > .hud-mini,
+.hud-dragwrap--ambient:hover > .hud-widget,
+.hud-dragwrap--ambient:focus-within > .hud-mini,
+.hud-dragwrap--ambient:focus-within > .hud-widget {
+  opacity: 1;
+  background: color-mix(in srgb, var(--accent) 6%, var(--hud-glass));
+}
+
+.hud-dragwrap--ambient .hud-mini__head {
+  font-size: 9.5px;
+}
+
+.hud-dragwrap--ambient .hud-mini__accent {
+  max-width: 52%;
+}
+
+.hud-dragwrap--ambient .hud-clocks__list li,
+.hud-dragwrap--ambient .hud-status li,
+.hud-dragwrap--ambient .hud-sys li {
+  font-size: 11px;
+}
+
+/* Loading placeholders keep the lines their content will occupy, so the card
+   does not jump when the data lands (CLS). */
+.hud-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  padding: 2px 0;
+}
+
+.hud-skel__line {
+  display: block;
+  height: 9px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ink) 8%, transparent),
+    color-mix(in srgb, var(--ink) 17%, transparent),
+    color-mix(in srgb, var(--ink) 8%, transparent)
+  );
+  background-size: 220% 100%;
+  animation: hud-skel-sweep 1.6s ease-in-out infinite;
+}
+
+.hud-skel__line--inline {
+  display: inline-block;
+  width: 148px;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+@keyframes hud-skel-sweep {
+  from {
+    background-position: 140% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-skel__line {
+    animation: none;
+  }
+}
+
+/* ------------------------------ keyboard focus ---------------------------- */
+/* Frosted glass swallows a thin accent outline. The keyboard ring is two-tone
+   on purpose — a bright outline with a dark halo — so it stays visible over
+   both the dark panels and the light themes. */
+.hud :focus-visible,
+.hud-dock :focus-visible,
+.modal :focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 62%, #fff);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px color-mix(in srgb, #000 52%, transparent);
+}
+
+:root[data-theme='snow'] .hud :focus-visible,
+:root[data-theme='snow'] .hud-dock :focus-visible,
+:root[data-theme='snow'] .modal :focus-visible,
+:root[data-theme='cream'] .hud :focus-visible,
+:root[data-theme='cream'] .hud-dock :focus-visible,
+:root[data-theme='cream'] .modal :focus-visible {
+  outline-color: color-mix(in srgb, var(--accent) 74%, #000);
+  box-shadow: 0 0 0 6px color-mix(in srgb, #000 16%, transparent);
+}
+
+/* ------------------------------- account menu ----------------------------- */
+.hud-mini__open {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hud-mini__open:hover .hud-mini__title {
+  color: var(--accent);
+}
+
+.hud-account__label {
+  margin-top: 6px;
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud-account a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.hud-account a:hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+/* ------------------------------ reduced motion ---------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .hud-caption__dot,
+  .hud-clock__hm i,
+  .hud-sync span,
+  .hud-status__dot.is-wait,
+  .hud-timer.is-ringing .hud-pomodoro__fill,
+  .hud-ai__thinking,
+  .weather-refresh.is-spinning,
+  .hud-skel__line {
+    animation: none;
+  }
+
+  /* The orbit is decoration; with motion reduced it becomes a still ring. */
+  .hud-orbit,
+  .hud-orbit * {
+    animation: none !important;
+  }
+}
+
+/* ------------------------------ morning brief ----------------------------- */
+.hud-brief {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  max-width: 58ch;
+  margin: 10px 0 2px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: color-mix(in srgb, var(--ink) 80%, transparent);
+  text-wrap: pretty;
+}
+
+.hud-brief__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-top: 0.5em;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.hud-brief strong {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+/* ------------------------------ weekly chart ------------------------------ */
+.hud-week {
+  margin: 12px 0 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hud-line);
+}
+
+.hud-week__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud-week__head span {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-week__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 42px;
+}
+
+.hud-week__day {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hud-week__track {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  height: 32px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.hud-week__fill {
+  width: 100%;
+  border-radius: 3px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 85%, transparent),
+    color-mix(in srgb, var(--accent) 45%, transparent)
+  );
+}
+
+.hud-week__day em {
+  font-style: normal;
+  font-size: 8.5px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+/* ---------------------------- timer progress ------------------------------ */
+.hud-timer__progress {
+  height: 4px;
+  margin: 0 0 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+
+.hud-timer__progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
+  transition: width 240ms linear;
+}
+
+.hud-widget-picker__glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 7px;
+  border-radius: 5px;
+  border: 1px solid var(--hud-line-strong);
+  color: var(--accent);
+  font-size: 11px;
+  vertical-align: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-timer__progress span {
     transition: none;
   }
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useModalDialog } from './useDialog'
 
 export type Command = {
   id: string
@@ -21,6 +22,7 @@ export function CommandPalette({
   const [active, setActive] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
+  const { dialogRef, dialogProps } = useModalDialog(onClose)
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase('tr')
@@ -53,16 +55,22 @@ export function CommandPalette({
   }
 
   return createPortal(
-    <div
+    <dialog
+      ref={dialogRef}
       className="modal command-modal"
-      role="dialog"
-      aria-modal="true"
       aria-label="Komut paleti"
+      {...dialogProps}
     >
-      <button className="modal__scrim" aria-label="Kapat" onClick={onClose} />
+      <button
+        className="modal__scrim"
+        aria-label="Kapat"
+        tabIndex={-1}
+        onClick={onClose}
+      />
       <div className="modal__card command">
         <input
           ref={input}
+          data-autofocus
           className="command__input"
           value={query}
           placeholder="Komut ara… (yeni not, ayarlar, arşiv)"
@@ -120,7 +128,7 @@ export function CommandPalette({
           <span>esc kapat</span>
         </footer>
       </div>
-    </div>,
+    </dialog>,
     document.body,
   )
 }

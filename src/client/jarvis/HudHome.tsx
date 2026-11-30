@@ -13,1392 +13,68 @@
  * existing store through props — no Supabase code is touched.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent, ReactNode, RefObject } from 'react'
-import {
-  AnimatePresence,
-  motion,
-  useDragControls,
-  useMotionValue,
-  useSpring,
-} from 'motion/react'
-import {
-  AiChatWidget,
-  FeedWidget,
-  HomeWidget,
-  MarketsWidget,
-  SystemPulseWidget,
-} from './HudWidgets'
+import type { ReactNode } from 'react'
+import { AnimatePresence, motion, useSpring } from 'motion/react'
 import type { AuthUser, Note } from '../../shared/types'
 import type { SyncStatus } from '../useNotes'
-import { CITIES, type City } from '../cities'
+import type { City } from '../cities'
 import { WeatherModal } from '../WeatherModal'
 import { rounded, useWeather, weatherLook, weekdayShort } from '../weather'
 import { HudAtmosphere } from './HudAtmosphere'
 import { noteTasks } from '../taskList'
-import {
-  deleteAgendaFeed,
-  loadAgenda,
-  saveAgendaFeed,
-  type AgendaEvent,
-  type AgendaResponse,
-} from '../agenda'
 import { CalendarModal } from '../CalendarModal'
+import { HudSkeleton, useHudIntro } from './hudKit'
+import { HudClock } from './widgets/components'
+import { DRAG_HELP_ID, WidgetDrag } from './widgets/board'
 import {
-  CALENDAR_REMINDERS_CHANGED,
-  readCalendarReminders,
-  type CalendarReminder,
-} from '../calendarReminders'
-import { bavarianHolidayMap, calendarDayKey } from '../holidays'
+  DEFAULT_WIDGETS,
+  useHudLayout,
+  WIDGET_TIERS,
+  type HudLayout,
+  type WidgetId,
+} from './widgets/layout'
 import {
-  resetTimer,
-  selectTimerMinutes,
-  silenceTimer,
-  TIMER_MAX_MINUTES,
-  TIMER_MIN_MINUTES,
-  TIMER_PRESETS,
-  toggleTimer,
-  useTimer,
-} from '../timer'
+  WIDGET_BY_ID,
+  WIDGET_CATALOG,
+  type WidgetContext,
+} from './widgets/registry'
+import { firstName, SPRING } from './widgets/shared'
 
-/* ------------------------------- helpers -------------------------------- */
+/* ------------------------------ morning brief ----------------------------- */
 
-const SPRING = { type: 'spring', stiffness: 150, damping: 20, mass: 0.9 } as const
-const RISE = { type: 'spring', stiffness: 120, damping: 18, mass: 0.9 } as const
-
-/** Hour / minute / second in the chosen city, whatever the system zone is. */
-function zoneParts(
-  date: Date,
-  tz: string,
-): {
-  hour: number
-  minute: string
-  second: string
-} {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: tz,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(date)
-  const pick = (type: string) =>
-    parts.find((part) => part.type === type)?.value ?? '00'
-  return {
-    hour: Number(pick('hour')),
-    minute: pick('minute'),
-    second: pick('second'),
-  }
-}
-
-function firstName(user: AuthUser): string {
-  const raw = (user.name || user.email.split('@')[0] || 'Gezgin').trim()
-  const word = raw.split(/[\s._-]+/)[0] || 'Gezgin'
-  // A handle like "gezginler78" should greet as "Gezginler".
-  const clean = word.replace(/\d+$/, '') || word
-  return clean.charAt(0).toLocaleUpperCase('tr-TR') + clean.slice(1)
-}
-
-function greetingFor(hour: number): string {
-  if (hour < 6) return 'İyi geceler'
-  if (hour < 12) return 'Günaydın'
-  if (hour < 18) return 'İyi günler'
-  return 'İyi akşamlar'
-}
-
-const two = (value: number) => String(value).padStart(2, '0')
-
-/* -------------------------------- widgets -------------------------------- */
-
-function FoldersWidget({
-  notebooks,
-  total,
-  onLibrary,
-}: {
-  notebooks: [string, number][]
-  total: number
-  onLibrary: () => void
-}) {
-  return (
-    <motion.button
-      type="button"
-      className="hud-widget hud-widget--folders"
-      initial={{ opacity: 0, y: 46, scale: 0.96 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ ...RISE, delay: 0.3 }}
-      whileHover={{ y: -4, scale: 1.02 }}
-      onClick={onLibrary}
-    >
-      <span className="hud-widget__shine" aria-hidden="true" />
-      <header className="hud-widget__head">
-        <span className="hud-widget__kind">Defterler</span>
-        <span className="hud-widget__age">{notebooks.length}</span>
-      </header>
-      {notebooks.length === 0 ? (
-        <p className="hud-widget__excerpt">
-          Henüz defter yok. Kitaplıktan ilkini oluştur.
-        </p>
-      ) : (
-        <ul className="hud-folders">
-          {notebooks.slice(0, 3).map(([name, count]) => (
-            <li key={name}>
-              <span>{name}</span>
-              <b>{count}</b>
-            </li>
-          ))}
-        </ul>
-      )}
-      <footer className="hud-widget__foot">
-        <span>{total} not · tüm kitaplık</span>
-        <span className="hud-widget__open" aria-hidden="true">
-          ↗
-        </span>
-      </footer>
-    </motion.button>
-  )
-}
-
-function MissionWidget({
-  counts,
-  onSearch,
-  onLibrary,
-}: {
-  counts: Record<string, number>
-  onSearch: () => void
-  onLibrary: () => void
-}) {
-  return (
-    <motion.div
-      className="hud-widget hud-widget--mission"
-      initial={{ opacity: 0, y: 46, scale: 0.96 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ ...RISE, delay: 0.36 }}
-    >
-      <span className="hud-widget__shine" aria-hidden="true" />
-      <header className="hud-widget__head">
-        <span className="hud-widget__kind">Görev özeti</span>
-        <span className="hud-widget__age">canlı</span>
-      </header>
-      <div className="hud-meters">
-        <div>
-          <b>{counts.tasks ?? 0}</b>
-          <small>açık görev</small>
-        </div>
-        <div>
-          <b>{counts.pinned ?? 0}</b>
-          <small>sabit not</small>
-        </div>
-        <div>
-          <b>{counts.archive ?? 0}</b>
-          <small>arşiv</small>
-        </div>
-      </div>
-      <footer className="hud-widget__foot">
-        <button type="button" onClick={onSearch}>
-          Ara
-        </button>
-        <button type="button" onClick={onLibrary}>
-          Kitaplık
-        </button>
-      </footer>
-    </motion.div>
-  )
-}
-
-/* ---------------------------- live instruments --------------------------- */
-
-/** Shared entrance for the four instrument tiles under the ring. */
-function Mini({
-  title,
-  accent,
-  delay,
-  children,
-  onOpen,
-}: {
-  title: string
-  accent: string
-  delay: number
-  children: ReactNode
-  onOpen?: () => void
-}) {
-  const interactive = Boolean(onOpen)
-  return (
-    <motion.article
-      className="hud-mini"
-      initial={{ opacity: 0, y: 48, scale: 0.96 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ ...RISE, delay }}
-      whileHover={{ y: -4 }}
-      role={interactive ? 'button' : undefined}
-      tabIndex={interactive ? 0 : undefined}
-      aria-label={interactive ? `${title} — aç` : undefined}
-      onClick={onOpen}
-      onKeyDown={
-        interactive
-          ? (event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault()
-                onOpen?.()
-              }
-            }
-          : undefined
-      }
-    >
-      <span className="hud-widget__shine" aria-hidden="true" />
-      <header className="hud-mini__head">
-        <span className="hud-mini__title">{title}</span>
-        <span className="hud-mini__accent">{accent}</span>
-      </header>
-      {children}
-    </motion.article>
-  )
-}
-
-/** Today's date in the chosen city, as calendar fields (month is 1-12). */
-function zonedToday(tz: string): { year: number; month: number; day: number } {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date())
-  const pick = (type: string) => Number(parts.find((p) => p.type === type)?.value)
-  return { year: pick('year'), month: pick('month'), day: pick('day') }
-}
-
-function zonedDayKey(tz: string, now = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: tz,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(now)
-  const pick = (type: string) =>
-    parts.find((part) => part.type === type)?.value ?? '01'
-  return `${pick('year')}-${pick('month')}-${pick('day')}`
-}
-
-function MiniCalendarWidget({
+/**
+ * One line for the start of the day: the greeting, what the notes hold and the
+ * weather outside, woven together so the core does not need three cards.
+ */
+function MorningBriefing({
   city,
-  onOpen,
+  weather,
+  openTasks,
 }: {
   city: City
-  onOpen: () => void
+  weather: ReturnType<typeof useWeather>['data']
+  openTasks: number
 }) {
-  const today = zonedToday(city.tz)
-  const [reminders, setReminders] = useState<CalendarReminder[]>(() =>
-    readCalendarReminders(),
-  )
-  useEffect(() => {
-    const refresh = () => setReminders(readCalendarReminders())
-    window.addEventListener(CALENDAR_REMINDERS_CHANGED, refresh)
-    window.addEventListener('storage', refresh)
-    return () => {
-      window.removeEventListener(CALENDAR_REMINDERS_CHANGED, refresh)
-      window.removeEventListener('storage', refresh)
-    }
-  }, [])
-  const reminderCounts = useMemo(() => {
-    const counts = new Map<string, number>()
-    for (const reminder of reminders) {
-      counts.set(reminder.day, (counts.get(reminder.day) ?? 0) + 1)
-    }
-    return counts
-  }, [reminders])
-  const first = new Date(Date.UTC(today.year, today.month - 1, 1))
-  // Monday-first weekday index for the 1st of the month.
-  const lead = (first.getUTCDay() + 6) % 7
-  const days = new Date(Date.UTC(today.year, today.month, 0)).getUTCDate()
-  const monthLabel = new Intl.DateTimeFormat('tr-TR', {
-    timeZone: city.tz,
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date())
-  const holidays = bavarianHolidayMap(today.year)
-
-  const cells: (number | null)[] = [
-    ...Array.from({ length: lead }, () => null),
-    ...Array.from({ length: days }, (_, i) => i + 1),
-  ]
+  const look = weather
+    ? weatherLook(weather.current.weatherCode, weather.current.isDay)
+    : null
+  const tasks =
+    openTasks === 0
+      ? 'Açık görevin yok'
+      : `Bugün ${openTasks} görevin var`
+  const sky = weather && look
+    ? `${city.name}'de hava ${rounded(weather.current.temperature)} derece ve ${look.label.toLocaleLowerCase('tr-TR')}`
+    : `${city.name} için hava durumu alınıyor`
 
   return (
-    <Mini
-      title="Takvim"
-      accent={monthLabel}
-      delay={0.42}
-      onOpen={onOpen}
-    >
-      <div className="hud-cal">
-        {['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pa'].map((day) => (
-          <span key={day} className="hud-cal__dow">
-            {day}
-          </span>
-        ))}
-        {cells.map((day, index) => {
-          const key = day
-            ? calendarDayKey(today.year, today.month, day)
-            : undefined
-          const holiday = key ? holidays[key] : undefined
-          const reminderCount = key ? reminderCounts.get(key) ?? 0 : 0
-          const title = [
-            holiday ? `${holiday.name} · ${holiday.german}` : '',
-            reminderCount ? `${reminderCount} hatırlatıcı` : '',
-          ]
-            .filter(Boolean)
-            .join(' · ')
-          return (
-            <span
-              key={index}
-              className={`hud-cal__day${
-                day === today.day ? ' is-today' : ''
-              }${day && holiday ? ' is-holiday' : ''}${
-                reminderCount > 0 ? ' has-reminder' : ''
-              }${
-                day ? '' : ' is-empty'
-              }`}
-              title={title || undefined}
-            >
-              {day ?? ''}
-              {reminderCount > 0 && (
-                <span className="hud-cal__mark" aria-hidden="true" />
-              )}
-            </span>
-          )
-        })}
-      </div>
-    </Mini>
+    <p className="hud-brief">
+      <span className="hud-brief__dot" aria-hidden="true" />
+      <span>
+        <strong>Günün özeti</strong> · {tasks}, {sky}. Harika bir gün!
+      </span>
+    </p>
   )
 }
-
-function agendaTime(event: AgendaEvent): string {
-  if (event.allDay) return 'Tüm gün'
-  if (!event.start) return '—'
-  return event.end && event.end !== event.start
-    ? `${event.start}–${event.end}`
-    : event.start
-}
-
-function agendaSource(source: AgendaResponse['source']): string {
-  if (source === 'google') return 'Google Takvim'
-  if (source === 'outlook') return 'Outlook'
-  return 'ICS'
-}
-
-function TodayAgendaWidget({ city }: { city: City }) {
-  const [day, setDay] = useState(() => zonedDayKey(city.tz))
-  const [data, setData] = useState<AgendaResponse | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [editing, setEditing] = useState(false)
-  const [url, setUrl] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [setupError, setSetupError] = useState('')
-  const requestSeq = useRef(0)
-
-  const refresh = useCallback(
-    async (quiet = false, force = false) => {
-      const seq = ++requestSeq.current
-      if (!quiet) setLoading(true)
-      try {
-        const next = await loadAgenda(day, city.tz, force)
-        if (seq !== requestSeq.current) return
-        setData(next)
-        setError(next.error ?? '')
-        setSetupError('')
-      } catch (cause) {
-        if (seq !== requestSeq.current) return
-        setError(cause instanceof Error ? cause.message : 'Ajanda yüklenemedi.')
-      } finally {
-        if (seq === requestSeq.current) setLoading(false)
-      }
-    },
-    [day, city.tz],
-  )
-
-  useEffect(() => {
-    void refresh()
-  }, [refresh])
-
-  useEffect(() => {
-    const timer = window.setInterval(
-      () => void refresh(true),
-      5 * 60 * 1000,
-    )
-    return () => window.clearInterval(timer)
-  }, [refresh])
-
-  useEffect(() => {
-    setDay((current) => {
-      const next = zonedDayKey(city.tz)
-      return current === next ? current : next
-    })
-    const timer = window.setInterval(() => {
-      const next = zonedDayKey(city.tz)
-      setDay((current) => (current === next ? current : next))
-    }, 60 * 1000)
-    return () => window.clearInterval(timer)
-  }, [city.tz])
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    const next = url.trim()
-    if (!next || saving) return
-    setSaving(true)
-    setSetupError('')
-    try {
-      await saveAgendaFeed(next)
-      setUrl('')
-      setEditing(false)
-      await refresh()
-    } catch (cause) {
-      setSetupError(
-        cause instanceof Error ? cause.message : 'Takvim bağlanamadı.',
-      )
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const remove = async () => {
-    if (!window.confirm('Takvim kaynağı kaldırılsın mı?')) return
-    requestSeq.current += 1
-    setSaving(true)
-    setSetupError('')
-    try {
-      await deleteAgendaFeed()
-      setData({
-        configured: false,
-        source: null,
-        events: [],
-        day,
-        updatedAt: null,
-      })
-      setError('')
-      setEditing(false)
-    } catch (cause) {
-      setSetupError(
-        cause instanceof Error ? cause.message : 'Takvim kaldırılamadı.',
-      )
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const configured = Boolean(data?.configured)
-  const showSetup = !loading && (!configured || editing)
-  const dateLabel = new Intl.DateTimeFormat('tr-TR', {
-    timeZone: city.tz,
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  }).format(new Date())
-  const source = agendaSource(data?.source ?? null)
-  const setup = (
-    <form className="hud-agenda-form" onSubmit={submit}>
-      <label htmlFor="hud-agenda-url">ICS adresi</label>
-      <input
-        id="hud-agenda-url"
-        type="url"
-        value={url}
-        onChange={(event) => setUrl(event.target.value)}
-        placeholder="https://calendar.google.com/…/basic.ics"
-        autoComplete="off"
-        spellCheck={false}
-        required
-      />
-      <button
-        className="hud-agenda__save"
-        type="submit"
-        disabled={saving || !url.trim()}
-      >
-        {saving ? 'Bağlanıyor…' : 'Bağla'}
-      </button>
-      <p className="hud-agenda__hint">
-        Google Takvim “Gizli adres (ICS)” veya Outlook “Takvimi yayımla”
-        bağlantısı. Adres yalnızca sunucuda saklanır; bu ekrana geri gelmez.
-      </p>
-      {(setupError || error) && (
-        <p className="hud-agenda__error">{setupError || error}</p>
-      )}
-      {editing && (
-        <button
-          className="hud-agenda__cancel"
-          type="button"
-          onClick={() => {
-            setEditing(false)
-            setSetupError('')
-          }}
-        >
-          Vazgeç
-        </button>
-      )}
-    </form>
-  )
-
-  return (
-    <Mini
-      title="Bugün"
-      accent={configured ? `${data?.events.length ?? 0} etkinlik` : 'ajanda'}
-      delay={0.45}
-    >
-      <div className="hud-agenda">
-        <p className="hud-agenda__date">
-          {dateLabel}
-          {configured ? ` · ${source}` : ''}
-        </p>
-
-        {!data && loading && (
-          <p className="hud-mini__empty">Ajanda yükleniyor…</p>
-        )}
-
-        {showSetup && setup}
-
-        {configured && !editing && data && (
-          <>
-            {data.events.length === 0 ? (
-              <p className="hud-mini__empty">
-                Bugün etkinlik yok.
-                {data.stale ? ' Son veri gösteriliyor.' : ''}
-              </p>
-            ) : (
-              <ul className="hud-agenda__list">
-                {data.events.slice(0, 4).map((event) => (
-                  <li className="hud-agenda__item" key={event.id}>
-                    <span className="hud-agenda__time">
-                      {agendaTime(event)}
-                    </span>
-                    <span className="hud-agenda__text">
-                      <strong title={event.title}>{event.title}</strong>
-                      {event.location && (
-                        <small title={event.location}>{event.location}</small>
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {error && (
-              <p className="hud-agenda__error">
-                {error}
-                {data.stale ? ' · son veri' : ''}
-              </p>
-            )}
-            {data.events.length > 4 && (
-              <p className="hud-agenda__more">
-                +{data.events.length - 4} etkinlik daha
-              </p>
-            )}
-            <footer className="hud-agenda__foot">
-              <span>{source}</span>
-              <div className="hud-agenda__actions">
-                <button
-                  type="button"
-                  onClick={() => void refresh(false, true)}
-                >
-                  Yenile
-                </button>
-                <button type="button" onClick={() => setEditing(true)}>
-                  Değiştir
-                </button>
-                <button
-                  type="button"
-                  className="is-danger"
-                  onClick={() => void remove()}
-                  disabled={saving}
-                >
-                  Kaldır
-                </button>
-              </div>
-            </footer>
-            {setupError && (
-              <p className="hud-agenda__error">{setupError}</p>
-            )}
-          </>
-        )}
-
-      </div>
-    </Mini>
-  )
-}
-
-function QuickTasksWidget({
-  notes,
-  onToggle,
-  onAdd,
-}: {
-  notes: Note[]
-  onToggle: (noteId: string, index: number) => void
-  onAdd: (text: string) => void
-}) {
-  const [draft, setDraft] = useState('')
-  const submit = () => {
-    const text = draft.trim()
-    if (!text) return
-    onAdd(text)
-    setDraft('')
-  }
-  const items = useMemo(() => {
-    const list: {
-      noteId: string
-      noteTitle: string
-      index: number
-      text: string
-      done: boolean
-    }[] = []
-    for (const note of notes) {
-      if (note.deleted) continue
-      for (const task of noteTasks(note)) {
-        if (!task.text) continue
-        list.push({
-          noteId: note.id,
-          noteTitle: note.title.trim() || 'Başlıksız not',
-          index: task.index,
-          text: task.text,
-          done: task.done,
-        })
-      }
-    }
-    list.sort((a, b) => Number(a.done) - Number(b.done))
-    return list.slice(0, 4)
-  }, [notes])
-
-  const open = items.filter((item) => !item.done).length
-
-  return (
-    <Mini title="Hızlı görevler" accent={`${open} açık`} delay={0.48}>
-      {items.length === 0 ? (
-        <p className="hud-mini__empty">
-          Henüz görev yok — aşağıya yaz, "Görevler" notuna eklensin.
-        </p>
-      ) : (
-        <ul className="hud-tasks">
-          {items.map((item) => (
-            <li key={`${item.noteId}-${item.index}`}>
-              <button
-                type="button"
-                className={`hud-task${item.done ? ' is-done' : ''}`}
-                onClick={() => onToggle(item.noteId, item.index)}
-                title={`${item.noteTitle} — ${item.text}`}
-              >
-                <span className="hud-task__box" aria-hidden="true">
-                  {item.done ? '✓' : ''}
-                </span>
-                <span className="hud-task__text">{item.text}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form
-        className="hud-task-add"
-        onSubmit={(event) => {
-          event.preventDefault()
-          submit()
-        }}
-      >
-        <input
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-            event.preventDefault()
-            event.stopPropagation()
-            submit()
-          }}
-          placeholder="Görev ekle…"
-          aria-label="Görev ekle"
-          maxLength={160}
-        />
-        <button type="submit" aria-label="Görevi ekle" title="Görevi ekle">
-          +
-        </button>
-      </form>
-    </Mini>
-  )
-}
-
-function SystemStatusWidget({
-  status,
-  pending,
-  weatherLive,
-}: {
-  status: SyncStatus
-  pending: number
-  weatherLive: boolean
-}) {
-  const [online, setOnline] = useState(() => navigator.onLine)
-
-  useEffect(() => {
-    const up = () => setOnline(true)
-    const down = () => setOnline(false)
-    window.addEventListener('online', up)
-    window.addEventListener('offline', down)
-    return () => {
-      window.removeEventListener('online', up)
-      window.removeEventListener('offline', down)
-    }
-  }, [])
-
-  const supabase = status !== 'offline' && status !== 'error'
-  const tones = status === 'saving' || status === 'syncing'
-
-  const rows = [
-    {
-      label: 'Supabase bağlantısı',
-      value: supabase ? 'Aktif' : 'Bağlantı yok',
-      tone: supabase ? 'ok' : 'bad',
-    },
-    {
-      label: 'Sistem',
-      value: online ? 'Çevrimiçi' : 'Çevrimdışı',
-      tone: online ? 'ok' : 'bad',
-    },
-    {
-      label: 'Eşitleme',
-      value: pending ? `${pending} bekliyor` : tones ? 'Sürüyor' : 'Temiz',
-      tone: pending ? 'wait' : tones ? 'wait' : 'ok',
-    },
-    {
-      label: 'Hava verisi',
-      value: weatherLive ? 'Canlı' : 'Bekliyor',
-      tone: weatherLive ? 'ok' : 'wait',
-    },
-  ] as const
-
-  return (
-    <Mini
-      title="Sistem durumu"
-      accent={supabase && online ? 'nominal' : 'dikkat'}
-      delay={0.54}
-    >
-      <ul className="hud-status">
-        {rows.map((row) => (
-          <li key={row.label}>
-            <span className={`hud-status__dot is-${row.tone}`} aria-hidden="true" />
-            <span className="hud-status__label">{row.label}</span>
-            <b>{row.value}</b>
-          </li>
-        ))}
-      </ul>
-    </Mini>
-  )
-}
-
-const WORLD_CLOCKS_KEY = 'murekkep.hud.worldClocks.v1'
-const WORLD_CLOCK_LIMIT = 3
-
-function defaultClockSlots(city: City): string[] {
-  const candidates = [city.id, 'newyork', 'tokyo']
-  return candidates
-    .filter((id, index) => candidates.indexOf(id) === index)
-    .slice(0, WORLD_CLOCK_LIMIT)
-}
-
-function readClockSlots(): string[] | null {
-  if (typeof window === 'undefined') return null
-  try {
-    const raw = window.localStorage.getItem(WORLD_CLOCKS_KEY)
-    if (!raw) return null
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return null
-    const seen = new Set<string>()
-    return Array.from({ length: WORLD_CLOCK_LIMIT }, (_, index) => {
-      const value = parsed[index]
-      if (
-        typeof value !== 'string' ||
-        !CITIES.some((item) => item.id === value) ||
-        seen.has(value)
-      ) {
-        return ''
-      }
-      seen.add(value)
-      return value
-    })
-  } catch {
-    return null
-  }
-}
-
-function saveClockSlots(slots: string[]) {
-  try {
-    window.localStorage.setItem(
-      WORLD_CLOCKS_KEY,
-      JSON.stringify(slots.slice(0, WORLD_CLOCK_LIMIT)),
-    )
-  } catch {
-    // Private mode may refuse storage; the current session still works.
-  }
-}
-
-function resetClockSlots() {
-  try {
-    window.localStorage.removeItem(WORLD_CLOCKS_KEY)
-  } catch {
-    // Ignore storage failures.
-  }
-}
-
-function WorldClocksWidget({ city }: { city: City }) {
-  const [now, setNow] = useState(() => new Date())
-  const [editing, setEditing] = useState(false)
-  const [savedSlots, setSavedSlots] = useState<string[] | null>(() =>
-    readClockSlots(),
-  )
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
-
-  const defaultSlots = defaultClockSlots(city)
-  const slots = Array.from({ length: WORLD_CLOCK_LIMIT }, (_, index) =>
-    savedSlots ? (savedSlots[index] ?? '') : (defaultSlots[index] ?? ''),
-  )
-  const clocks = slots
-    .map((id) => CITIES.find((item) => item.id === id))
-    .filter((item): item is City => Boolean(item))
-
-  const updateClock = (index: number, id: string) => {
-    const next = [...slots]
-    if (
-      id &&
-      next.some((value, slotIndex) => slotIndex !== index && value === id)
-    ) {
-      return
-    }
-    next[index] = id
-    setSavedSlots(next)
-    saveClockSlots(next)
-  }
-
-  const resetClocks = () => {
-    resetClockSlots()
-    setSavedSlots(null)
-    setEditing(false)
-  }
-
-  return (
-    <Mini
-      title="Dünya saatleri"
-      accent={editing ? 'şehir seç' : clocks.length ? 'canlı' : 'boş'}
-      delay={0.6}
-    >
-      <div className="hud-clocks">
-        {editing ? (
-          <>
-            <div className="hud-clocks__editor">
-              {slots.map((id, index) => (
-                <select
-                  key={index}
-                  className="hud-clocks__select"
-                  value={id}
-                  aria-label={`${index + 1}. dünya saati şehri`}
-                  onChange={(event) => updateClock(index, event.target.value)}
-                >
-                  <option value="">Şehir seç…</option>
-                  {CITIES.map((option) => (
-                    <option
-                      key={option.id}
-                      value={option.id}
-                      disabled={slots.some(
-                        (value, slotIndex) =>
-                          slotIndex !== index && value === option.id,
-                      )}
-                    >
-                      {option.name}
-                    </option>
-                  ))}
-                </select>
-              ))}
-            </div>
-            <div className="hud-clocks__actions">
-              <button type="button" onClick={resetClocks}>
-                Varsayılan
-              </button>
-              <button type="button" onClick={() => setEditing(false)}>
-                Bitti
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            {clocks.length === 0 ? (
-              <p className="hud-mini__empty">
-                Henüz şehir seçilmedi. Düzenle’den ekleyebilirsin.
-              </p>
-            ) : (
-              <ul className="hud-clocks__list">
-                {clocks.map((clock) => {
-                  const time = new Intl.DateTimeFormat('tr-TR', {
-                    timeZone: clock.tz,
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    hourCycle: 'h23',
-                  }).format(now)
-                  const dayKey = (tz: string) =>
-                    new Intl.DateTimeFormat('en-CA', {
-                      timeZone: tz,
-                      year: 'numeric',
-                      month: '2-digit',
-                      day: '2-digit',
-                    }).format(now)
-                  const shift = Math.round(
-                    (Date.parse(dayKey(clock.tz)) - Date.parse(dayKey(city.tz))) /
-                      86_400_000,
-                  )
-                  return (
-                    <li key={clock.id}>
-                      <span>{clock.name}</span>
-                      {shift !== 0 && (
-                        <em>{shift > 0 ? `+${shift}` : shift} gün</em>
-                      )}
-                      <b>{time}</b>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-            <button
-              type="button"
-              className="hud-clocks__edit"
-              onClick={() => setEditing(true)}
-            >
-              Şehirleri düzenle
-            </button>
-          </>
-        )}
-      </div>
-    </Mini>
-  )
-}
-
-/* --------------------------------- clock --------------------------------- */
-
-function HudClock({ name, city }: { name: string; city: City }) {
-  const [now, setNow] = useState(() => new Date())
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
-
-  const local = zoneParts(now, city.tz)
-  const minutes = two(Number(local.minute))
-  const date = new Intl.DateTimeFormat('tr-TR', {
-    timeZone: city.tz,
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  }).format(now)
-
-  return (
-    <>
-      <p className="hud-caption">
-        <span className="hud-caption__dot" aria-hidden="true" />
-        {date} · {city.name}
-      </p>
-      <h1 className="hud-greeting">
-        {greetingFor(local.hour)},<span> {name}</span>
-      </h1>
-      <div className="hud-clock" aria-live="off">
-        <span className="hud-clock__hm">
-          {two(local.hour)}
-          <i aria-hidden="true">:</i>
-          {minutes}
-        </span>
-        <span className="hud-clock__sec">{local.second}</span>
-      </div>
-    </>
-  )
-}
-
-
-/* ----------------------------- draggable shell ---------------------------- */
-
-const LAYOUT_KEY = 'murekkep.hud.widgets.v1'
-const SIZE_KEY = 'murekkep.hud.widgets.sizes.v1'
-const ENABLED_KEY = 'murekkep.hud.widgets.enabled.v1'
-
-type WidgetPosition = { x: number; y: number }
-
-const WIDGET_IDS = [
-  'ai',
-  'markets',
-  'system',
-  'feed',
-  'home',
-  'pomodoro',
-  'folders',
-  'mission',
-  'calendar',
-  'agenda',
-  'tasks',
-  'status',
-  'clocks',
-] as const
-
-type WidgetId = (typeof WIDGET_IDS)[number]
-
-const WIDGET_CATALOG: { id: WidgetId; title: string; hint: string }[] = [
-  { id: 'ai', title: 'Jarvis AI', hint: 'Hava, takvim ve notlar hakkında sohbet' },
-  { id: 'markets', title: 'Piyasalar', hint: 'Döviz, BTC ve ETH fiyatları' },
-  { id: 'system', title: 'Sistem & pil', hint: 'CPU, RAM, disk ve pil durumu' },
-  { id: 'feed', title: 'Haber akışı', hint: 'RSS blogları ve haber siteleri' },
-  { id: 'home', title: 'Akıllı ev', hint: 'Tapo veya Home Assistant ışıkları' },
-  { id: 'pomodoro', title: 'Zamanlayıcı', hint: 'Pomodoro ve geri sayım' },
-  { id: 'folders', title: 'Defterler', hint: 'Not defteri dağılımı' },
-  { id: 'mission', title: 'Görev özeti', hint: 'Açık görev ve arşiv sayıları' },
-  { id: 'calendar', title: 'Takvim', hint: 'Ay görünümü' },
-  { id: 'agenda', title: 'Bugünün ajandası', hint: 'Google/Outlook etkinlikleri' },
-  { id: 'tasks', title: 'Hızlı görevler', hint: 'Notlardaki görevler' },
-  { id: 'status', title: 'Bağlantı durumu', hint: 'Supabase, hava ve eşitleme' },
-  { id: 'clocks', title: 'Dünya saatleri', hint: 'Üç şehirde yerel saat' },
-]
-
-const DEFAULT_WIDGETS: WidgetId[] = [
-  'ai',
-  'markets',
-  'system',
-  'feed',
-  'home',
-  'pomodoro',
-  'folders',
-  'mission',
-  'calendar',
-  'agenda',
-  'tasks',
-  'status',
-  'clocks',
-]
-
-function readEnabled(): WidgetId[] {
-  if (typeof window === 'undefined') return DEFAULT_WIDGETS
-  try {
-    const raw = window.localStorage.getItem(ENABLED_KEY)
-    if (!raw) return DEFAULT_WIDGETS
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return DEFAULT_WIDGETS
-    const seen = new Set<WidgetId>()
-    const next: WidgetId[] = []
-    for (const value of parsed) {
-      if (
-        typeof value === 'string' &&
-        (WIDGET_IDS as readonly string[]).includes(value) &&
-        !seen.has(value as WidgetId)
-      ) {
-        seen.add(value as WidgetId)
-        next.push(value as WidgetId)
-      }
-    }
-    return next
-  } catch {
-    return DEFAULT_WIDGETS
-  }
-}
-
-function saveEnabled(ids: WidgetId[]) {
-  try {
-    window.localStorage.setItem(ENABLED_KEY, JSON.stringify(ids))
-  } catch {
-    // The current session keeps working without storage.
-  }
-}
-
-function readPositions(): Record<string, WidgetPosition> {
-  if (typeof window === 'undefined') return {}
-  try {
-    const raw = window.localStorage.getItem(LAYOUT_KEY)
-    if (!raw) return {}
-    const parsed: unknown = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object') return {}
-    const next: Record<string, WidgetPosition> = {}
-    for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (!value || typeof value !== 'object') continue
-      const point = value as { x?: unknown; y?: unknown }
-      if (
-        typeof point.x === 'number' &&
-        typeof point.y === 'number' &&
-        Number.isFinite(point.x) &&
-        Number.isFinite(point.y)
-      ) {
-        next[id] = {
-          x: Math.max(-2400, Math.min(2400, point.x)),
-          y: Math.max(-2400, Math.min(2400, point.y)),
-        }
-      }
-    }
-    return next
-  } catch {
-    return {}
-  }
-}
-
-function savePositions(positions: Record<string, WidgetPosition>) {
-  try {
-    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify(positions))
-  } catch {
-    // The layout is a convenience; private mode may refuse storage.
-  }
-}
-
-function readSizes(): Record<string, boolean> {
-  if (typeof window === 'undefined') return {}
-  try {
-    const raw = window.localStorage.getItem(SIZE_KEY)
-    if (!raw) return {}
-    const parsed: unknown = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object') return {}
-    const next: Record<string, boolean> = {}
-    for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (value === true) next[id] = true
-    }
-    return next
-  } catch {
-    return {}
-  }
-}
-
-function saveSizes(sizes: Record<string, boolean>) {
-  try {
-    window.localStorage.setItem(SIZE_KEY, JSON.stringify(sizes))
-  } catch {
-    // Private mode may refuse storage; the current session still works.
-  }
-}
-
-function WidgetDrag({
-  id,
-  boardRef,
-  position,
-  onMove,
-  expanded,
-  onToggleSize,
-  onRemove,
-  children,
-}: {
-  id: string
-  boardRef: RefObject<HTMLDivElement | null>
-  position: WidgetPosition
-  onMove: (id: string, x: number, y: number) => void
-  expanded: boolean
-  onToggleSize: (id: string) => void
-  onRemove?: () => void
-  children: ReactNode
-}) {
-  const controls = useDragControls()
-  const x = useMotionValue(position.x)
-  const y = useMotionValue(position.y)
-
-  useEffect(() => {
-    x.set(position.x)
-    y.set(position.y)
-  }, [position.x, position.y, x, y])
-
-  return (
-    <motion.div
-      className={`hud-dragwrap${expanded ? ' is-expanded' : ''}`}
-      drag
-      dragControls={controls}
-      dragListener={false}
-      dragConstraints={boardRef}
-      dragElastic={0.04}
-      dragMomentum={false}
-      onDragEnd={() => onMove(id, x.get(), y.get())}
-      style={{ x, y }}
-      whileDrag={{ zIndex: 40, scale: 1.02 }}
-      transition={SPRING}
-    >
-      <button
-        type="button"
-        className="hud-dragwrap__grip"
-        aria-label="Widget'ı taşımak için sürükle"
-        title="Taşımak için sürükle"
-        onPointerDown={(event) => controls.start(event)}
-      >
-        <span aria-hidden="true">⠿</span>
-      </button>
-      <button
-        type="button"
-        className="hud-dragwrap__resize"
-        aria-label={expanded ? 'Widget\u2019ı küçült' : 'Widget\u2019ı büyüt'}
-        aria-pressed={expanded}
-        title={expanded ? 'Küçült' : 'Büyüt'}
-        onClick={() => onToggleSize(id)}
-      >
-        {expanded ? 'Küçült' : 'Büyüt'}
-      </button>
-      {onRemove && (
-        <button
-          type="button"
-          className="hud-dragwrap__remove"
-          aria-label="Widget'ı kokpitten kaldır"
-          title="Kaldır"
-          onClick={onRemove}
-        >
-          ×
-        </button>
-      )}
-      {children}
-    </motion.div>
-  )
-}
-
-/* -------------------------------- timer ---------------------------------- */
-
-function TimerWidget() {
-  const timer = useTimer()
-  const [customMinutes, setCustomMinutes] = useState(() => String(timer.minutes))
-  const [customInvalid, setCustomInvalid] = useState(false)
-  const total = timer.minutes * 60
-  const progress = Math.min(
-    1,
-    Math.max(0, total ? (total - timer.remaining) / total : 0),
-  )
-  const radius = 41
-  const circumference = 2 * Math.PI * radius
-  const minutes = Math.floor(timer.remaining / 60)
-  const seconds = timer.remaining % 60
-  const paused = !timer.running && !timer.finished && timer.remaining < total
-  const label = timer.ringing
-    ? 'alarm'
-    : timer.running
-      ? 'çalışıyor'
-      : timer.finished
-        ? 'bitti'
-        : paused
-          ? 'duraklatıldı'
-          : 'hazır'
-  const accent = timer.ringing
-    ? 'zil çalıyor'
-    : timer.running
-      ? 'devam ediyor'
-      : timer.finished
-        ? 'süre doldu'
-        : `${timer.minutes} dk`
-
-  const choosePreset = (preset: number) => {
-    setCustomMinutes(String(preset))
-    setCustomInvalid(false)
-    selectTimerMinutes(preset)
-  }
-
-  const applyCustomMinutes = () => {
-    const value = Number(customMinutes)
-    if (
-      !Number.isInteger(value) ||
-      value < TIMER_MIN_MINUTES ||
-      value > TIMER_MAX_MINUTES
-    ) {
-      setCustomInvalid(true)
-      return
-    }
-    setCustomInvalid(false)
-    selectTimerMinutes(value)
-  }
-
-  return (
-    <Mini title="Zamanlayıcı" accent={accent} delay={0.3}>
-      <div className={`hud-timer${timer.ringing ? ' is-ringing' : ''}`}>
-        <div
-          className="hud-timer__presets"
-          role="group"
-          aria-label="Süre seçimi"
-        >
-          {TIMER_PRESETS.map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              className={`hud-timer__preset${
-                timer.minutes === preset ? ' is-active' : ''
-              }`}
-              aria-pressed={timer.minutes === preset}
-              onClick={() => choosePreset(preset)}
-            >
-              {preset} dk
-            </button>
-          ))}
-        </div>
-        <div className="hud-timer__custom">
-          <input
-            type="number"
-            inputMode="numeric"
-            min={TIMER_MIN_MINUTES}
-            max={TIMER_MAX_MINUTES}
-            step={1}
-            value={customMinutes}
-            className={customInvalid ? 'is-invalid' : undefined}
-            aria-invalid={customInvalid}
-            aria-label="Özel süre (dakika)"
-            title={`${TIMER_MIN_MINUTES}–${TIMER_MAX_MINUTES} dakika arasında bir süre gir`}
-            placeholder="Özel dk"
-            onChange={(event) => {
-              setCustomMinutes(event.target.value)
-              setCustomInvalid(false)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                applyCustomMinutes()
-              }
-            }}
-          />
-          <span>dk</span>
-          <button
-            type="button"
-            onClick={applyCustomMinutes}
-            aria-label="Özel süreyi ayarla"
-          >
-            Ayarla
-          </button>
-        </div>
-        <div className="hud-pomodoro">
-          <div className="hud-pomodoro__ring">
-            <svg viewBox="0 0 96 96" aria-hidden="true">
-              <circle
-                className="hud-pomodoro__track"
-                cx="48"
-                cy="48"
-                r={radius}
-              />
-              <circle
-                className="hud-pomodoro__fill"
-                cx="48"
-                cy="48"
-                r={radius}
-                strokeDasharray={circumference}
-                strokeDashoffset={circumference * (1 - progress)}
-              />
-            </svg>
-            <div className="hud-pomodoro__time">
-              <strong>
-                {two(minutes)}:{two(seconds)}
-              </strong>
-              <small>{label}</small>
-            </div>
-          </div>
-          <div className="hud-pomodoro__actions">
-            <button type="button" onClick={toggleTimer}>
-              {timer.running
-                ? 'Durdur'
-                : timer.finished
-                  ? 'Yeniden başlat'
-                  : paused
-                    ? 'Devam et'
-                    : 'Başlat'}
-            </button>
-            <button
-              type="button"
-              onClick={timer.ringing ? silenceTimer : resetTimer}
-            >
-              {timer.ringing ? 'Sesi kes' : 'Sıfırla'}
-            </button>
-          </div>
-        </div>
-      </div>
-    </Mini>
-  )
-}
-
-/* ---------------------------------- HUD ---------------------------------- */
 
 export function HudHome({
   user,
@@ -1411,17 +87,14 @@ export function HudHome({
   onNew,
   onLibrary,
   onSearch,
-  onCommands,
   calendarOpen,
   onOpenCalendar,
   onCloseCalendar,
   onToggleTask,
   onAddTask,
-  gmailUrl,
-  outlookUrl,
-  calendarUrl,
-  driveUrl,
   city,
+  hudLayout,
+  onHudLayoutChange,
 }: {
   user: AuthUser
   taskNotes: Note[]
@@ -1433,18 +106,17 @@ export function HudHome({
   onNew: () => void
   onLibrary: () => void
   onSearch: () => void
-  onCommands: () => void
   calendarOpen: boolean
   onOpenCalendar: () => void
   onCloseCalendar: () => void
   onToggleTask: (noteId: string, index: number) => void
   onAddTask: (text: string) => void
-  gmailUrl: string
-  outlookUrl: string
-  calendarUrl: string
-  driveUrl: string
   city: City
+  /** The account's board; `undefined` until the prefs read lands. */
+  hudLayout?: HudLayout
+  onHudLayoutChange: (next: HudLayout) => void
 }) {
+  const intro = useHudIntro()
   const {
     data: weather,
     failed: weatherFailed,
@@ -1453,11 +125,8 @@ export function HudHome({
   } = useWeather(city)
   const boardRef = useRef<HTMLDivElement | null>(null)
   const hudRef = useRef<HTMLDivElement | null>(null)
-  const [positions, setPositions] = useState<Record<string, WidgetPosition>>(
-    () => readPositions(),
-  )
-  const [sizes, setSizes] = useState<Record<string, boolean>>(() => readSizes())
-  const [enabled, setEnabled] = useState<WidgetId[]>(readEnabled)
+  const [layout, updateLayout] = useHudLayout(hudLayout, onHudLayoutChange)
+  const { positions, sizes, enabled } = layout
   const [pickerOpen, setPickerOpen] = useState(false)
   const [weatherOpen, setWeatherOpen] = useState(false)
   const tiltX = useSpring(0, { stiffness: 120, damping: 18, mass: 0.7 })
@@ -1508,61 +177,65 @@ export function HudHome({
     }
   }, [])
 
-  const moveWidget = (id: string, x: number, y: number) => {
-    setPositions((current) => {
-      const next = { ...current, [id]: { x, y } }
-      savePositions(next)
-      return next
-    })
-  }
+  const moveWidget = useCallback(
+    (id: string, x: number, y: number) => {
+      updateLayout((current) => ({
+        ...current,
+        positions: { ...current.positions, [id]: { x, y } },
+      }))
+    },
+    [updateLayout],
+  )
 
-  const toggleWidgetSize = (id: string) => {
-    const expanding = !sizes[id]
-    setSizes((current) => {
-      const next = { ...current }
-      if (next[id]) delete next[id]
-      else next[id] = true
-      saveSizes(next)
-      return next
-    })
-    // Only expansion needs a natural grid slot: a previous drag offset could
-    // make the larger card overlap its neighbours. Shrinking keeps the slot.
-    if (expanding) {
-      setPositions((current) => {
-        if (!(id in current)) return current
-        const next = { ...current }
-        delete next[id]
-        savePositions(next)
-        return next
+  const toggleWidgetSize = useCallback(
+    (id: string) => {
+      updateLayout((current) => {
+        const sizesNext = { ...current.sizes }
+        const expanding = !sizesNext[id]
+        if (expanding) sizesNext[id] = true
+        else delete sizesNext[id]
+        // Only expansion needs a natural grid slot: a previous drag offset
+        // could make the larger card overlap its neighbours. Shrinking keeps
+        // the slot.
+        let positionsNext = current.positions
+        if (expanding && id in positionsNext) {
+          positionsNext = { ...positionsNext }
+          delete positionsNext[id]
+        }
+        return { ...current, sizes: sizesNext, positions: positionsNext }
       })
-    }
-  }
+    },
+    [updateLayout],
+  )
 
-  const resetLayout = () => {
-    setPositions({})
-    setSizes({})
-    setEnabled(DEFAULT_WIDGETS)
-    savePositions({})
-    saveSizes({})
-    saveEnabled(DEFAULT_WIDGETS)
-  }
+  const resetLayout = useCallback(() => {
+    updateLayout(() => ({
+      positions: {},
+      sizes: {},
+      enabled: DEFAULT_WIDGETS,
+    }))
+  }, [updateLayout])
 
-  const addWidget = (id: WidgetId) => {
-    setEnabled((current) => {
-      if (current.includes(id)) return current
-      const next = [...current, id]
-      saveEnabled(next)
-      return next
-    })
-  }
+  const addWidget = useCallback(
+    (id: WidgetId) => {
+      updateLayout((current) =>
+        current.enabled.includes(id)
+          ? current
+          : { ...current, enabled: [...current.enabled, id] },
+      )
+    },
+    [updateLayout],
+  )
 
-  const removeWidget = (id: WidgetId) => {
-    setEnabled((current) => {
-      const next = current.filter((item) => item !== id)
-      saveEnabled(next)
-      return next
-    })
-  }
+  const removeWidget = useCallback(
+    (id: WidgetId) => {
+      updateLayout((current) => ({
+        ...current,
+        enabled: current.enabled.filter((item) => item !== id),
+      }))
+    },
+    [updateLayout],
+  )
 
   const position = (id: string) => positions[id] ?? { x: 0, y: 0 }
   const sizeProps = (id: string) => ({
@@ -1570,37 +243,36 @@ export function HudHome({
     onToggleSize: toggleWidgetSize,
   })
 
-  const widgetViews: Record<WidgetId, ReactNode> = {
-    ai: <AiChatWidget city={city} weather={weather} />,
-    markets: <MarketsWidget />,
-    system: <SystemPulseWidget />,
-    feed: <FeedWidget />,
-    home: <HomeWidget />,
-    pomodoro: <TimerWidget />,
-    folders: (
-      <FoldersWidget notebooks={notebooks} total={total} onLibrary={onLibrary} />
-    ),
-    mission: (
-      <MissionWidget counts={counts} onSearch={onSearch} onLibrary={onLibrary} />
-    ),
-    calendar: <MiniCalendarWidget city={city} onOpen={onOpenCalendar} />,
-    agenda: <TodayAgendaWidget city={city} />,
-    tasks: (
-      <QuickTasksWidget
-        notes={taskNotes}
-        onToggle={onToggleTask}
-        onAdd={onAddTask}
-      />
-    ),
-    status: (
-      <SystemStatusWidget
-        status={status}
-        pending={pending}
-        weatherLive={Boolean(weather)}
-      />
-    ),
-    clocks: <WorldClocksWidget city={city} />,
+  const widgetContext: WidgetContext = {
+    city,
+    weather,
+    notebooks,
+    total,
+    counts,
+    status,
+    pending,
+    taskNotes,
+    onLibrary,
+    onSearch,
+    onOpenCalendar,
+    onToggleTask,
+    onAddTask,
   }
+
+  const widget = (id: WidgetId) => WIDGET_BY_ID[id].render(widgetContext)
+
+  const openTasks = useMemo(
+    () =>
+      taskNotes.reduce(
+        (sum, note) =>
+          note.deleted
+            ? sum
+            : sum +
+              noteTasks(note).filter((task) => task.text && !task.done).length,
+        0,
+      ),
+    [taskNotes],
+  )
 
   return (
     <div className="hud" ref={hudRef}>
@@ -1609,11 +281,13 @@ export function HudHome({
         isDay={weather?.current.isDay ?? false}
       />
       <div className="hud__stage">
+        {/* No opacity on the core: its first paint is the page's LCP, so only
+            the transform settles in. */}
         <motion.section
           className="hud-core"
-          initial={{ opacity: 0, y: 30, scale: 0.97 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ ...SPRING, delay: 0.05 }}
+          initial={intro ? { y: 30, scale: 0.97 } : false}
+          animate={{ y: 0, scale: 1 }}
+          transition={intro ? { ...SPRING, delay: 0.05 } : undefined}
           style={
             canTilt
               ? { rotateX: tiltX, rotateY: tiltY, transformPerspective: 1200 }
@@ -1650,6 +324,12 @@ export function HudHome({
           </span>
           <HudClock name={firstName(user)} city={city} />
 
+          <MorningBriefing
+            city={city}
+            weather={weather}
+            openTasks={openTasks}
+          />
+
           <div className="hud-panels">
             <div className="hud-panel hud-panel--weather hud-weather">
               <button
@@ -1657,8 +337,10 @@ export function HudHome({
                 className="hud-weather__open"
                 onClick={() => setWeatherOpen(true)}
                 aria-haspopup="dialog"
-                aria-label="Detaylı hava durumu ve 7 günlük tahmin"
               >
+                <span className="sr-only">
+                  Detaylı hava durumu ve 7 günlük tahmin:{' '}
+                </span>
                 <span className="hud-weather__now">
                   <span className="hud-panel__glyph" aria-hidden="true">
                     {weather
@@ -1675,7 +357,7 @@ export function HudHome({
                         ? `${weatherLook(weather.current.weatherCode, weather.current.isDay).label} · ${rounded(weather.current.windSpeed)} km/sa`
                         : weatherFailed
                           ? 'Hava durumu alınamadı'
-                          : 'Hava durumu yükleniyor'}
+                          : <HudSkeleton inline />}
                     </span>
                     {weather?.daily[0] && (
                       <span className="hud-weather__range">
@@ -1687,7 +369,7 @@ export function HudHome({
                 </span>
 
                 {weather && (
-                  <span className="hud-weather__week" aria-label="7 günlük tahmin">
+                  <span className="hud-weather__week" aria-hidden="true">
                     {weather.daily.slice(0, 7).map((day, index) => {
                       const look = weatherLook(day.weatherCode)
                       return (
@@ -1724,7 +406,7 @@ export function HudHome({
                       : 'Veri alınamadı'
                     : weather
                       ? '7 günlük tahmin ve detay ↗'
-                      : 'Yükleniyor…'}
+                      : <HudSkeleton inline />}
                 </span>
                 {weatherFailed && (
                   <button
@@ -1751,126 +433,6 @@ export function HudHome({
             >
               <span aria-hidden="true">＋</span> Yeni not
             </motion.button>
-            <motion.button
-              type="button"
-              className="hud-btn"
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={onSearch}
-            >
-              Ara
-            </motion.button>
-            <motion.button
-              type="button"
-              className="hud-btn"
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={onLibrary}
-            >
-              Kitaplık
-            </motion.button>
-            <motion.button
-              type="button"
-              className="hud-btn hud-btn--command"
-              whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={onCommands}
-              title="Komut paleti (Ctrl/⌘+K)"
-              aria-keyshortcuts="Control+K Meta+K"
-            >
-              <span aria-hidden="true">⌘</span> Komutlar <kbd>K</kbd>
-            </motion.button>
-          </div>
-
-          <div className="hud-mail">
-            <p className="hud-mail__title">Postalar</p>
-            <div className="hud-mail__row">
-              <motion.a
-                className="hud-mail__card"
-                href={gmailUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                whileHover={{ y: -3 }}
-                whileTap={{ scale: 0.98 }}
-              >
-                <span className="hud-mail__glyph" aria-hidden="true">
-                  ✉
-                </span>
-                <span className="hud-mail__body">
-                  <strong>Gmail</strong>
-                  <small>Gelen kutusu</small>
-                </span>
-                <span className="hud-mail__go" aria-hidden="true">
-                  ↗
-                </span>
-              </motion.a>
-
-              <motion.a
-                className="hud-mail__card"
-                href={outlookUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                whileHover={{ y: -3 }}
-                whileTap={{ scale: 0.98 }}
-              >
-                <span className="hud-mail__glyph" aria-hidden="true">
-                  ✉
-                </span>
-                <span className="hud-mail__body">
-                  <strong>Outlook</strong>
-                  <small>Gelen kutusu</small>
-                </span>
-                <span className="hud-mail__go" aria-hidden="true">
-                  ↗
-                </span>
-              </motion.a>
-            </div>
-          </div>
-
-          <div className="hud-quick">
-            <p className="hud-quick__title">Hızlı erişim</p>
-            <div className="hud-quick__row">
-              <motion.button
-                type="button"
-                className="hud-quick__card"
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.97 }}
-                onClick={onLibrary}
-              >
-                <span aria-hidden="true">▤</span> Notlar
-              </motion.button>
-              <motion.button
-                type="button"
-                className="hud-quick__card"
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.97 }}
-                onClick={onNew}
-              >
-                <span aria-hidden="true">＋</span> Yeni
-              </motion.button>
-              <motion.a
-                className="hud-quick__card"
-                href={calendarUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Takvimi harici olarak yeni sekmede aç"
-                aria-label="Takvimi harici olarak aç"
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.97 }}
-              >
-                <span aria-hidden="true">▦</span> Takvim
-              </motion.a>
-              <motion.a
-                className="hud-quick__card"
-                href={driveUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.97 }}
-              >
-                <span aria-hidden="true">▣</span> Drive
-              </motion.a>
-            </div>
           </div>
 
           <p className="hud-sync" data-status={status}>
@@ -1886,6 +448,11 @@ export function HudHome({
         </motion.section>
 
         <section className="hud-board" aria-label="Kokpit widget'ları">
+          <p id={DRAG_HELP_ID} className="sr-only">
+            Widget'ı klavyeyle taşımak için tutma alanına odaklan ve yön
+            tuşlarını kullan. Her basış 8, Shift ile 32 piksel kaydırır. Konum
+            otomatik kaydedilir.
+          </p>
           <header className="hud-board__head">
             <div>
               <p className="hud-board__eyebrow">Kokpit</p>
@@ -1932,7 +499,15 @@ export function HudHome({
                   ).map((item) => (
                     <li key={item.id}>
                       <button type="button" onClick={() => addWidget(item.id)}>
-                        <strong>{item.title}</strong>
+                        <strong>
+                          <span
+                            className="hud-widget-picker__glyph"
+                            aria-hidden="true"
+                          >
+                            {item.glyph}
+                          </span>
+                          {item.title}
+                        </strong>
                         <small>{item.hint}</small>
                         <span aria-hidden="true">+</span>
                       </button>
@@ -1956,8 +531,9 @@ export function HudHome({
                 onMove={moveWidget}
                 onRemove={() => removeWidget(id)}
                 {...sizeProps(id)}
+                tier={WIDGET_TIERS[id]}
               >
-                {widgetViews[id]}
+                {widget(id)}
               </WidgetDrag>
             ))}
             {enabled.length === 0 && (
@@ -2122,6 +698,9 @@ const ICONS: Record<string, ReactNode> = {
   ),
 }
 
+/** One spring for the lift and the magnification, so they never drift. */
+const DOCK_SPRING = { type: 'spring', stiffness: 420, damping: 22 } as const
+
 function DockIcon({
   label,
   icon,
@@ -2142,7 +721,6 @@ function DockIcon({
       <svg viewBox="0 0 24 24" aria-hidden="true">
         {ICONS[icon]}
       </svg>
-      <span className="hud-dock__label">{label}</span>
       {dot && <span className="hud-dock__dot" aria-hidden="true" />}
     </>
   )
@@ -2150,33 +728,42 @@ function DockIcon({
   return (
     <motion.div
       className="hud-dock__item"
-      whileHover={{ y: -9, scale: 1.22 }}
-      whileTap={{ scale: 0.94 }}
-      transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+      whileHover={{ y: -8 }}
+      transition={DOCK_SPRING}
     >
-      {href ? (
-        <a
-          className="hud-dock__btn"
-          href={href}
-          target="_blank"
-          rel="noreferrer noopener"
-          aria-label={label}
-          title={label}
-        >
-          {body}
-        </a>
-      ) : (
-        <button
-          type="button"
-          className={`hud-dock__btn${active ? ' is-active' : ''}`}
-          onClick={onClick}
-          aria-label={label}
-          title={label}
-          aria-pressed={active}
-        >
-          {body}
-        </button>
-      )}
+      {/* The magnification lives on this inner lift: scaling the item itself
+          also scaled the tooltip, which read as a blurred, drifting label. */}
+      <motion.div
+        className="hud-dock__lift"
+        whileHover={{ scale: 1.18 }}
+        whileTap={{ scale: 0.94 }}
+        transition={DOCK_SPRING}
+      >
+        {href ? (
+          <a
+            className="hud-dock__btn"
+            href={href}
+            target="_blank"
+            rel="noreferrer noopener"
+            title={label}
+          >
+            {body}
+            <span className="sr-only"> (yeni sekmede açılır)</span>
+          </a>
+        ) : (
+          <button
+            type="button"
+            className={`hud-dock__btn${active ? ' is-active' : ''}`}
+            onClick={onClick}
+            aria-label={label}
+            title={label}
+            aria-pressed={active}
+          >
+            {body}
+          </button>
+        )}
+      </motion.div>
+      <span className="hud-dock__label">{label}</span>
     </motion.div>
   )
 }
@@ -2189,12 +776,13 @@ export function HudDock({
   pending,
   onHome,
   onLibrary,
-  onNew,
   onSearch,
   onSettings,
   onSync,
   onCalendar,
   driveUrl,
+  gmailUrl,
+  outlookUrl,
   onSignOut,
 }: {
   user: AuthUser
@@ -2204,16 +792,20 @@ export function HudDock({
   pending: number
   onHome: () => void
   onLibrary: () => void
-  onNew: () => void
   onSearch: () => void
   onSettings: () => void
   onSync: () => void
   onCalendar: () => void
   driveUrl: string
+  gmailUrl: string
+  outlookUrl: string
   onSignOut: () => Promise<void>
 }) {
   const [accountOpen, setAccountOpen] = useState(false)
   const accountRef = useRef<HTMLDivElement | null>(null)
+  // Mounting again on every return from the notes screen used to replay the
+  // slide-in and make the dock bounce under the pointer.
+  const intro = useHudIntro('dock')
 
   useEffect(() => {
     if (!accountOpen) return
@@ -2239,13 +831,12 @@ export function HudDock({
     <motion.nav
       className="hud-dock"
       aria-label="Jarvis navigasyonu"
-      initial={{ y: 90, opacity: 0 }}
+      initial={intro ? { y: 90, opacity: 0 } : false}
       animate={{ y: 0, opacity: 1 }}
       transition={{ type: 'spring', stiffness: 170, damping: 20, delay: 0.12 }}
     >
       <DockIcon label="Komuta" icon="home" onClick={onHome} dot={!libraryOpen && !editing} />
       <DockIcon label="Notlar" icon="notes" onClick={onLibrary} active={libraryOpen} dot={libraryOpen} />
-      <DockIcon label="Yeni not" icon="plus" onClick={onNew} />
       <DockIcon label="Ara" icon="search" onClick={onSearch} />
       <span className="hud-dock__sep" aria-hidden="true" />
       <DockIcon label="Takvim" icon="calendar" onClick={onCalendar} />
@@ -2279,6 +870,15 @@ export function HudDock({
             >
               <strong>{user.name || 'Jarvis'}</strong>
               <small>{user.email}</small>
+              <span className="hud-account__label">Postalar</span>
+              <a href={gmailUrl} target="_blank" rel="noreferrer noopener">
+                Gmail <span aria-hidden="true">↗</span>
+                <span className="sr-only"> (yeni sekmede açılır)</span>
+              </a>
+              <a href={outlookUrl} target="_blank" rel="noreferrer noopener">
+                Outlook <span aria-hidden="true">↗</span>
+                <span className="sr-only"> (yeni sekmede açılır)</span>
+              </a>
               <button type="button" onClick={onSettings}>
                 Ayarlar
               </button>

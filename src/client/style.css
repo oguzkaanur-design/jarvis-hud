@@ -1859,6 +1859,29 @@ a {
   padding: 18px;
 }
 
+/* The weather and calendar sheets are native <dialog> modals: the browser
+   supplies the focus trap, the Escape handling and the inert page behind.
+   These resets keep the shell's own centering, palette and backdrop. */
+dialog.modal {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+dialog.modal:not([open]) {
+  display: none;
+}
+
+dialog.modal::backdrop {
+  background: rgba(8, 10, 12, 0.55);
+  backdrop-filter: blur(3px);
+}
+
 .modal__scrim {
   position: absolute;
   inset: 0;

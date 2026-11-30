@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { migrateThemePreference, type ThemeId } from '../shared/theme'
 import { api } from './api'
 import type { SearchLetters } from './search'
+import {
+  normalizeLayout,
+  readLegacyLayout,
+  type HudLayout,
+} from './jarvis/widgets/layout'
 
 export type { ThemeId } from '../shared/theme'
 export type FontFamily = 'serif' | 'sans'
@@ -27,6 +32,8 @@ export type Prefs = {
   aiProvider: AiProvider
   /** HUD city id from `cities.ts`: drives weather, clock and calendar. */
   city: string
+  /** Cockpit arrangement (positions, sizes, visible cards); synced. */
+  hud?: HudLayout
 }
 
 export const THEMES: {
@@ -67,9 +74,11 @@ function read(): Prefs {
     const parsed: unknown = JSON.parse(raw)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
       return migrateThemePreference(DEFAULTS)
+    const stored = parsed as Partial<Prefs>
     return migrateThemePreference({
       ...DEFAULTS,
-      ...(parsed as Partial<Prefs>),
+      ...stored,
+      hud: normalizeLayout(stored.hud) ?? undefined,
     })
   } catch {
     return migrateThemePreference(DEFAULTS)
@@ -93,13 +102,22 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
         if (!live || !data.prefs) return
         const stored = { ...DEFAULTS, ...data.prefs }
         const merged = migrateThemePreference(stored)
+        // A device that arranged the cockpit before layout sync keeps its
+        // board: the old local keys are folded in once and then travel with
+        // the account, like every other preference.
+        const hud =
+          normalizeLayout(stored.hud) ?? readLegacyLayout() ?? undefined
+        const hudChanged =
+          JSON.stringify(hud ?? null) !==
+          JSON.stringify(stored.hud ?? null)
         const migrated =
           merged.theme !== stored.theme ||
-          merged.themeMigration !== stored.themeMigration
+          merged.themeMigration !== stored.themeMigration ||
+          hudChanged
         // A migrated server value must be written back. Otherwise remember
         // the server value so the debounced sync does not echo it unchanged.
         synced.current = JSON.stringify(migrated ? stored : merged)
-        setPrefs(merged)
+        setPrefs({ ...merged, hud })
       })
       .catch(() => {})
     return () => {
