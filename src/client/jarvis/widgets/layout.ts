@@ -2,6 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 export type WidgetPosition = { x: number; y: number }
 
+/** A named set of visible cockpit cards; it never owns positions or sizes. */
+export type FocusProfile = {
+  id: string
+  name: string
+  widgets: WidgetId[]
+}
+
 /**
  * The cockpit arrangement. It lives in the account (`user_prefs.prefs.hud`)
  * so the laptop and the phone open the same board; the local copy is only a
@@ -11,6 +18,10 @@ export type HudLayout = {
   positions: Record<string, WidgetPosition>
   sizes: Record<string, true>
   enabled: WidgetId[]
+  /** User-defined focus views; absent means the starter profiles. */
+  focusProfiles?: FocusProfile[]
+  /** The selected focus view, or null for the uncustomised default board. */
+  activeProfile?: string | null
 }
 
 export const WIDGET_IDS = [
@@ -24,6 +35,7 @@ export const WIDGET_IDS = [
   'mission',
   'calendar',
   'agenda',
+  'exit',
   'tasks',
   'status',
   'clocks',
@@ -32,21 +44,42 @@ export const WIDGET_IDS = [
 export type WidgetId = (typeof WIDGET_IDS)[number]
 
 /**
- * The cockpit opens with the five cards the day actually runs on. Everything
+ * The cockpit opens with the six cards the day actually runs on. Everything
  * else is one click away in "Widget ekle", so the board reads as a hierarchy
- * instead of thirteen equal rectangles.
+ * instead of fourteen equal rectangles.
  */
 export const DEFAULT_WIDGETS: WidgetId[] = [
   'ai',
   'pomodoro',
   'calendar',
   'agenda',
+  'exit',
   'tasks',
+]
+
+/** Three useful starting points; every one is editable or removable. */
+export const DEFAULT_FOCUS_PROFILES: FocusProfile[] = [
+  {
+    id: 'focus-work',
+    name: 'Çalışma',
+    widgets: ['ai', 'pomodoro', 'calendar', 'agenda', 'tasks', 'folders', 'system'],
+  },
+  {
+    id: 'focus-home',
+    name: 'Ev',
+    widgets: ['home', 'feed', 'calendar', 'agenda', 'exit', 'tasks', 'clocks'],
+  },
+  {
+    id: 'focus-market',
+    name: 'Market',
+    widgets: ['markets', 'feed', 'calendar', 'agenda', 'tasks', 'status'],
+  },
 ]
 
 /** Board weight: the cards you work in vs the instruments you glance at. */
 export const WIDGET_TIERS: Partial<Record<WidgetId, 'primary' | 'ambient'>> = {
   agenda: 'primary',
+  exit: 'primary',
   tasks: 'primary',
   pomodoro: 'primary',
   clocks: 'ambient',
@@ -59,6 +92,7 @@ export const EMPTY_LAYOUT: HudLayout = {
   positions: {},
   sizes: {},
   enabled: DEFAULT_WIDGETS,
+  activeProfile: null,
 }
 
 /** Keys written by the pre-sync HUD; read once so no arrangement is lost. */
@@ -133,16 +167,53 @@ function normalizeEnabled(value: unknown): WidgetId[] | null {
   return next
 }
 
+/** Reads the user's saved views, rejecting malformed or duplicate entries. */
+function normalizeProfiles(value: unknown): FocusProfile[] | null {
+  if (!Array.isArray(value)) return null
+  const seen = new Set<string>()
+  const next: FocusProfile[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const raw = item as Record<string, unknown>
+    const id = typeof raw.id === 'string' ? raw.id.trim() : ''
+    const name =
+      typeof raw.name === 'string' ? raw.name.trim().slice(0, 28) : ''
+    const widgets = normalizeEnabled(raw.widgets)
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id) || !name || !widgets) continue
+    if (seen.has(id)) continue
+    seen.add(id)
+    next.push({ id, name, widgets })
+    if (next.length >= 12) break
+  }
+  return next
+}
+
 /** Accepts a value from the account or the cache; `null` means "not usable". */
 export function normalizeLayout(value: unknown): HudLayout | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const raw = value as Record<string, unknown>
   const enabled = normalizeEnabled(raw.enabled)
+  const focusProfiles = normalizeProfiles(raw.focusProfiles)
+  const available = focusProfiles ?? DEFAULT_FOCUS_PROFILES
+  const activeProfile =
+    typeof raw.activeProfile === 'string' &&
+    available.some((profile) => profile.id === raw.activeProfile)
+      ? raw.activeProfile
+      : null
   return {
     positions: normalizePositions(raw.positions),
     sizes: normalizeSizes(raw.sizes),
     enabled: enabled ?? DEFAULT_WIDGETS,
+    ...(focusProfiles ? { focusProfiles } : {}),
+    activeProfile,
   }
+}
+
+/** The starter profiles until the user edits the list for the first time. */
+export function profilesFor(
+  layout: Pick<HudLayout, 'focusProfiles'>,
+): FocusProfile[] {
+  return layout.focusProfiles ?? DEFAULT_FOCUS_PROFILES
 }
 
 /**

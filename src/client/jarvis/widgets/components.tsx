@@ -13,7 +13,14 @@ import type { SyncStatus } from '../../useNotes'
 import { CITIES, type City } from '../../cities'
 import { formatterFor, useNow } from '../clock'
 import { HudSkeleton, useHudIntro } from '../hudKit'
-import { noteTasks } from '../../taskList'
+import {
+  appendTask,
+  noteTasks,
+  removeTaskAt,
+  updateTaskText,
+  type TaskEntry,
+} from '../../taskList'
+import { exitDayReset, exitTasks, findExitNote } from '../exit'
 import {
   deleteAgendaFeed,
   loadAgenda,
@@ -36,7 +43,9 @@ import {
   TIMER_PRESETS,
   toggleTimer,
   useTimer,
+  type TimerSnapshot,
 } from '../../timer'
+import { TODAY_ITEM_LIMIT, todayItems, type TodayItem } from '../today'
 import { greetingFor, RISE, two, zoneParts } from './shared'
 
 function FoldersWidget({
@@ -272,7 +281,7 @@ function MiniCalendarWidget({
           const holiday = key ? holidays[key] : undefined
           const reminderCount = key ? reminderCounts.get(key) ?? 0 : 0
           const title = [
-            holiday ? `${holiday.name} · ${holiday.german}` : '',
+            holiday ? `${holiday.emoji} ${holiday.name} · ${holiday.german}` : '',
             reminderCount ? `${reminderCount} hatırlatıcı` : '',
           ]
             .filter(Boolean)
@@ -291,7 +300,12 @@ function MiniCalendarWidget({
             >
               {day ?? ''}
               {day && holiday && (
-                <span className="sr-only"> {holiday.name}</span>
+                <>
+                  <span className="hud-cal__emoji" aria-hidden="true">
+                    {holiday.emoji}
+                  </span>
+                  <span className="sr-only"> {holiday.name}</span>
+                </>
               )}
               {reminderCount > 0 && (
                 <>
@@ -321,7 +335,70 @@ function agendaSource(source: AgendaResponse['source']): string {
   return 'ICS'
 }
 
-function TodayAgendaWidget({ city }: { city: City }) {
+function timerShortLabel(timer: TimerSnapshot): string {
+  if (timer.ringing) return 'zil çalıyor'
+  if (timer.finished || timer.remaining <= 0) return 'süre doldu'
+  if (timer.running) return `${clockLabel(timer.remaining)} kaldı`
+  if (timer.remaining < timer.minutes * 60) return 'duraklatıldı'
+  return `${timer.minutes} dk hazır`
+}
+
+function timerItemLabel(timer: TimerSnapshot): string {
+  if (timer.ringing) return 'Zil çalıyor · sesi kesmek için aç'
+  if (timer.finished || timer.remaining <= 0)
+    return 'Süre doldu · yeniden başlatmak için aç'
+  if (timer.running) return `${clockLabel(timer.remaining)} kaldı`
+  if (timer.remaining < timer.minutes * 60)
+    return `Duraklatıldı · ${clockLabel(timer.remaining)} kaldı`
+  return `${timer.minutes} dk hazır`
+}
+
+function clockLabel(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds))
+  return `${two(Math.floor(safe / 60))}:${two(safe % 60)}`
+}
+
+function todayItemTitle(item: TodayItem): string {
+  if (item.kind === 'task') return item.title
+  if (item.kind === 'agenda') return item.event.title
+  return 'Zamanlayıcı'
+}
+
+function todayItemMeta(item: TodayItem, now: number): string {
+  if (item.kind === 'task') {
+    const start = new Date(now)
+    start.setHours(0, 0, 0, 0)
+    const due =
+      item.dueAt === null
+        ? 'Tarihsiz'
+        : item.dueAt < start.getTime()
+          ? 'Gecikmiş'
+          : 'Bugün'
+    return `${item.noteTitle} · ${due}`
+  }
+  if (item.kind === 'agenda') {
+    return [agendaTime(item.event), item.event.location]
+      .filter(Boolean)
+      .join(' · ')
+  }
+  return timerItemLabel(item.timer)
+}
+
+function TodayWidget({
+  city,
+  notes,
+  onOpenTask,
+  onOpenTasks,
+  onOpenCalendar,
+  onOpenTimer,
+}: {
+  city: City
+  notes: Note[]
+  onOpenTask: (noteId: string) => void
+  onOpenTasks: () => void
+  onOpenCalendar: () => void
+  onOpenTimer: () => void
+}) {
   const [day, setDay] = useState(() => zonedDayKey(city.tz))
   const [data, setData] = useState<AgendaResponse | null>(null)
   const [loading, setLoading] = useState(true)
@@ -331,6 +408,7 @@ function TodayAgendaWidget({ city }: { city: City }) {
   const [saving, setSaving] = useState(false)
   const [setupError, setSetupError] = useState('')
   const requestSeq = useRef(0)
+  const timer = useTimer()
 
   const refresh = useCallback(
     async (quiet = false, force = false) => {
@@ -357,11 +435,11 @@ function TodayAgendaWidget({ city }: { city: City }) {
   }, [refresh])
 
   useEffect(() => {
-    const timer = window.setInterval(
+    const interval = window.setInterval(
       () => void refresh(true),
       5 * 60 * 1000,
     )
-    return () => window.clearInterval(timer)
+    return () => window.clearInterval(interval)
   }, [refresh])
 
   useEffect(() => {
@@ -369,11 +447,11 @@ function TodayAgendaWidget({ city }: { city: City }) {
       const next = zonedDayKey(city.tz)
       return current === next ? current : next
     })
-    const timer = window.setInterval(() => {
+    const interval = window.setInterval(() => {
       const next = zonedDayKey(city.tz)
       setDay((current) => (current === next ? current : next))
     }, 60 * 1000)
-    return () => window.clearInterval(timer)
+    return () => window.clearInterval(interval)
   }, [city.tz])
 
   const submit = async (event: FormEvent) => {
@@ -422,14 +500,31 @@ function TodayAgendaWidget({ city }: { city: City }) {
   }
 
   const configured = Boolean(data?.configured)
-  const showSetup = !loading && (!configured || editing)
+  const now = Date.now()
+  const ranked = todayItems({
+    notes,
+    events: data?.events ?? [],
+    timer,
+    now,
+  })
+  const shown = ranked.slice(0, TODAY_ITEM_LIMIT)
+  const todayTaskCount = ranked.filter((item) => item.kind === 'task').length
   const dateLabel = formatterFor('tr-TR', {
     timeZone: city.tz,
     weekday: 'long',
     day: 'numeric',
     month: 'long',
-  }).format(new Date())
+  }).format(new Date(now))
   const source = agendaSource(data?.source ?? null)
+  const agendaStatus =
+    loading && !data
+      ? 'Ajanda yükleniyor…'
+      : error
+        ? ''
+        : configured
+          ? `${data?.events.length ?? 0} etkinlik`
+          : ''
+  const timerStatus = timerShortLabel(timer)
   const setup = (
     <form className="hud-agenda-form" onSubmit={submit}>
       <label htmlFor="hud-agenda-url">ICS adresi</label>
@@ -472,85 +567,143 @@ function TodayAgendaWidget({ city }: { city: City }) {
     </form>
   )
 
+  const openItem = (item: TodayItem) => {
+    if (item.kind === 'task') onOpenTask(item.noteId)
+    else if (item.kind === 'agenda') onOpenCalendar()
+    else onOpenTimer()
+  }
+
   return (
     <Mini
       title="Bugün"
-      accent={configured ? `${data?.events.length ?? 0} etkinlik` : 'ajanda'}
+      accent={
+        ranked.length
+          ? `${Math.min(ranked.length, TODAY_ITEM_LIMIT)} öncelik`
+          : loading
+            ? 'yükleniyor'
+            : 'sakin'
+      }
       delay={0.45}
     >
-      <div className="hud-agenda">
-        <p className="hud-agenda__date">
+      <div className="hud-today">
+        <p className="hud-today__date">
           {dateLabel}
           {configured ? ` · ${source}` : ''}
         </p>
 
-        {!data && loading && <HudSkeleton lines={3} />}
-
-        {showSetup && setup}
-
-        {configured && !editing && data && (
-          <>
-            {data.events.length === 0 ? (
-              <p className="hud-mini__empty">
-                Bugün etkinlik yok.
-                {data.stale ? ' Son veri gösteriliyor.' : ''}
-              </p>
-            ) : (
-              <ul className="hud-agenda__list">
-                {data.events.slice(0, 4).map((event) => (
-                  <li className="hud-agenda__item" key={event.id}>
-                    <span className="hud-agenda__time">
-                      {agendaTime(event)}
-                    </span>
-                    <span className="hud-agenda__text">
-                      <strong title={event.title}>{event.title}</strong>
-                      {event.location && (
-                        <small title={event.location}>{event.location}</small>
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {error && (
-              <p className="hud-agenda__error">
-                {error}
-                {data.stale ? ' · son veri' : ''}
-              </p>
-            )}
-            {data.events.length > 4 && (
-              <p className="hud-agenda__more">
-                +{data.events.length - 4} etkinlik daha
-              </p>
-            )}
-            <footer className="hud-agenda__foot">
-              <span>{source}</span>
-              <div className="hud-agenda__actions">
+        {shown.length === 0 ? (
+          loading && !data ? (
+            <HudSkeleton lines={3} />
+          ) : (
+            <p className="hud-mini__empty">
+              Bugün için öncelikli bir öğe yok.
+            </p>
+          )
+        ) : (
+          <ol className="hud-today__list">
+            {shown.map((item) => (
+              <li key={item.id}>
                 <button
                   type="button"
-                  onClick={() => void refresh(false, true)}
+                  className={`hud-today__item is-${item.kind}`}
+                  onClick={() => openItem(item)}
+                  title={`${todayItemTitle(item)} — ${todayItemMeta(item, now)}`}
                 >
-                  Yenile
+                  <span className="hud-today__glyph" aria-hidden="true">
+                    {item.kind === 'task' ? '☑' : item.kind === 'agenda' ? '◷' : '◔'}
+                  </span>
+                  <span className="hud-today__copy">
+                    <strong>{todayItemTitle(item)}</strong>
+                    <small>{todayItemMeta(item, now)}</small>
+                  </span>
+                  <span className="hud-today__arrow" aria-hidden="true">
+                    ↗
+                  </span>
                 </button>
-                <button type="button" onClick={() => setEditing(true)}>
-                  Değiştir
-                </button>
-                <button
-                  type="button"
-                  className="is-danger"
-                  onClick={() => void remove()}
-                  disabled={saving}
-                >
-                  Kaldır
-                </button>
-              </div>
-            </footer>
-            {setupError && (
-              <p className="hud-agenda__error">{setupError}</p>
-            )}
-          </>
+              </li>
+            ))}
+          </ol>
         )}
 
+        {ranked.length > TODAY_ITEM_LIMIT && (
+          <p className="hud-today__more">
+            +{ranked.length - TODAY_ITEM_LIMIT} öğe daha
+          </p>
+        )}
+
+        <p className="hud-today__sources">
+          {agendaStatus && <span>{agendaStatus}</span>}
+          <span>
+            {todayTaskCount ? `${todayTaskCount} görev` : 'bugün görev yok'}
+          </span>
+          <span>Zamanlayıcı {timerStatus}</span>
+        </p>
+
+        {!configured && !loading && !editing && !error && (
+          <p className="hud-today__missing">
+            <span>Ajanda bağlı değil.</span>
+            <button type="button" onClick={() => setEditing(true)}>
+              ICS bağla
+            </button>
+          </p>
+        )}
+
+        {error && !editing && (
+          <p className="hud-agenda__error">
+            <span role="alert">
+              {error}
+              {data?.stale ? ' · son veri' : ''}
+            </span>
+            <button type="button" onClick={() => void refresh(false, true)}>
+              Yenile
+            </button>
+            {!configured && (
+              <button type="button" onClick={() => setEditing(true)}>
+                ICS bağla
+              </button>
+            )}
+          </p>
+        )}
+
+        {editing && setup}
+
+        {configured && !editing && (
+          <div className="hud-today__agenda-actions">
+            <span>{source}</span>
+            <button type="button" onClick={() => void refresh(false, true)}>
+              Yenile
+            </button>
+            <button type="button" onClick={() => setEditing(true)}>
+              Değiştir
+            </button>
+            <button
+              type="button"
+              className="is-danger"
+              onClick={() => void remove()}
+              disabled={saving}
+            >
+              Kaldır
+            </button>
+          </div>
+        )}
+
+        {setupError && !editing && (
+          <p className="hud-agenda__error" role="alert">
+            {setupError}
+          </p>
+        )}
+
+        <div className="hud-today__links">
+          <button type="button" onClick={onOpenTasks}>
+            Tüm görevler
+          </button>
+          <button type="button" onClick={onOpenCalendar}>
+            Takvim
+          </button>
+          <button type="button" onClick={onOpenTimer}>
+            Zamanlayıcı
+          </button>
+        </div>
       </div>
     </Mini>
   )
@@ -718,6 +871,214 @@ function QuickTasksWidget({
           +
         </button>
       </form>
+    </Mini>
+  )
+}
+
+function ExitChecklistWidget({
+  city,
+  notes,
+  exitDay,
+  onExitDay,
+  onUpdate,
+  onToggle,
+  onOpen,
+}: {
+  city: City
+  notes: Note[]
+  exitDay?: string
+  onExitDay: (day: string) => void
+  onUpdate: (body: string) => void
+  onToggle: (noteId: string, index: number) => void
+  onOpen: (noteId: string) => void
+}) {
+  const note = useMemo(() => findExitNote(notes), [notes])
+  const items = useMemo(() => exitTasks(note), [note])
+  const [day, setDay] = useState(() => zonedDayKey(city.tz))
+  const [draft, setDraft] = useState('')
+  const [editing, setEditing] = useState<number | null>(null)
+  const [editDraft, setEditDraft] = useState('')
+  const resetFor = useRef('')
+
+  // A daily ritual follows the same city clock as the Today card and agenda;
+  // this one-minute tick changes the day without a timer running.
+  useEffect(() => {
+    const tick = () => {
+      const next = zonedDayKey(city.tz)
+      setDay((current) => (current === next ? current : next))
+    }
+    tick()
+    const interval = window.setInterval(tick, 60_000)
+    return () => window.clearInterval(interval)
+  }, [city.tz])
+
+  /** A recorded earlier day clears the boxes once; items and order stay. */
+  useEffect(() => {
+    if (!note || items.length === 0) return
+    const reset = exitDayReset(day, exitDay, note.body)
+    if (!reset) {
+      resetFor.current = day
+      return
+    }
+    if (resetFor.current === day) return
+    resetFor.current = day
+    if (reset.body !== null) onUpdate(reset.body)
+    onExitDay(reset.day)
+  }, [day, exitDay, items.length, note, onExitDay, onUpdate])
+
+  const dateLabel = formatterFor('tr-TR', {
+    timeZone: city.tz,
+    day: 'numeric',
+    month: 'long',
+  }).format(new Date())
+  const done = items.filter((task) => task.done).length
+
+  const add = (event: FormEvent) => {
+    event.preventDefault()
+    const text = draft.trim()
+    if (!text) return
+    onUpdate(appendTask(note?.body ?? '', text))
+    setDraft('')
+  }
+
+  const startEdit = (task: TaskEntry) => {
+    setEditing(task.index)
+    setEditDraft(task.text)
+  }
+
+  const saveEdit = (event: FormEvent) => {
+    event.preventDefault()
+    if (!note || editing === null) return
+    const text = editDraft.trim()
+    if (!text) return
+    onUpdate(updateTaskText(note.body, editing, text))
+    setEditing(null)
+  }
+
+  const remove = () => {
+    if (!note || editing === null) return
+    onUpdate(removeTaskAt(note.body, editing))
+    setEditing(null)
+  }
+
+  const toggle = (task: TaskEntry) => {
+    if (note) onToggle(note.id, task.index)
+  }
+
+  return (
+    <Mini
+      title="Evden çıkış"
+      accent={items.length ? `${done}/${items.length}` : 'liste'}
+      delay={0.52}
+    >
+      <div className="hud-exit">
+        <p className="hud-exit__date">Bugün · {dateLabel}</p>
+
+        {items.length === 0 ? (
+          <p className="hud-mini__empty">
+            Henüz madde yok. Kendi çıkış listeni oluştur.
+          </p>
+        ) : (
+          <ul className="hud-exit__list">
+            {items.map((task) => (
+              <li
+                className="hud-exit__row"
+                key={`${note?.id ?? 'new'}:${task.index}`}
+              >
+                {editing === task.index ? (
+                  <form className="hud-exit__edit-form" onSubmit={saveEdit}>
+                    <input
+                      value={editDraft}
+                      onChange={(event) => setEditDraft(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') setEditing(null)
+                      }}
+                      aria-label={`${task.text} maddesini düzenle`}
+                      maxLength={120}
+                      autoFocus
+                    />
+                    <button type="submit" aria-label="Maddeyi kaydet">
+                      ✓
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Düzenlemeyi iptal et"
+                      onClick={() => setEditing(null)}
+                    >
+                      ×
+                    </button>
+                    <button
+                      type="button"
+                      className="is-danger"
+                      onClick={remove}
+                    >
+                      Sil
+                    </button>
+                  </form>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className={`hud-exit__toggle${task.done ? ' is-done' : ''}`}
+                      onClick={() => toggle(task)}
+                      aria-pressed={task.done}
+                    >
+                      <span
+                        className="hud-exit__check"
+                        aria-hidden="true"
+                      >
+                        {task.done ? '✓' : ''}
+                      </span>
+                      <span className="hud-exit__text">{task.text}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="hud-exit__edit"
+                      aria-label={`${task.text} maddesini düzenle`}
+                      title="Düzenle"
+                      onClick={() => startEdit(task)}
+                    >
+                      ✎
+                    </button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <form className="hud-exit__add" onSubmit={add}>
+          <input
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Çıkış maddesi ekle…"
+            aria-label="Çıkış maddesi ekle"
+            maxLength={120}
+          />
+          <button
+            type="submit"
+            aria-label="Maddeyi ekle"
+            disabled={!draft.trim()}
+          >
+            +
+          </button>
+        </form>
+
+        <footer className="hud-exit__foot">
+          <span className="hud-exit__reset">
+            Gün değişince işaretler sıfırlanır · {city.name} saatiyle
+          </span>
+          {note && (
+            <button
+              type="button"
+              className="hud-exit__note"
+              onClick={() => onOpen(note.id)}
+            >
+              Notu aç
+            </button>
+          )}
+        </footer>
+      </div>
     </Mini>
   )
 }
@@ -1174,8 +1535,9 @@ export {
   FoldersWidget,
   MissionWidget,
   MiniCalendarWidget,
-  TodayAgendaWidget,
+  TodayWidget,
   QuickTasksWidget,
+  ExitChecklistWidget,
   SystemStatusWidget,
   WorldClocksWidget,
   TimerWidget,

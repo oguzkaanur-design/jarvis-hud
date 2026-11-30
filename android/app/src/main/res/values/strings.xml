@@ -7,4 +7,9 @@
     <string name="widget_quick_capture_title">Hızlı not</string>
     <string name="widget_quick_capture_hint">Dokun ve yaz</string>
     <string name="widget_quick_capture_long">Tek dokunuşla yeni not yaz</string>
+    <string name="reminder_snooze_10">10 dk ertele</string>
+    <string name="reminder_close">Kapat</string>
+    <string name="reminder_snoozed_title">Hatırlatıcı ertelendi</string>
+    <string name="reminder_snoozed_text">%1$d dakika sonra yeniden hatırlatılacak</string>
+    <string name="reminder_undo">Geri al</string>
 </resources>

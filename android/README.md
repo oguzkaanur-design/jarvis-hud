@@ -17,14 +17,25 @@ Kabuk neler yapıyor:
   çevrilmek üzere sayfaya verir; bazı WebView'ler izin verilse bile ses
   kaynağını açamıyor. İzin reddedilirse hata kartındaki **Uygulama ayarlarını
   aç** düğmesi mikrofonu yeniden açmayı sağlar.
+- **Sesli komut denemesi**: sağ alttaki **🎙 Sesli komut** düğmesi telefonun
+  kendi ses tanımasını açar. İlk sürümde yalnızca **not oluştur** ve
+  **zamanlayıcı başlat** var. Tanınan metin ve algılanan komut, **Onayla**'ya
+  basılmadan hiçbir yere kaydedilmez veya başlatılmaz. Tanıma yoksa, sonuç
+  boşsa ya da yanlışsa **Yazarak dene** alanı aynı onay akışını kullanır.
+  Alışverişe ürün ekleme bu kabukta yok: web tarafındaki Korb köprüsü bu APK'da
+  uygulanmadığı için komut listesine alınmadı.
 - **Hatırlatıcı bildirimleri**: notun ⋯ menüsünden saat kurulur. AlarmManager,
   uygulama kapalıyken ve yeniden başlatmadan sonra da çalışır; bildirime
-  dokununca ilgili not açılır. İlk kurulumda Android 13+ bildirim izni istenir.
-  İsteğe bağlı **Alarm sesiyle çal** seçeneği, saatinde telefonun alarm sesini
-  çalar, ekranı uyandırır ve **Kapat**'a dokunana kadar (en fazla bir dakika)
-  susmaz. Telefonda çalınabilir bir alarm sesi yoksa uygulama sesi kendisi
-  açamaz; bu durumda bildirim sessiz kalmaz, yedek kanalın kendi sesi ve
-  titreşimi devreye girer.
+  dokununca ilgili not açılır. Bildirimdeki **10 dk ertele** eylemi notu
+  açmadan hatırlatıcıyı on dakika sonraya taşır. Bunun yanında gelen sessiz
+  onay bildirimindeki **Geri al** eylemi, yanlış dokunuşta ertelemeyi iptal
+  eder. İlk kurulumda Android 13+ bildirim izni istenir; izin reddedilirse
+  hatırlatıcı kurulur ama bildirim gösterilmez, uygulamanın geri kalanı normal
+  çalışmaya devam eder. İsteğe bağlı **Alarm sesiyle çal** seçeneği, saatinde
+  telefonun alarm sesini çalar, ekranı uyandırır ve **Kapat**'a dokunana kadar
+  (en fazla bir dakika) susmaz. Telefonda çalınabilir bir alarm sesi yoksa
+  uygulama sesi kendisi açamaz; bu durumda bildirim sessiz kalmaz, yedek
+  kanalın kendi sesi ve titreşimi devreye girer.
 - Dış bağlantılar (mailto:, tel:, başka site) cihazın kendi uygulamasında açılır.
 - Çerez ve yerel depolama açık; oturum cihazda kalır.
 
@@ -38,7 +49,7 @@ export ANDROID_HOME=/yol/android-sdk
 bash android/build.sh
 ```
 
-Çıktı: `android/build/Murekkep.apk` ve `artifacts/Murekkep-1.6.0.apk`.
+Çıktı: `android/build/Murekkep.apk` ve `artifacts/Murekkep-1.7.0.apk`.
 
 Derleme Gradle kullanmıyor; `aapt2 → javac → d8 → zipalign → apksigner`
 sırasıyla doğrudan SDK araçlarıyla paketliyor. Bu yüzden ilk derleme saniyeler
@@ -62,7 +73,10 @@ kurulabilir.
 
 > 1.5.0'dan önceki APK'larda ses kaydı WebView'e bırakılıyordu ve bazı
 > telefonlarda izin verilse bile başlamıyordu; alarmlı hatırlatıcı da yoktu. Bu
-> özellikler için APK'nın yeniden kurulması gerekir. Web içeriğinin geri kalanı
+> özellikler için APK'nın yeniden kurulması gerekir. **10 dk ertele** ve
+> **Geri al** eylemleri 1.6.1 APK'sıyla gelir; ertelemenin uygulama yeniden
+> açıldığında korunması için güncel web içeriği de yayında olmalıdır. Web
+> içeriğinin geri kalanı
 > eskisi gibi sunucudan gelir.
 
 ## Ana ekran widget'ı
@@ -84,6 +98,23 @@ sunucudan gelir.
 Bu özellikler `AndroidManifest.xml` ve `res/xml/shortcuts.xml` içinde tanımlı;
  telefonda görünmeleri için APK'nın yeniden üretilip kurulması gerekir. Web
  içeriği aynı adresten geldiği için panelin kendisi yeni APK beklemez.
+
+## Sesli komut denemesi
+
+APK 1.7.0 ile gelen küçük deneme, telefonun platform ses tanımasını kullanır;
+ayrı bir ses/AI servisi veya API anahtarı yoktur. Sağ alttaki düğmeye dokunun:
+
+- **Not oluştur:** “not oluştur: yarın toplantı” gibi bir cümle. İlk satır not
+  başlığı, kalanı gövde olur; mevcut hızlı not kuralları kullanılır.
+- **Zamanlayıcı başlat:** “zamanlayıcı başlat 5 dakika” gibi bir cümle. Süre
+  söylenmezse o an seçili süre başlar.
+
+Tanınan metin ve algılanan komut onay penceresinde gösterilir; **Onayla**'ya
+basılmadan not oluşturulmaz veya sayaç başlamaz. Platform tanıması yoksa veya
+sonuç boşsa uygulama içi metin kutusu açılır. Düğmeye uzun basmak da metin
+yedeğini açar. Not ve zamanlayıcı işlerini sayfadaki mevcut eylemler yapar;
+bu nedenle güncel web içeriği yayında olmalıdır. Alışveriş komutu bu sürümde
+yoktur; `MurekkepNative.addShoppingItem` bu kabukta bulunmuyor.
 
 ## Sürüm yükseltmek
 

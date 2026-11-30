@@ -21,13 +21,16 @@ import type { City } from '../cities'
 import { WeatherModal } from '../WeatherModal'
 import { rounded, useWeather, weatherLook, weekdayShort } from '../weather'
 import { HudAtmosphere } from './HudAtmosphere'
+import { HudQuickCapture, type HudCaptureTarget } from './HudQuickCapture'
 import { noteTasks } from '../taskList'
 import { CalendarModal } from '../CalendarModal'
 import { HudSkeleton, useHudIntro } from './hudKit'
 import { HudClock } from './widgets/components'
 import { DRAG_HELP_ID, WidgetDrag } from './widgets/board'
+import { FocusProfiles } from './widgets/FocusProfiles'
 import {
   DEFAULT_WIDGETS,
+  profilesFor,
   useHudLayout,
   WIDGET_TIERS,
   type HudLayout,
@@ -39,6 +42,22 @@ import {
   type WidgetContext,
 } from './widgets/registry'
 import { firstName, SPRING } from './widgets/shared'
+
+const sameWidgets = (left: WidgetId[], right: WidgetId[]): boolean =>
+  left.length === right.length && left.every((id, index) => id === right[index])
+
+const profileNameExists = (
+  profiles: { id: string; name: string }[],
+  name: string,
+  exceptId?: string,
+): boolean => {
+  const needle = name.trim().toLocaleLowerCase('tr')
+  return profiles.some(
+    (profile) =>
+      profile.id !== exceptId &&
+      profile.name.trim().toLocaleLowerCase('tr') === needle,
+  )
+}
 
 /* ------------------------------ morning brief ----------------------------- */
 
@@ -87,6 +106,8 @@ export function HudHome({
   onNew,
   onLibrary,
   onSearch,
+  onOpenTask,
+  onOpenTasks,
   calendarOpen,
   onOpenCalendar,
   onCloseCalendar,
@@ -98,6 +119,10 @@ export function HudHome({
   onClosePicker,
   onToggleTask,
   onAddTask,
+  exitDay,
+  onExitDay,
+  onExitBody,
+  onQuickCapture,
   city,
   hudLayout,
   onHudLayoutChange,
@@ -112,6 +137,8 @@ export function HudHome({
   onNew: () => void
   onLibrary: () => void
   onSearch: () => void
+  onOpenTask: (noteId: string) => void
+  onOpenTasks: () => void
   calendarOpen: boolean
   onOpenCalendar: () => void
   onCloseCalendar: () => void
@@ -123,6 +150,10 @@ export function HudHome({
   onClosePicker: () => void
   onToggleTask: (noteId: string, index: number) => void
   onAddTask: (text: string) => void
+  exitDay?: string
+  onExitDay: (day: string) => void
+  onExitBody: (body: string) => void
+  onQuickCapture: (target: HudCaptureTarget, text: string) => void
   city: City
   /** The account's board; `undefined` until the prefs read lands. */
   hudLayout?: HudLayout
@@ -138,7 +169,14 @@ export function HudHome({
   const boardRef = useRef<HTMLDivElement | null>(null)
   const hudRef = useRef<HTMLDivElement | null>(null)
   const [layout, updateLayout] = useHudLayout(hudLayout, onHudLayoutChange)
+  const [captureOpen, setCaptureOpen] = useState(false)
   const { positions, sizes, enabled } = layout
+  const profiles = profilesFor(layout)
+  const activeProfile =
+    profiles.find((profile) => profile.id === layout.activeProfile) ?? null
+  const profileDirty = activeProfile
+    ? !sameWidgets(activeProfile.widgets, enabled)
+    : false
   const tiltX = useSpring(0, { stiffness: 120, damping: 18, mass: 0.7 })
   const tiltY = useSpring(0, { stiffness: 120, damping: 18, mass: 0.7 })
     const canTilt = useMemo(
@@ -219,10 +257,12 @@ export function HudHome({
   )
 
   const resetLayout = useCallback(() => {
-    updateLayout(() => ({
+    updateLayout((current) => ({
+      ...current,
       positions: {},
       sizes: {},
-      enabled: DEFAULT_WIDGETS,
+      enabled: [...DEFAULT_WIDGETS],
+      activeProfile: null,
     }))
   }, [updateLayout])
 
@@ -247,11 +287,117 @@ export function HudHome({
     [updateLayout],
   )
 
+  const applyProfile = useCallback(
+    (id: string | null) => {
+      updateLayout((current) => {
+        if (!id) {
+          return {
+            ...current,
+            enabled: [...DEFAULT_WIDGETS],
+            activeProfile: null,
+          }
+        }
+        const profile = profilesFor(current).find((item) => item.id === id)
+        if (!profile) return current
+        return {
+          ...current,
+          enabled: [...profile.widgets],
+          activeProfile: profile.id,
+        }
+      })
+    },
+    [updateLayout],
+  )
+
+  const createProfile = useCallback(
+    (name: string): string | null => {
+      const clean = name.trim().slice(0, 28)
+      if (!clean) return 'Profil adı gerekli.'
+      if (profileNameExists(profiles, clean)) {
+        return 'Bu adda bir profil zaten var.'
+      }
+      const id = `focus-${Date.now().toString(36)}-${Math.random()
+        .toString(36)
+        .slice(2, 6)}`
+      updateLayout((current) => ({
+        ...current,
+        focusProfiles: [
+          ...profilesFor(current),
+          { id, name: clean, widgets: [...current.enabled] },
+        ],
+        activeProfile: id,
+      }))
+      return null
+    },
+    [profiles, updateLayout],
+  )
+
+  const renameProfile = useCallback(
+    (id: string, name: string): string | null => {
+      const clean = name.trim().slice(0, 28)
+      if (!clean) return 'Profil adı gerekli.'
+      if (profileNameExists(profiles, clean, id)) {
+        return 'Bu adda bir profil zaten var.'
+      }
+      updateLayout((current) => ({
+        ...current,
+        focusProfiles: profilesFor(current).map((profile) =>
+          profile.id === id ? { ...profile, name: clean } : profile,
+        ),
+      }))
+      return null
+    },
+    [profiles, updateLayout],
+  )
+
+  const saveProfile = useCallback(() => {
+    updateLayout((current) => {
+      if (!current.activeProfile) return current
+      return {
+        ...current,
+        focusProfiles: profilesFor(current).map((profile) =>
+          profile.id === current.activeProfile
+            ? { ...profile, widgets: [...current.enabled] }
+            : profile,
+        ),
+      }
+    })
+  }, [updateLayout])
+
+  const deleteProfile = useCallback(() => {
+    if (!activeProfile) return
+    if (!window.confirm(`“${activeProfile.name}” profili silinsin mi?`)) return
+    updateLayout((current) => ({
+      ...current,
+      focusProfiles: profilesFor(current).filter(
+        (profile) => profile.id !== activeProfile.id,
+      ),
+      enabled: [...DEFAULT_WIDGETS],
+      activeProfile: null,
+    }))
+  }, [activeProfile, updateLayout])
+
   const position = (id: string) => positions[id] ?? { x: 0, y: 0 }
   const sizeProps = (id: string) => ({
     expanded: Boolean(sizes[id]),
     onToggleSize: toggleWidgetSize,
   })
+
+  const openTimer = useCallback(() => {
+    const reveal = () => {
+      document
+        .getElementById('hud-widget-pomodoro')
+        ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    }
+    if (enabled.includes('pomodoro')) {
+      reveal()
+      return
+    }
+    // The timer is an existing card rather than a separate route. If it was
+    // removed from the board, put it back before taking the user to it.
+    addWidget('pomodoro')
+    window.requestAnimationFrame(() => window.requestAnimationFrame(reveal))
+  }, [addWidget, enabled])
 
   const widgetContext: WidgetContext = {
     city,
@@ -265,8 +411,14 @@ export function HudHome({
     onLibrary,
     onSearch,
     onOpenCalendar,
+    onOpenTask,
+    onOpenTasks,
+    onOpenTimer: openTimer,
     onToggleTask,
     onAddTask,
+    exitDay,
+    onExitDay,
+    onExitBody,
   }
 
   const widget = (id: WidgetId) => WIDGET_BY_ID[id].render(widgetContext)
@@ -443,6 +595,15 @@ export function HudHome({
             >
               <span aria-hidden="true">＋</span> Yeni not
             </motion.button>
+            <motion.button
+              type="button"
+              className="hud-btn"
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => setCaptureOpen(true)}
+            >
+              <span aria-hidden="true">✎</span> Hızlı yakala
+            </motion.button>
           </div>
 
           <p className="hud-sync" data-status={status}>
@@ -487,6 +648,17 @@ export function HudHome({
               </button>
             </div>
           </header>
+
+          <FocusProfiles
+            profiles={profiles}
+            activeProfile={activeProfile?.id ?? null}
+            dirty={profileDirty}
+            onApply={applyProfile}
+            onCreate={createProfile}
+            onRename={renameProfile}
+            onSave={saveProfile}
+            onDelete={deleteProfile}
+          />
 
           <AnimatePresence initial={false}>
             {pickerOpen && (
@@ -568,6 +740,15 @@ export function HudHome({
           refreshing={weatherRefreshing}
           onRetry={refreshWeather}
           onClose={onCloseWeather}
+        />
+      )}
+      {captureOpen && (
+        <HudQuickCapture
+          onClose={() => setCaptureOpen(false)}
+          onSave={(target, text) => {
+            onQuickCapture(target, text)
+            setCaptureOpen(false)
+          }}
         />
       )}
     </div>
@@ -802,8 +983,9 @@ export function HudDock({
   onSettings,
   onSync,
   onCalendar,
-  financeOpen,
+    financeOpen,
   onFinance,
+  shoppingOpen,
   onShopping,
   driveUrl,
   gmailUrl,
@@ -826,6 +1008,7 @@ export function HudDock({
   onCalendar: () => void
   financeOpen: boolean
   onFinance: () => void
+  shoppingOpen: boolean
   onShopping: () => void
   driveUrl: string
   gmailUrl: string
@@ -879,7 +1062,12 @@ export function HudDock({
         onClick={onFinance}
         active={financeOpen}
       />
-      <DockIcon label="Alışveriş" icon="shop" onClick={onShopping} />
+      <DockIcon
+        label="Alışveriş"
+        icon="shop"
+        onClick={onShopping}
+        active={shoppingOpen}
+      />
       <DockIcon label="Drive" icon="drive" href={driveUrl} />
       <span className="hud-dock__sep" aria-hidden="true" />
       <DockIcon label="Ayarlar" icon="settings" onClick={onSettings} />

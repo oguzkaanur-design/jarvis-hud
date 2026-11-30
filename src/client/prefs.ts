@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { normalizePinnedCommands } from '../shared/commandPins'
 import { migrateThemePreference, type ThemeId } from '../shared/theme'
 import { api } from './api'
+import {
+  normalizeKorbItems,
+  type KorbItem,
+} from './korb'
 import type { SearchLetters } from './search'
 import {
   normalizeLayout,
@@ -24,16 +29,22 @@ export type Prefs = {
   penOnly: boolean
   /** Darkens the note ink when a page tint would lower contrast. */
   autoContrast: boolean
-  /** A+ / A−: scales the note surface, 0.8–1.6. */
+  /** A+ / A−: the current inline text size, 0.5–4. */
   noteScale: number
   /** Near-word threshold: how many letters a similar word must share. */
   searchLetters: SearchLetters
+  /** Command palette ids the user wants at the top, in their chosen order. */
+  pinnedCommands: string[]
   /** `auto` tries Gemini first, then Groq when it is congested. */
   aiProvider: AiProvider
   /** HUD city id from `cities.ts`: drives weather, clock and calendar. */
   city: string
   /** Cockpit arrangement (positions, sizes, visible cards); synced. */
   hud?: HudLayout
+  /** Day key of the current "Evden çıkış" check state, in the HUD city's zone. */
+  exitDay?: string
+  /** Browser/standalone fallback for Korb's shopping list; synced with prefs. */
+  korbItems: KorbItem[]
 }
 
 export const THEMES: {
@@ -62,8 +73,10 @@ const DEFAULTS: Prefs = {
   autoContrast: true,
   noteScale: 1,
   searchLetters: 3,
+  pinnedCommands: [],
   aiProvider: 'auto',
   city: 'munich',
+  korbItems: [],
 }
 const KEY = 'murekkep.prefs.v1'
 
@@ -78,6 +91,8 @@ function read(): Prefs {
     return migrateThemePreference({
       ...DEFAULTS,
       ...stored,
+      pinnedCommands: normalizePinnedCommands(stored.pinnedCommands),
+      korbItems: normalizeKorbItems(stored.korbItems),
       hud: normalizeLayout(stored.hud) ?? undefined,
     })
   } catch {
@@ -100,7 +115,13 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
     void api<{ prefs: Partial<Prefs> | null }>('/api/prefs')
       .then((data) => {
         if (!live || !data.prefs) return
-        const stored = { ...DEFAULTS, ...data.prefs }
+        const korbItems = normalizeKorbItems(data.prefs.korbItems)
+        const stored = {
+          ...DEFAULTS,
+          ...data.prefs,
+          pinnedCommands: normalizePinnedCommands(data.prefs.pinnedCommands),
+          korbItems,
+        }
         const merged = migrateThemePreference(stored)
         // A device that arranged the cockpit before layout sync keeps its
         // board: the old local keys are folded in once and then travel with
@@ -110,14 +131,23 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
         const hudChanged =
           JSON.stringify(hud ?? null) !==
           JSON.stringify(stored.hud ?? null)
+        const korbChanged =
+          JSON.stringify(korbItems) !==
+          JSON.stringify(data.prefs.korbItems ?? [])
         const migrated =
           merged.theme !== stored.theme ||
           merged.themeMigration !== stored.themeMigration ||
-          hudChanged
+          hudChanged ||
+          korbChanged
         // A migrated server value must be written back. Otherwise remember
         // the server value so the debounced sync does not echo it unchanged.
         synced.current = JSON.stringify(migrated ? stored : merged)
-        setPrefs({ ...merged, hud })
+        setPrefs({
+          ...merged,
+          pinnedCommands: stored.pinnedCommands,
+          korbItems,
+          hud,
+        })
       })
       .catch(() => {})
     return () => {

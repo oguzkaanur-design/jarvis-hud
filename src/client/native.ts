@@ -7,6 +7,8 @@ export type NativeBridge = {
   /** Replaces every scheduled note reminder; returns how many were armed. */
   syncReminders?: (json: string) => number
   cancelReminder?: (noteId: string) => void
+  /** JSON list of snoozes applied from notifications; cleared after reading. */
+  takeReminderSnoozes?: () => string
   /** Shows the Android 13+ notification permission dialog when needed. */
   requestNotifications?: () => void
   notificationsAllowed?: () => boolean
@@ -25,6 +27,8 @@ export type NativeBridge = {
   systemStats?: () => string
   /** Opens the Korb shopping app; only the combined Android app has it. */
   openShopping?: () => void
+  /** Adds one product to Korb's Room list; returns "ok:<id>" or "error:…". */
+  addShoppingItem?: (name: string) => string
 }
 
 declare global {
@@ -33,6 +37,8 @@ declare global {
     murekkepBack?: () => boolean
     /** Only present inside the Android shell. */
     MurekkepNative?: NativeBridge
+    /** Runs a command after Android's native confirmation sheet. */
+    murekkepVoiceCommand?: (raw: string) => string
   }
 }
 

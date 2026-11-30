@@ -1,11 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import type { Note } from '../src/shared/types'
 import {
+  appendTask,
   countOpenTasks,
   noteTasks,
+  removeTaskAt,
   setTaskDue,
   taskLabel,
   toggleTaskAt,
+  uncheckAllTasks,
+  updateTaskText,
 } from '../src/client/taskList'
 
 const noteWith = (body: string): Note =>
@@ -62,5 +66,24 @@ describe('checklist tasks', () => {
   test('empty placeholders are not counted as open tasks', () => {
     const note = noteWith('- [ ] \n- [ ] dolu\n- [x] bitmiş')
     expect(countOpenTasks(note)).toBe(1)
+  })
+
+  test('a custom checklist can add, rename, remove and reset its items', () => {
+    const body = '- [x] anahtar\n  - [ ] cüzdan\nAra not'
+    expect(appendTask(body, ' telefon\nşarj ')).toBe(
+      '- [x] anahtar\n  - [ ] cüzdan\nAra not\n- [ ] telefon şarj',
+    )
+    expect(updateTaskText(body, 1, 'kart')).toBe(
+      '- [x] anahtar\n  - [ ] kart\nAra not',
+    )
+    expect(removeTaskAt(body, 0)).toBe('  - [ ] cüzdan\nAra not')
+    expect(uncheckAllTasks(body)).toBe('- [ ] anahtar\n  - [ ] cüzdan\nAra not')
+    expect(appendTask('', '  anahtar  ')).toBe('- [ ] anahtar')
+  })
+
+  test('editing an item keeps its due suffix', () => {
+    expect(updateTaskText('- [x] kira @2026-12-01', 0, 'aidat')).toBe(
+      '- [x] aidat @2026-12-01',
+    )
   })
 })

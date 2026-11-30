@@ -86,6 +86,8 @@ export function WidgetDrag({
   return (
     <motion.div
       ref={wrapRef}
+      // The Today card uses this stable anchor to reveal the timer card.
+      id={`hud-widget-${id}`}
       className={`hud-dragwrap${expanded ? ' is-expanded' : ''}${
         tier ? ` hud-dragwrap--${tier}` : ''
       }`}

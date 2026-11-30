@@ -3,11 +3,16 @@ package com.murekkep.notes;
 import android.Manifest;
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
@@ -16,6 +21,10 @@ import android.os.Environment;
 import android.os.StatFs;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.speech.RecognizerIntent;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -27,11 +36,15 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import org.json.JSONObject;
 
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -45,6 +58,7 @@ public class MainActivity extends Activity {
     private static final int FILE_PICK = 1001;
     private static final int MIC_REQUEST = 1002;
     private static final int NOTIFY_REQUEST = 1003;
+    private static final int VOICE_COMMAND_REQUEST = 1004;
 
     private WebView web;
     private ValueCallback<Uri[]> pendingFiles;
@@ -154,7 +168,37 @@ public class MainActivity extends Activity {
             }
         });
 
-        setContentView(web);
+        // Keep the WebView full screen; the small voice trial button floats
+        // above it and never changes the web app's own layout.
+        FrameLayout shell = new FrameLayout(this);
+        shell.addView(web, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        Button voice = new Button(this);
+        voice.setText("🎙 Sesli komut");
+        voice.setAllCaps(false);
+        voice.setTextSize(13);
+        voice.setTextColor(Color.WHITE);
+        voice.setMinimumWidth(0);
+        voice.setMinimumHeight(0);
+        voice.setPadding(dp(16), 0, dp(16), 0);
+        voice.setContentDescription("Sesli komut");
+        GradientDrawable voiceBackground = new GradientDrawable();
+        voiceBackground.setColor(Color.rgb(28, 27, 25));
+        voiceBackground.setCornerRadius(dp(22));
+        voice.setBackground(voiceBackground);
+        voice.setElevation(dp(8));
+        voice.setOnClickListener(view -> startVoiceCommand());
+        voice.setOnLongClickListener(view -> {
+            showTextFallback("Komutu yazarak da deneyebilirsin.");
+            return true;
+        });
+        FrameLayout.LayoutParams voiceParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, dp(44),
+                Gravity.BOTTOM | Gravity.END);
+        voiceParams.setMargins(0, 0, dp(16), dp(84));
+        shell.addView(voice, voiceParams);
+        setContentView(shell);
 
         // Android 13+ gesture back goes through the predictive back dispatcher;
         // registering it keeps the same close-a-layer-first behaviour there.
@@ -264,6 +308,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void cancelReminder(String noteId) {
             Reminders.cancel(MainActivity.this, noteId);
+        }
+
+        /** Snoozes applied from the notification, consumed by the page once. */
+        @JavascriptInterface
+        public String takeReminderSnoozes() {
+            return Reminders.takeSnoozes(MainActivity.this);
         }
 
         /** Android 13+ needs its own notification permission; ask from here. */
@@ -403,6 +453,151 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Opens the platform recognizer; no new API key or paid service involved. */
+    private void startVoiceCommand() {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR");
+        intent.putExtra(
+                RecognizerIntent.EXTRA_PROMPT,
+                "Not oluştur veya zamanlayıcı başlat…");
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        try {
+            startActivityForResult(intent, VOICE_COMMAND_REQUEST);
+        } catch (ActivityNotFoundException error) {
+            showTextFallback(
+                    "Bu telefonda ses tanıma uygulaması yok. Komutu yazarak deneyebilirsin.");
+        }
+    }
+
+    /**
+     * The fallback is a normal in-app text field. It is also reachable by
+     * long-pressing the voice button when the platform recognizer is missing,
+     * denied or simply mishears the command.
+     */
+    private void showTextFallback(String reason) {
+        EditText input = new EditText(this);
+        input.setHint("Örn. not oluştur: yarın toplantı");
+        input.setInputType(
+                InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                        | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        input.setMinLines(2);
+        input.setMaxLines(4);
+        FrameLayout holder = new FrameLayout(this);
+        holder.setPadding(dp(20), dp(8), dp(20), 0);
+        holder.addView(input, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT));
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Sesli komut · yazarak dene")
+                .setMessage(reason)
+                .setView(holder)
+                .setNegativeButton("Vazgeç", null)
+                .setPositiveButton("Devam", null)
+                .create();
+        dialog.setOnShowListener(ignored -> {
+            dialog.getWindow().setSoftInputMode(
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+            input.requestFocus();
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(view -> {
+                String typed = input.getText().toString().trim();
+                if (typed.isEmpty()) {
+                    input.setError("Bir komut yaz.");
+                    return;
+                }
+                dialog.dismiss();
+                handleVoiceTranscript(typed);
+            });
+        });
+        dialog.show();
+    }
+
+    /** Nothing is saved or started until the user presses Onayla below. */
+    private void handleVoiceTranscript(String heard) {
+        VoiceCommand command = VoiceCommand.parse(heard);
+        if (!command.isRecognized()) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Komut anlaşılmadı")
+                    .setMessage("Duyduğum metin:\n\"" + command.transcript
+                            + "\"\n\nDesteklenen komutlar:\n"
+                            + "• not oluştur: <not metni>\n"
+                            + "• zamanlayıcı başlat 5 dakika")
+                    .setNegativeButton("Kapat", null)
+                    .setPositiveButton("Yazarak dene",
+                            (dialog, which) -> showTextFallback(
+                                    "Komutu yazarak yeniden dene."))
+                    .show();
+            return;
+        }
+
+        String message = "Duyduğum metin:\n\"" + command.transcript
+                + "\"\n\nKomut: " + command.label();
+        if (command.kind == VoiceCommand.Kind.NOTE && !command.text.isEmpty()) {
+            message += "\nNot: " + command.text;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Sesli komutu onayla")
+                .setMessage(message)
+                .setNegativeButton("Vazgeç", null)
+                .setNeutralButton("Yazarak düzelt",
+                        (dialog, which) -> showTextFallback(
+                                "Komutu düzelterek yeniden dene."))
+                .setPositiveButton("Onayla",
+                        (dialog, which) -> executeVoiceCommand(command))
+                .show();
+    }
+
+    /**
+     * The actual note/timer work lives in the web app, where those actions
+     * already exist and sync with the account. If that page is too old to
+     * expose the handler, nothing is written and the user gets a clear error.
+     */
+    private void executeVoiceCommand(VoiceCommand command) {
+        if (web == null) return;
+        try {
+            JSONObject payload = new JSONObject();
+            payload.put("action",
+                    command.kind == VoiceCommand.Kind.NOTE ? "note" : "timer");
+            if (command.kind == VoiceCommand.Kind.NOTE) {
+                payload.put("text", command.text);
+            } else if (command.minutes > 0) {
+                payload.put("minutes", command.minutes);
+            }
+            String script = "(function(){try{"
+                    + "var f=window.murekkepVoiceCommand;"
+                    + "if(typeof f!=='function')return 'error:web-not-ready';"
+                    + "return String(f(" + JSONObject.quote(payload.toString())
+                    + ")||'')}catch(e){return 'error:'+e}})()";
+            web.evaluateJavascript(script, value -> {
+                String result = value == null ? "" : value.replace("\"", "");
+                if (result.startsWith("ok")) {
+                    Toast.makeText(
+                            MainActivity.this,
+                            command.kind == VoiceCommand.Kind.NOTE
+                                    ? "Not oluşturuldu"
+                                    : "Zamanlayıcı başlatıldı",
+                            Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(
+                            MainActivity.this,
+                            "Komut uygulanamadı; sayfayı yenileyip tekrar dene.",
+                            Toast.LENGTH_LONG).show();
+                }
+            });
+        } catch (Exception error) {
+            Toast.makeText(
+                    this, "Komut gönderilemedi.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
     @Override
     public void onRequestPermissionsResult(
             int requestCode, String[] permissions, int[] grantResults) {
@@ -435,6 +630,24 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == VOICE_COMMAND_REQUEST) {
+            if (resultCode == RESULT_OK && data != null) {
+                ArrayList<String> matches = data.getStringArrayListExtra(
+                        RecognizerIntent.EXTRA_RESULTS);
+                String heard = matches == null || matches.isEmpty()
+                        ? "" : matches.get(0);
+                if (heard.trim().isEmpty()) {
+                    showTextFallback(
+                            "Ses duyulamadı. Komutu yazarak deneyebilirsin.");
+                } else {
+                    handleVoiceTranscript(heard);
+                }
+            } else if (resultCode != RESULT_CANCELED) {
+                showTextFallback(
+                        "Ses tanınamadı. Komutu yazarak deneyebilirsin.");
+            }
+            return;
+        }
         if (requestCode == FILE_PICK) {
             if (pendingFiles == null) return;
             Uri[] result = null;

@@ -190,6 +190,7 @@ export function plainBody(note: Note): string {
   const plain = note.body
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/\{color:#[0-9a-fA-F]{3,8}\}|\{\/color\}/g, ' ')
+    .replace(/\{size:[0-9.]+\}|\{\/size\}/g, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')

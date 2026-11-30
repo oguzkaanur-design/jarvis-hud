@@ -75,11 +75,74 @@ export function toggleTaskAt(markdown: string, index: number): string {
     .join('\n')
 }
 
+/** One user-entered checklist item is one line, never a paragraph. */
+const cleanTaskText = (source: string): string =>
+  source.replace(/\s*\n+\s*/g, ' ').replace(/\s+/g, ' ').trim()
+
+/** Adds an unchecked item after the note's existing content. */
+export function appendTask(markdown: string, text: string): string {
+  const clean = cleanTaskText(text)
+  if (!clean) return markdown
+  const base = markdown.replace(/\s+$/, '')
+  return `${base}${base ? '\n' : ''}- [ ] ${clean}`
+}
+
+/** Replaces the visible text of the Nth task without losing its due suffix. */
+export function updateTaskText(
+  markdown: string,
+  index: number,
+  text: string,
+): string {
+  const clean = cleanTaskText(text)
+  if (!clean) return markdown
+  let seen = -1
+  return markdown
+    .split('\n')
+    .map((line) => {
+      const match = TASK_LINE.exec(line)
+      if (!match) return line
+      seen += 1
+      if (seen !== index) return line
+      const current = match[5] ?? ''
+      const due = DUE_SUFFIX.exec(current)
+      const suffix = due ? current.slice(due.index) : ''
+      return `${match[1]}${match[2]}${match[3]}${match[4]}${clean}${suffix}`
+    })
+    .join('\n')
+}
+
+/** Removes the Nth task line and leaves prose and the other items untouched. */
+export function removeTaskAt(markdown: string, index: number): string {
+  let seen = -1
+  return markdown
+    .split('\n')
+    .filter((line) => {
+      if (!TASK_LINE.test(line)) return true
+      seen += 1
+      return seen !== index
+    })
+    .join('\n')
+}
+
+/** Clears completed boxes in a dedicated checklist without touching its items. */
+export function uncheckAllTasks(markdown: string): string {
+  return markdown
+    .split('\n')
+    .map((line) => {
+      const match = TASK_LINE.exec(line)
+      if (!match || (match[2] ?? '').toLowerCase() !== 'x') return line
+      return `${match[1]} ${match[3]}${match[4]}${match[5]}`
+    })
+    .join('\n')
+}
+
 /** Markdown inline styling removed, so a task reads as a plain sentence. */
 export function taskLabel(source: string): string {
   return source
     .replace(/\{color:#[0-9a-f]{3,8}\}/gi, '')
     .replace(/\{\/color\}/gi, '')
+    .replace(/\{size:[0-9.]+\}/gi, '')
+    .replace(/\{\/size\}/gi, '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[\[([^[\]\n]+)\]\]/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')

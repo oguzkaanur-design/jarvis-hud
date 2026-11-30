@@ -12,6 +12,12 @@ export type NoteReminder = {
   alarm: boolean
 }
 
+/** A new time chosen from a notification's “10 dk ertele” action. */
+export type NativeReminderSnooze = {
+  id: string
+  at: number
+}
+
 const KEY = 'murekkep.reminders.v1'
 export const REMINDERS_CHANGED = 'murekkep:reminders'
 
@@ -50,6 +56,57 @@ function save(list: NoteReminder[]): void {
   } catch {
     // Storage may be unavailable; the native list already has the reminder.
   }
+}
+
+/** Reads the small hand-off written by the Android snooze action. */
+export function parseNativeSnoozes(raw: string): NativeReminderSnooze[] {
+  if (typeof raw !== 'string') return []
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed.flatMap((value) => {
+      const item = value as Partial<NativeReminderSnooze>
+      if (
+        typeof item.id !== 'string' ||
+        item.id.length < 1 ||
+        item.id.length > 64 ||
+        typeof item.at !== 'number' ||
+        !Number.isFinite(item.at) ||
+        item.at <= 0
+      )
+        return []
+      return [{ id: item.id, at: item.at }]
+    })
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Applies the snoozes performed from Android notifications. Only a reminder
+ * that was already due is moved: a future reminder is a newer choice and must
+ * not be overwritten by an old undo-friendly notification action.
+ */
+export function mergeNativeSnoozes(
+  list: NoteReminder[],
+  raw: string,
+  now = Date.now(),
+): NoteReminder[] {
+  const snoozes = new Map<string, number>()
+  for (const item of parseNativeSnoozes(raw)) {
+    if (item.at > now) snoozes.set(item.id, item.at)
+  }
+  if (snoozes.size === 0) return list
+
+  let changed = false
+  const next = list.map((reminder) => {
+    if (reminder.at > now) return reminder
+    const at = snoozes.get(reminder.id)
+    if (at === undefined || at <= reminder.at) return reminder
+    changed = true
+    return { ...reminder, at }
+  })
+  return changed ? next : list
 }
 
 /** Body preview for the notification; strips editor markup. */
@@ -241,9 +298,30 @@ let lastPayload = ''
 export function syncNativeReminders(notes?: Note[]): void {
   const bridge = nativeBridge()
   const now = Date.now()
-  const current = read()
+  let current = read()
   const lookup = notes ? new Map(notes.map((note) => [note.id, note])) : null
   let changed = false
+
+  // A notification action can move a reminder without opening the page. Take
+  // that hand-off before the native list is replaced below, otherwise the old
+  // (already due) local time would cancel the snooze.
+  if (bridge?.takeReminderSnoozes) {
+    try {
+      const merged = mergeNativeSnoozes(
+        current,
+        bridge.takeReminderSnoozes(),
+        now,
+      )
+      if (merged !== current) {
+        current = merged
+        save(current)
+        window.dispatchEvent(new Event(REMINDERS_CHANGED))
+      }
+    } catch {
+      // An older shell or a transient bridge error leaves the list untouched;
+      // the native alarm itself still has the snoozed time.
+    }
+  }
 
   const next = current.flatMap((reminder) => {
     if (reminder.at <= now) {

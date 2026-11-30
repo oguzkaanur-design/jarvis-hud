@@ -27,10 +27,12 @@ eşitlenir.
 - **Dışa aktarma:** PDF (yazdır → PDF olarak kaydet, not için ayrı baskı
   düzeni), TXT indirme, panoya kopyalama, Web Share ile paylaşma.
 - **Sesle yaz (APK):** mikrofon izni Android tarafında istenir; APK kaydı kendi
-  kaydedicisiyle alır ve Groq Whisper ile yazıya çevirir. **Hatırlatıcı:**
-  editör ⋯ menüsünden nota saat kurulur; uygulama kapalıyken bile telefon
-  bildirimi gelir ve notu açar. İstersen hatırlatıcı telefonun alarm sesiyle
-  çalar ve ekranı uyandırır.
+  kaydedicisiyle alır ve Groq Whisper ile yazıya çevirir. **Sesli komut
+  denemesi (APK 1.7.0):** platformun ses tanımasıyla not oluştur veya
+  zamanlayıcı başlat; tanınan metin onaylanmadan hiçbir şey kaydedilmez.
+  **Hatırlatıcı:** editör ⋯ menüsünden nota saat kurulur; uygulama kapalıyken
+  bile telefon bildirimi gelir ve notu açar. İstersen hatırlatıcı telefonun
+  alarm sesiyle çalar ve ekranı uyandırır.
 - **Düzen:** masaüstünde menü + not listesi + editör yan yana; telefonda tek
   sütun ve çekmece menü. Ayarlardan "Masaüstü" düzeni seçilirse 880 px'ten
   itibaren üç bölme açılır.
@@ -112,6 +114,23 @@ bun test
 bun run typecheck
 bun run build
 ```
+
+Yeni köprü ve hızlı yakalama değişikliklerini hızlıca denetlemek için:
+
+```sh
+bun run test:fast
+```
+
+Bu komut yalnızca `tests/jarvisBridge.test.ts` ve `tests/capture.test.ts`
+dosyalarını çalıştırır. Tip denetimi, tüm birim testleri ve derlemeyi birlikte
+çalıştıran daha kapsamlı yerel kontrol:
+
+```sh
+bun run test:full
+```
+
+Tarayıcıyı ve test ortamı değişkenlerini gerektiren E2E katmanı ayrıdır:
+`bun run test:e2e`.
 
 Vite'ın yazdırdığı adresi aç. Notlar, defterler ve ekler Supabase'de tutulur;
 geliştirme sunucusu bağlantı bilgilerini `.dev.vars` dosyasından okur
@@ -401,7 +420,7 @@ kapatılması. Geliştirmede bağlantı yalnızca açıkça etkinleştirilirse l
 
 - **Android APK:** `android/` klasörü yayındaki adresi açan ince bir WebView
   kabuğu. JDK 17 + Android SDK 34 ile `bash android/build.sh`; çıktı
-  `artifacts/Murekkep-1.6.0.apk`. Ayrıntı: `android/README.md`.
+  `artifacts/Murekkep-1.7.0.apk`. Ayrıntı: `android/README.md`.
 - **Windows:** `desktop/` klasöründeki Electron kabuğu. `.exe` üretimi için
   `.github/workflows/build-apps.yml` (GitHub Actions) ya da Windows'ta
   `npm run dist`. Ayrıntı: `desktop/README.md`.

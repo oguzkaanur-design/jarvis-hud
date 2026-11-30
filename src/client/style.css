@@ -6313,6 +6313,19 @@ mark {
   padding: 6px;
 }
 
+.command__row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  border-radius: 8px;
+}
+
+.command__row .command__item {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
 .command__item {
   display: flex;
   align-items: center;
@@ -6332,12 +6345,47 @@ mark {
 }
 
 .command__item span {
+  min-width: 0;
+  overflow: hidden;
   font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .command__item small {
+  min-width: 0;
+  overflow: hidden;
   color: var(--muted);
   font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command__pin {
+  flex: none;
+  width: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.command__pin:hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.command__pin[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.command__pin:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .command__key {
@@ -6360,6 +6408,7 @@ mark {
 
 .command__foot {
   display: flex;
+  flex-wrap: wrap;
   gap: 14px;
   padding: 8px 14px;
   border-top: 1px solid var(--line);

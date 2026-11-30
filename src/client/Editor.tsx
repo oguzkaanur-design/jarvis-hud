@@ -56,6 +56,9 @@ const TEXT_COLORS = [
   { label: 'Gri', value: '#5d6d7e' },
 ]
 
+const TEXT_SIZE_MIN = 0.5
+const TEXT_SIZE_MAX = 4
+
 type ViewId = 'note' | 'ink'
 
 /** One formatted view: the note looks like the preview while you edit it. */
@@ -401,7 +404,7 @@ export function NoteEditor({
         note,
         attachments,
         note.ink.length ? inkToDataUrl(note.ink) : undefined,
-        noteScale,
+        1,
       )
       downloadBlob(safeFilename(note, 'pdf'), blob)
       onToast('PDF indirildi')
@@ -725,7 +728,7 @@ export function NoteEditor({
   }
 
   /** Removes colour wrappers inside the selection, leaving bold and links. */
-  const clearSelectionColor = () => {
+  const clearSelectionColor = (clearSize = false) => {
     const element = bodyRef.current
     const selection = window.getSelection()
     if (!element || !selection?.rangeCount) return
@@ -737,6 +740,10 @@ export function NoteEditor({
       if (node.tagName === 'FONT') node.removeAttribute('color')
       else {
         node.style.color = ''
+        if (clearSize) {
+          delete node.dataset.ts
+          node.style.fontSize = ''
+        }
         if (!node.getAttribute('style')) node.removeAttribute('style')
       }
     }
@@ -767,6 +774,167 @@ export function NoteEditor({
       if (color) document.execCommand('foreColor', false, color)
       else clearSelectionColor()
       rememberSelection()
+      element.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  /** The inline size of the text run that holds the selection's start. */
+  const sizeAt = (root: HTMLElement, node: Node | null): number => {
+    const base = Number.parseFloat(getComputedStyle(root).fontSize)
+    const target = node instanceof Element ? node : node?.parentElement ?? null
+    const current = target
+      ? Number.parseFloat(getComputedStyle(target).fontSize)
+      : base
+    if (!Number.isFinite(base) || !Number.isFinite(current) || base <= 0)
+      return noteScale
+    return Math.min(TEXT_SIZE_MAX, Math.max(TEXT_SIZE_MIN, current / base))
+  }
+
+  /** The locally relative font size that produces `value` at `context`. */
+  const localSize = (
+    root: HTMLElement,
+    context: Element | null,
+    value: number,
+  ): number => {
+    const base = Number.parseFloat(getComputedStyle(root).fontSize) || 15.5
+    const current = context
+      ? Number.parseFloat(getComputedStyle(context).fontSize) || base
+      : base
+    return Math.round(((base * value) / current) * 1000) / 1000
+  }
+
+  /** An empty, sized run at the caret: the next typed characters inherit it. */
+  const placeCaret = (element: HTMLElement, value: number) => {
+    const selection = window.getSelection()
+    if (!selection) return
+    const range = selection.rangeCount ? selection.getRangeAt(0) : null
+    const anchor = range?.startContainer ?? null
+    const context =
+      anchor instanceof Element ? anchor : anchor?.parentElement ?? element
+    const local = localSize(element, context, value)
+    const marker = document.createElement('span')
+    marker.dataset.ts = String(local)
+    marker.style.fontSize = `${local}em`
+    const text = document.createTextNode('\u200b')
+    marker.appendChild(text)
+    if (range && element.contains(range.commonAncestorContainer)) {
+      range.insertNode(marker)
+    } else {
+      element.append(marker)
+    }
+    const caret = document.createRange()
+    caret.setStart(text, 1)
+    caret.collapse(true)
+    selection.removeAllRanges()
+    selection.addRange(caret)
+    rememberSelection()
+  }
+
+  /**
+   * Word-like A+ / A−: sizes the selected runs, or the next text typed at the
+   * caret. Sizes are stored inline in the note as {size:1.2}…{/size}, so they
+   * survive a reload, sync and the PDF/print paths instead of zooming the page.
+   */
+  const applyTextSize = (delta: number) => {
+    if (sourceMode) {
+      const field = sourceRef.current
+      const next = Math.min(
+        TEXT_SIZE_MAX,
+        Math.max(TEXT_SIZE_MIN, Math.round((noteScale + delta) * 10) / 10),
+      )
+      onNoteScale(next)
+      if (!field) return
+      const start = field.selectionStart
+      const end = field.selectionEnd
+      if (start === end) {
+        field.focus()
+        return
+      }
+      const open = `{size:${next}}`
+      const close = '{/size}'
+      commitBody(
+        note.body.slice(0, start) +
+          open +
+          note.body.slice(start, end) +
+          close +
+          note.body.slice(end),
+        true,
+      )
+      window.requestAnimationFrame(() => {
+        field.focus()
+        field.setSelectionRange(start + open.length, end + open.length)
+      })
+      return
+    }
+
+    setView('note')
+    window.requestAnimationFrame(() => {
+      const element = bodyRef.current
+      if (!element) return
+      const live = window.getSelection()
+      if (!live?.rangeCount || !element.contains(live.anchorNode)) {
+        restoreSelection()
+      }
+      const selection = window.getSelection()
+      let range = selection?.rangeCount ? selection.getRangeAt(0) : null
+      if (range && !element.contains(range.commonAncestorContainer)) range = null
+      const base = range ? sizeAt(element, range.startContainer) : noteScale
+      const next = Math.min(
+        TEXT_SIZE_MAX,
+        Math.max(TEXT_SIZE_MIN, Math.round((base + delta) * 10) / 10),
+      )
+      onNoteScale(next)
+      // Focus after the range is captured: focusing a toolbar button earlier
+      // can collapse the remembered selection before it is applied.
+      element.focus()
+
+      if (!range || range.collapsed) {
+        placeCaret(element, next)
+        element.dispatchEvent(new Event('input', { bubbles: true }))
+        return
+      }
+
+      // Wrap each text run separately: this keeps paragraph/list structure
+      // intact when the selection crosses several blocks. Each marker is
+      // relative to the run's own context (heading, nested size, list…).
+      const baseSize = Number.parseFloat(getComputedStyle(element).fontSize) || 15.5
+      const segments: { node: Text; start: number; end: number }[] = []
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node as Text
+        if (!range.intersectsNode(text)) continue
+        const start = text === range.startContainer ? range.startOffset : 0
+        const end = text === range.endContainer ? range.endOffset : text.data.length
+        if (start < end) segments.push({ node: text, start, end })
+      }
+      let first: HTMLElement | null = null
+      let last: HTMLElement | null = null
+      for (const segment of segments) {
+        let node = segment.node
+        if (segment.end < node.data.length) node.splitText(segment.end)
+        if (segment.start > 0) node = node.splitText(segment.start) as Text
+        const contextSize =
+          Number.parseFloat(
+            getComputedStyle(node.parentElement ?? element).fontSize,
+          ) || baseSize
+        const local =
+          Math.round(((baseSize * next) / contextSize) * 1000) / 1000
+        const wrapper = document.createElement('span')
+        wrapper.dataset.ts = String(local)
+        wrapper.style.fontSize = `${local}em`
+        node.parentNode?.insertBefore(wrapper, node)
+        wrapper.append(node)
+        if (!first) first = wrapper
+        last = wrapper
+      }
+      if (first && last) {
+        const keep = document.createRange()
+        keep.setStartBefore(first)
+        keep.setEndAfter(last)
+        selection?.removeAllRanges()
+        selection?.addRange(keep)
+        rememberSelection()
+      }
       element.dispatchEvent(new Event('input', { bubbles: true }))
     })
   }
@@ -877,7 +1045,7 @@ export function NoteEditor({
       }
       element.focus()
       document.execCommand('removeFormat')
-      clearSelectionColor()
+      clearSelectionColor(true)
       element.dispatchEvent(new Event('input', { bubbles: true }))
     })
   }
@@ -1114,24 +1282,30 @@ export function NoteEditor({
             <button
               type="button"
               className="icon-btn icon-btn--text"
-              title="Yazıyı küçült"
-              aria-label="Yazıyı küçült"
-              disabled={noteScale <= 0.8}
-              onClick={() =>
-                onNoteScale(Math.max(0.8, Math.round((noteScale - 0.1) * 10) / 10))
-              }
+              title="Seçili metni ve yeni yazıyı küçült"
+              aria-label="Seçili metni ve yeni yazıyı küçült"
+              disabled={locked}
+              onPointerDown={(event) => {
+                event.preventDefault()
+                rememberSelection()
+              }}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => applyTextSize(-0.1)}
             >
               A−
             </button>
             <button
               type="button"
               className="icon-btn icon-btn--text"
-              title="Yazıyı büyüt"
-              aria-label="Yazıyı büyüt"
-              disabled={noteScale >= 1.6}
-              onClick={() =>
-                onNoteScale(Math.min(1.6, Math.round((noteScale + 0.1) * 10) / 10))
-              }
+              title="Seçili metni ve yeni yazıyı büyüt"
+              aria-label="Seçili metni ve yeni yazıyı büyüt"
+              disabled={locked}
+              onPointerDown={(event) => {
+                event.preventDefault()
+                rememberSelection()
+              }}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => applyTextSize(0.1)}
             >
               A+
             </button>
@@ -1470,7 +1644,6 @@ export function NoteEditor({
             data-contrast={
               autoContrast && note.pageColor !== 'default' ? 'on' : undefined
             }
-            style={{ zoom: noteScale }}
           >
           <input
             ref={titleRef}

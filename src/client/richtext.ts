@@ -7,8 +7,8 @@
 const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT'])
 
 const wrap = (marker: string, inner: string): string => {
-  const text = inner.trim()
-  if (!text) return inner
+  const text = inner.replace(/\u200b/g, '').trim()
+  if (!text) return inner.replace(/\u200b/g, '')
   return `${marker}${text}${marker}`
 }
 
@@ -45,9 +45,23 @@ function colorOf(el: HTMLElement): string | null {
 }
 
 function paint(color: string, inner: string): string {
-  const text = inner.trim()
-  if (!text) return inner
+  const text = inner.replace(/\u200b/g, '').trim()
+  if (!text) return inner.replace(/\u200b/g, '')
   return `{color:${color}}${text}{/color}`
+}
+
+function sizeOf(el: HTMLElement): number | null {
+  const raw = el.dataset.ts
+  if (!raw) return null
+  const value = Number(raw)
+  if (!Number.isFinite(value)) return null
+  return Math.round(Math.min(10, Math.max(0.1, value)) * 1000) / 1000
+}
+
+function sized(size: number, inner: string): string {
+  const text = inner.replace(/\u200b/g, '').trim()
+  if (!text) return inner.replace(/\u200b/g, '')
+  return `{size:${size}}${text}{/size}`
 }
 
 function inlineOf(el: Element): string {
@@ -58,7 +72,7 @@ function inlineOf(el: Element): string {
 
 function inlineNode(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE)
-    return (node.textContent ?? '').replace(/\u00a0/g, ' ')
+    return (node.textContent ?? '').replace(/\u00a0/g, ' ').replace(/\u200b/g, '')
   if (node.nodeType !== Node.ELEMENT_NODE) return ''
 
   const el = node as HTMLElement
@@ -123,6 +137,8 @@ function inlineNode(node: Node): string {
         styled = wrap('~~', styled)
       const color = colorOf(el)
       if (color) styled = paint(color, styled)
+      const size = sizeOf(el)
+      if (size !== null) styled = sized(size, styled)
       return styled
     }
   }
@@ -213,7 +229,7 @@ function tableOf(table: Element): string {
 
 function blockNode(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE)
-    return (node.textContent ?? '').replace(/\u00a0/g, ' ')
+    return (node.textContent ?? '').replace(/\u00a0/g, ' ').replace(/\u200b/g, '')
   if (node.nodeType !== Node.ELEMENT_NODE) return ''
 
   const el = node as HTMLElement

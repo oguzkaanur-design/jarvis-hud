@@ -17,6 +17,8 @@ export function noteToText(note: Note, attachments: Attachment[] = []): string {
   const body = note.body
     .replace(/\{color:#[0-9a-fA-F]{3,8}\}/g, '')
     .replace(/\{\/color\}/g, '')
+    .replace(/\{size:[0-9.]+\}/g, '')
+    .replace(/\{\/size\}/g, '')
     .trim()
   lines.push(body || '(metin yok)')
   if (note.ink.length) {

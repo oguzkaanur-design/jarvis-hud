@@ -34,6 +34,8 @@ type Run = {
   italic?: boolean
   strike?: boolean
   color?: PdfColor
+  /** Inline text-size multiplier from {size:…}. */
+  scale?: number
 }
 
 type Block =
@@ -46,7 +48,7 @@ type Block =
   | { kind: 'table'; rows: string[][] }
 
 const INLINE =
-  /(\{color:#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\}|\{\/color\}|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|==[^=]+==|`[^`]+`|!\[[^\]]*\]\([^)]*\)|\[[^\]]+\]\([^)]*\)|\*[^*\n]+\*)/g
+  /(\{color:#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\}|\{\/color\}|\{size:[0-9.]+\}|\{\/size\}|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|==[^=]+==|`[^`]+`|!\[[^\]]*\]\([^)]*\)|\[[^\]]+\]\([^)]*\)|\*[^*\n]+\*)/g
 
 function markerColor(token: string): PdfColor | null {
   const hex = /^\{color:#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\}$/.exec(
@@ -60,19 +62,22 @@ function markerColor(token: string): PdfColor | null {
   return rgb(channel(0), channel(2), channel(4))
 }
 
-type InlineStyle = Omit<Run, 'text' | 'color'>
+type InlineStyle = Omit<Run, 'text' | 'color' | 'scale'>
 
 function parseInline(
   source: string,
   base: InlineStyle = {},
   startColor?: PdfColor,
+  startScale = 1,
 ): Run[] {
   const runs: Run[] = []
   const colors: (PdfColor | undefined)[] = [startColor]
   let color = startColor
+  const scales: number[] = [startScale]
+  let scale = startScale
   let index = 0
   const push = (text: string, style: InlineStyle = {}) => {
-    if (text) runs.push({ text, ...base, ...style, color })
+    if (text) runs.push({ text, ...base, ...style, color, scale })
   }
 
   const inline = new RegExp(INLINE.source, INLINE.flags)
@@ -85,15 +90,25 @@ function parseInline(
       color = markerColor(token) ?? color
     } else if (token === '{/color}') {
       if (colors.length > 1) color = colors.pop()
+    } else if (token.startsWith('{size:')) {
+      const value = Number(token.slice(6, -1))
+      if (Number.isFinite(value)) {
+        scales.push(scale)
+        // Markers are relative to the run that contains them, so nested
+        // sizes compound just as they do in the editor.
+        scale *= Math.min(10, Math.max(0.1, value))
+      }
+    } else if (token === '{/size}') {
+      if (scales.length > 1) scale = scales.pop() ?? scale
     } else if (token.startsWith('**')) {
-      runs.push(...parseInline(token.slice(2, -2), { ...base, bold: true }, color))
+      runs.push(...parseInline(token.slice(2, -2), { ...base, bold: true }, color, scale))
     } else if (token.startsWith('__')) {
-      runs.push(...parseInline(token.slice(2, -2), { ...base, bold: true }, color))
+      runs.push(...parseInline(token.slice(2, -2), { ...base, bold: true }, color, scale))
     } else if (token.startsWith('~~')) {
-      runs.push(...parseInline(token.slice(2, -2), { ...base, strike: true }, color))
+      runs.push(...parseInline(token.slice(2, -2), { ...base, strike: true }, color, scale))
     } else if (token.startsWith('==')) {
       // The PDF has no highlight colour; keep its words and their own colours.
-      runs.push(...parseInline(token.slice(2, -2), base, color))
+      runs.push(...parseInline(token.slice(2, -2), base, color, scale))
     } else if (token.startsWith('`')) {
       push(token.slice(1, -1))
     } else if (token.startsWith('![')) {
@@ -101,7 +116,7 @@ function parseInline(
     } else if (token.startsWith('[')) {
       push(/^\[([^\]]+)\]/.exec(token)?.[1] ?? token)
     } else if (token.startsWith('*')) {
-      runs.push(...parseInline(token.slice(1, -1), { ...base, italic: true }, color))
+      runs.push(...parseInline(token.slice(1, -1), { ...base, italic: true }, color, scale))
     }
     index = match.index + token.length
     match = inline.exec(source)
@@ -156,7 +171,8 @@ function parseBlocks(source: string): Block[] {
           .map((cell) =>
             cell
               .trim()
-              .replace(/\{color:#[0-9a-fA-F]{3,8}\}|\{\/color\}/g, ''),
+              .replace(/\{color:#[0-9a-fA-F]{3,8}\}|\{\/color\}/g, '')
+              .replace(/\{size:[0-9.]+\}|\{\/size\}/g, ''),
           )
       rows.push(cells(raw))
       index += 1
@@ -221,6 +237,7 @@ type Segment = {
   text: string
   font: PDFFont
   width: number
+  size: number
   strike: boolean
   color?: PdfColor
 }
@@ -263,12 +280,13 @@ class Sheet {
 
     for (const run of runs) {
       const font = this.fontFor(run, italicAsBody)
+      const runSize = size * (run.scale ?? 1)
       const parts = run.text.split(/(\s+)/)
       for (const part of parts) {
         if (!part) continue
         const space = /^\s+$/.test(part)
         const text = space ? ' ' : part
-        const advance = font.widthOfTextAtSize(text, size)
+        const advance = font.widthOfTextAtSize(text, runSize)
         if (!space && used + advance > width && line.length) {
           lines.push(line)
           line = []
@@ -279,6 +297,7 @@ class Sheet {
           text,
           font,
           width: advance,
+          size: runSize,
           strike: Boolean(run.strike),
           color: run.color,
         })
@@ -305,12 +324,17 @@ class Sheet {
     const gap = options.lineGap ?? 1.5
     const lines = this.layout(runs, options.size, CONTENT - indent, options.italicAsBody)
     lines.forEach((segments, index) => {
-      this.need(options.size * gap)
+      const lineSize = Math.max(
+        options.size,
+        ...segments.map((segment) => segment.size),
+      )
+      this.need(lineSize * gap)
+      const baseline = this.y - lineSize
       let x = MARGIN + indent
       if (index === 0 && options.marker) {
         this.page.drawText(options.marker, {
           x,
-          y: this.y - options.size,
+          y: baseline,
           size: options.size,
           font: this.fonts.regular,
           color,
@@ -321,22 +345,22 @@ class Sheet {
         const segmentColor = segment.color ?? color
         this.page.drawText(segment.text, {
           x,
-          y: this.y - options.size,
-          size: options.size,
+          y: baseline,
+          size: segment.size,
           font: segment.font,
           color: segmentColor,
         })
         if (segment.strike) {
           this.page.drawLine({
-            start: { x, y: this.y - options.size * 0.3 },
-            end: { x: x + segment.width, y: this.y - options.size * 0.3 },
+            start: { x, y: baseline + segment.size * 0.3 },
+            end: { x: x + segment.width, y: baseline + segment.size * 0.3 },
             thickness: 0.7,
             color: segmentColor,
           })
         }
         x += segment.width
       }
-      this.y -= options.size * gap
+      this.y -= lineSize * gap
     })
   }
 }

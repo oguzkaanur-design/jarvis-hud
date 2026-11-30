@@ -35,6 +35,32 @@ function inline(source: string): string {
     '<span style="color:$1">$2</span>',
   )
 
+  // Inline text sizes: {size:1.2}metin{/size}. The marker only accepts a
+  // decimal and is clamped, so a note cannot inject arbitrary CSS. The loop
+  // expands nested size/colour runs from the inside out.
+  const sizeMarker = /\{size:([0-9]+(?:\.[0-9]+)?)\}([\s\S]*?)\{\/size\}/gi
+  const colorMarker = /\{color:(#[0-9a-f]{3,8})\}([\s\S]*?)\{\/color\}/gi
+  for (let pass = 0; pass < 8; pass += 1) {
+    const before = text
+    text = text.replace(
+      sizeMarker,
+      (_match, raw: string, content: string) => {
+        const value = Math.min(10, Math.max(0.1, Number(raw)))
+        if (!Number.isFinite(value)) return content
+        const safe = String(Math.round(value * 1000) / 1000)
+        // A relative size keeps headings and nested runs proportional, just
+        // like selecting 16 pt text inside a Word heading.
+        return `<span data-ts="${safe}" style="font-size:${safe}em">${content}</span>`
+      },
+    )
+    text = text.replace(
+      colorMarker,
+      (_match, color: string, content: string) =>
+        `<span style="color:${color}">${content}</span>`,
+    )
+    if (text === before) break
+  }
+
   // [[Not adı]] links another note; the span keeps the name so the editor can
   // turn it back into Markdown and the click handler can resolve the note.
   text = text.replace(/\[\[([^[\]\n]{1,160})\]\]/g, (match, label: string) => {

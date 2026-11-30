@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { normalizePinnedCommands } from '../src/shared/commandPins'
 import {
   migrateThemePreference,
   type ThemeId,
@@ -35,5 +36,31 @@ describe('theme preference migration', () => {
     expect(migrateThemePreference({ ...marked, theme: 'paper' }).theme).toBe(
       'paper',
     )
+  })
+})
+
+describe('pinned commands', () => {
+  test('keeps valid ids once and in the saved order', () => {
+    expect(
+      normalizePinnedCommands([
+        ' settings ',
+        'new-note',
+        'settings',
+        'bad id',
+        42,
+        null,
+      ]),
+    ).toEqual(['settings', 'new-note'])
+  })
+
+  test('ignores a malformed saved value instead of breaking the palette', () => {
+    expect(normalizePinnedCommands(null)).toEqual([])
+    expect(normalizePinnedCommands('new-note')).toEqual([])
+    expect(normalizePinnedCommands({ 0: 'new-note' })).toEqual([])
+  })
+
+  test('caps the list so a corrupt save cannot grow it forever', () => {
+    const ids = Array.from({ length: 40 }, (_, index) => `command-${index}`)
+    expect(normalizePinnedCommands(ids)).toHaveLength(32)
   })
 })

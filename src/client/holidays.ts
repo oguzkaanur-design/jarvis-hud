@@ -9,6 +9,8 @@ export type BavarianHoliday = {
   name: string
   /** Official German name. */
   german: string
+  /** A small visual cue used by the month grid and the day card. */
+  emoji: string
   note?: string
 }
 
@@ -64,6 +66,23 @@ function addDays(
   }
 }
 
+const HOLIDAY_EMOJI: Record<string, string> = {
+  Yılbaşı: '🎉',
+  'Kutsal Üç Kral Günü': '👑',
+  'Kutsal Cuma': '✝️',
+  'Paskalya Pazartesi': '🐣',
+  'Emek ve Dayanışma Günü': '🛠️',
+  'İsa’nın Göğe Yükselişi': '☁️',
+  'Pentikost Pazartesi': '🕊️',
+  'İsa’nın Bedeni Bayramı': '⛪',
+  'Augsburg Barış Festivali': '🎊',
+  'Meryem Ana’nın Göğe Yükselişi': '🌼',
+  'Almanya Birliği Günü': '🇩🇪',
+  'Azizler Günü': '🕯️',
+  'Noel Birinci Günü': '🎄',
+  'Noel İkinci Günü': '🎁',
+}
+
 function holiday(
   year: number,
   month: number,
@@ -79,6 +98,7 @@ function holiday(
     day,
     name,
     german,
+    emoji: HOLIDAY_EMOJI[name] ?? '📌',
     note,
   }
 }

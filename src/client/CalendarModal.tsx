@@ -57,15 +57,20 @@ function defaultReminderTime(day: string, todayKey: string): string {
   return '09:00'
 }
 
-function selectedDayLabel(key: string): string {
+function selectedDayParts(key: string): {
+  day: number
+  weekday: string
+  month: string
+  year: number
+} {
   const { year, month, day } = parseCalendarDayKey(key)
   const date = new Date(year, month - 1, day)
-  return new Intl.DateTimeFormat('tr-TR', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(date)
+  return {
+    day,
+    weekday: new Intl.DateTimeFormat('tr-TR', { weekday: 'long' }).format(date),
+    month: new Intl.DateTimeFormat('tr-TR', { month: 'long' }).format(date),
+    year,
+  }
 }
 
 export function CalendarModal({
@@ -92,6 +97,7 @@ export function CalendarModal({
   const holidays = useMemo(() => bavarianHolidayMap(year), [year])
   const selectedHoliday = holidays[selected]
   const selectedReminders = calendarRemindersFor(reminders, selected)
+  const selectedParts = selectedDayParts(selected)
   const reminderCounts = useMemo(() => {
     const counts = new Map<string, number>()
     for (const reminder of reminders) {
@@ -99,6 +105,13 @@ export function CalendarModal({
     }
     return counts
   }, [reminders])
+  const monthHolidays = useMemo(
+    () =>
+      Object.values(holidays)
+        .filter((item) => item.month === month)
+        .sort((left, right) => left.day - right.day),
+    [holidays, month],
+  )
   const holidayCount = Object.keys(holidays).length
   const monthLabel = `${MONTHS[month - 1]} ${year}`
 
@@ -128,6 +141,16 @@ export function CalendarModal({
     setTime(defaultReminderTime(key, todayKey))
     setTitle('')
     setNotice('')
+  }
+
+  const pickKey = (key: string) => {
+    const parts = parseCalendarDayKey(key)
+    setSelected(key)
+    setTime(defaultReminderTime(key, todayKey))
+    setTitle('')
+    setNotice('')
+    if (parts.year !== year) setYear(parts.year)
+    if (parts.month !== month) setMonth(parts.month)
   }
 
   const moveMonth = (delta: number) => {
@@ -200,10 +223,12 @@ export function CalendarModal({
       />
       <div className="modal__card calendar-sheet">
         <header className="modal__head calendar-sheet__head">
-          <div>
+          <div className="calendar-sheet__title">
+            <span className="calendar-sheet__kicker">Aylık görünüm</span>
             <h2>Takvim</h2>
             <p>
-              Bavyera resmi tatilleri kırmızı işaretli · {holidayCount} gün
+              {city.name} · Tatiller emojiyle işaretli · {holidayCount} resmi
+              tatil
             </p>
           </div>
           <button
@@ -230,7 +255,22 @@ export function CalendarModal({
               >
                 ‹
               </button>
-              <strong>{monthLabel}</strong>
+              <div className="calendar-month__title">
+                <strong>{monthLabel}</strong>
+                <small>
+                  {monthHolidays.length
+                    ? `${monthHolidays.length} tatil`
+                    : 'Tatil yok'}{' '}
+                  · {count} gün
+                </small>
+              </div>
+              <button
+                type="button"
+                className="calendar-month__today"
+                onClick={goToday}
+              >
+                Bugün
+              </button>
               <button
                 type="button"
                 className="calendar-month__arrow"
@@ -239,13 +279,6 @@ export function CalendarModal({
                 title="Sonraki ay"
               >
                 ›
-              </button>
-              <button
-                type="button"
-                className="calendar-month__today"
-                onClick={goToday}
-              >
-                Bugün
               </button>
             </div>
 
@@ -275,7 +308,9 @@ export function CalendarModal({
                   .filter(Boolean)
                   .join(' ')
                 const title = [
-                  holiday ? `${holiday.name} · ${holiday.german}` : '',
+                  holiday
+                    ? `${holiday.emoji} ${holiday.name} · ${holiday.german}`
+                    : '',
                   reminderCount ? `${reminderCount} hatırlatıcı` : '',
                 ]
                   .filter(Boolean)
@@ -292,48 +327,119 @@ export function CalendarModal({
                     }${reminderCount ? `, ${reminderCount} hatırlatıcı` : ''}`}
                     title={title || undefined}
                   >
-                    <span>{day}</span>
-                    {holiday && <i aria-hidden="true" />}
+                    <span className="calendar-day__top">
+                      <span className="calendar-day__num">{day}</span>
+                      {holiday && (
+                        <span
+                          className="calendar-day__emoji"
+                          aria-hidden="true"
+                        >
+                          {holiday.emoji}
+                        </span>
+                      )}
+                    </span>
+                    {holiday && (
+                      <span className="calendar-day__holiday">
+                        {holiday.name}
+                      </span>
+                    )}
                     {reminderCount > 0 && (
-                      <span className="calendar-day__reminder" aria-hidden="true" />
+                      <span
+                        className="calendar-day__reminder"
+                        aria-hidden="true"
+                      >
+                        {reminderCount > 1 ? reminderCount : ''}
+                      </span>
                     )}
                   </button>
                 )
               })}
             </div>
 
+            {monthHolidays.length > 0 && (
+              <div
+                className="calendar-month__strip"
+                aria-label="Bu ayın tatilleri"
+              >
+                <span className="calendar-month__strip-label">
+                  Bu ayın tatilleri
+                </span>
+                <div className="calendar-month__strip-list">
+                  {monthHolidays.map((holiday) => (
+                    <button
+                      key={holiday.key}
+                      type="button"
+                      onClick={() => pickKey(holiday.key)}
+                      title={`${holiday.name} · ${holiday.german}`}
+                    >
+                      <span aria-hidden="true">{holiday.emoji}</span>
+                      <b>{holiday.day}</b>
+                      <span>{holiday.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <p className="calendar-legend">
-              <i aria-hidden="true" /> Bavyera resmi tatili
-              <span>· kırmızı gün</span>
-              <span className="calendar-legend__reminder">
-                <i aria-hidden="true" /> Hatırlatıcı
+              <span>
+                <i className="is-holiday" aria-hidden="true" /> Tatil günü
+              </span>
+              <span>
+                <i className="is-reminder" aria-hidden="true" /> Hatırlatıcı
+              </span>
+              <span className="calendar-legend__hint">
+                Emoji, günün tatilini gösterir.
               </span>
             </p>
           </section>
 
           <aside className="calendar-day-panel">
-            <p className="calendar-day-panel__eyebrow">Seçili gün</p>
-            <h3>{selectedDayLabel(selected)}</h3>
+            <div className="calendar-date-card">
+              <span className="calendar-date-card__day">
+                {selectedParts.day}
+              </span>
+              <div>
+                <p className="calendar-day-panel__eyebrow">Seçili gün</p>
+                <h3>{selectedParts.weekday}</h3>
+                <small>
+                  {selectedParts.month} {selectedParts.year}
+                </small>
+              </div>
+            </div>
 
             {selectedHoliday ? (
               <div className="calendar-holiday">
-                <span className="calendar-holiday__badge">Resmi tatil</span>
-                <strong>{selectedHoliday.name}</strong>
-                <small>{selectedHoliday.german}</small>
-                {selectedHoliday.note && (
-                  <p>{selectedHoliday.note}</p>
-                )}
+                <span className="calendar-holiday__emoji" aria-hidden="true">
+                  {selectedHoliday.emoji}
+                </span>
+                <div className="calendar-holiday__copy">
+                  <span className="calendar-holiday__badge">Resmi tatil</span>
+                  <strong>{selectedHoliday.name}</strong>
+                  <small>{selectedHoliday.german}</small>
+                  {selectedHoliday.note && (
+                    <p>{selectedHoliday.note}</p>
+                  )}
+                </div>
               </div>
             ) : (
-              <p className="calendar-day-panel__empty">
-                Bu gün Bavyera’da resmi tatil değil.
-              </p>
+              <div className="calendar-free-day">
+                <span aria-hidden="true">🗓️</span>
+                <p>
+                  Bu gün Bavyera’da resmi tatil değil. Aşağıdan bir hatırlatıcı
+                  ekleyebilirsin.
+                </p>
+              </div>
             )}
 
             <section className="calendar-reminders" aria-label="Hatırlatıcılar">
               <div className="calendar-reminders__head">
-                <h4>Hatırlatıcı</h4>
-                <small>{selectedReminders.length || 'yok'}</small>
+                <h4>Hatırlatıcılar</h4>
+                <small>
+                  {selectedReminders.length
+                    ? `${selectedReminders.length} kayıt`
+                    : 'henüz yok'}
+                </small>
               </div>
 
               {selectedReminders.length > 0 && (
@@ -409,10 +515,6 @@ export function CalendarModal({
                 site içi uyarı gösterilir.
               </p>
             </section>
-
-            <p className="calendar-day-panel__hint">
-              Kırmızı bir güne tıklayarak hangi tatil olduğunu görebilirsin.
-            </p>
           </aside>
         </div>
       </div>

@@ -62,7 +62,9 @@ import { useBlocks } from './useBlocks'
 import { CapturePanel, StickyNote, type CaptureDraft } from './Capture'
 import { DesktopNotes } from './DesktopNotes'
 import { desktop, type WidgetMode } from './desktop'
+import { takeSharedText } from './jarvisBridge'
 import { captureParts } from './captureText'
+import { selectTimerMinutes, startTimer } from './timer'
 import { AccountDelete, SecuritySettings } from './Security'
 import { installErrorReporting } from './errors'
 import { TaskBoard } from './Tasks'
@@ -77,7 +79,16 @@ import './style.css'
 import './notes-classic.css'
 import { SpotlightTiltCard } from './jarvis/effects'
 import { HudDock, HudHome } from './jarvis/HudHome'
+import { EXIT_TAG, EXIT_TITLE, findExitNote } from './jarvis/exit'
 import { FinanceScreen } from './jarvis/FinanceScreen'
+import { KorbScreen } from './jarvis/KorbScreen'
+import {
+  addKorbItem,
+  changeKorbQty,
+  clearDoneKorbItems,
+  removeKorbItem,
+  toggleKorbItem,
+} from './korb'
 import {
   GMAIL_URL,
   OUTLOOK_URL,
@@ -274,6 +285,7 @@ function snippet(note: Note) {
   const text = note.body
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/\{color:#[0-9a-fA-F]{3,8}\}|\{\/color\}/g, ' ')
+    .replace(/\{size:[0-9.]+\}|\{\/size\}/g, ' ')
     .replace(/[#>*_`~|]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -1718,6 +1730,7 @@ function Workspace({
   })
   const [libraryOpen, setLibraryOpen] = useState(() => activeId !== null)
   const [financeOpen, setFinanceOpen] = useState(false)
+  const [shoppingOpen, setShoppingOpen] = useState(false)
   const [railOpen, setRailOpen] = useState(false)
   const [settings, setSettings] = useState(false)
   const [syncInfo, setSyncInfo] = useState(false)
@@ -1745,7 +1758,9 @@ function Workspace({
   // Anything that opens a note belongs to the notes screen, whether it came
   // from the HUD, a search result or a notification.
   useEffect(() => {
-    if (activeId) setLibraryOpen(true)
+    if (!activeId) return
+    setLibraryOpen(true)
+    setShoppingOpen(false)
   }, [activeId])
 
   const classicThreePane = width >= (prefs.layout === 'wide' ? 880 : 1080)
@@ -1759,6 +1774,44 @@ function Workspace({
       2800,
     )
   }
+
+  // Android shows the recognized transcript and asks for confirmation before
+  // calling this. Only the two actions that really exist are accepted.
+  useEffect(() => {
+    const runVoiceCommand = (raw: string): string => {
+      try {
+        const command = JSON.parse(raw) as {
+          action?: unknown
+          text?: unknown
+          minutes?: unknown
+        }
+        if (command.action === 'note') {
+          const { title, body } = captureParts(
+            typeof command.text === 'string' ? command.text : '',
+          )
+          store.createNote({ title, body })
+          return 'ok:note'
+        }
+        if (command.action === 'timer') {
+          const minutes = Number(command.minutes)
+          if (Number.isInteger(minutes) && minutes >= 1 && minutes <= 240) {
+            selectTimerMinutes(minutes)
+          }
+          startTimer()
+          return 'ok:timer'
+        }
+        return 'error:unknown'
+      } catch {
+        return 'error:bad-command'
+      }
+    }
+    window.murekkepVoiceCommand = runVoiceCommand
+    return () => {
+      if (window.murekkepVoiceCommand === runVoiceCommand) {
+        delete window.murekkepVoiceCommand
+      }
+    }
+  }, [store])
 
   // A conflict copy is created on the server; say so once, so nobody thinks
   // their text vanished.
@@ -1841,6 +1894,13 @@ function Workspace({
     url.searchParams.delete('text')
     window.history.replaceState(null, '', url)
   }, [captureStandalone])
+
+  // Android's narrow bridge hands over a share intent once the authenticated
+  // workspace is ready. The URL query stays as the fallback for older shells.
+  useEffect(() => {
+    const shared = takeSharedText()
+    if (shared) setCapture({ text: shared.text })
+  }, [])
 
   // The desktop notes window is transparent so the cards sit on the wallpaper.
   useEffect(() => {
@@ -2494,6 +2554,83 @@ function Workspace({
     toast('Yapışkan not kaydedildi')
   }
 
+  const addHudTask = (text: string) => {
+    const clean = text.trim().slice(0, 160)
+    if (!clean) return
+    const existing = all.find(
+      (item) =>
+        !item.deleted &&
+        item.title.trim().toLocaleLowerCase('tr-TR') === 'görevler',
+    )
+    if (existing) {
+      const base = existing.body.replace(/\s+$/, '')
+      store.updateNote(existing.id, {
+        body: `${base}${base ? '\n' : ''}- [ ] ${clean}`,
+      })
+      return
+    }
+    store.createNote({
+      title: 'Görevler',
+      body: `- [ ] ${clean}`,
+    })
+  }
+
+  /** The exit list is a real note, so it syncs and opens in the normal editor. */
+  const saveExitBody = (body: string) => {
+    const note = findExitNote(all)
+    if (note) {
+      store.updateNote(note.id, {
+        body,
+        tags: note.tags.includes(EXIT_TAG)
+          ? note.tags
+          : [...note.tags, EXIT_TAG],
+      })
+      return
+    }
+    if (!body.trim()) return
+    store.createNote({
+      title: EXIT_TITLE,
+      body,
+      tags: [EXIT_TAG],
+      template: 'checklist',
+    })
+  }
+
+  const saveHudCapture = (
+    target: 'note' | 'task' | 'shopping',
+    text: string,
+  ) => {
+    if (target === 'shopping') {
+      const clean = text.replace(/\s+/g, ' ').trim().slice(0, 120)
+      if (!clean) return
+      const bridge = window.MurekkepNative
+      if (!bridge || !bridge.addShoppingItem) {
+        setPrefs({ korbItems: addKorbItem(prefs.korbItems, clean) })
+        toast(`“${clean}” Korb listesine eklendi`)
+        return
+      }
+      try {
+        const result = bridge.addShoppingItem(clean)
+        if (typeof result === 'string' && result.startsWith('ok')) {
+          toast(`“${clean}” alışveriş listesine eklendi`)
+        } else {
+          toast('Alışveriş listesine eklenemedi. Lütfen tekrar dene.')
+        }
+      } catch {
+        toast('Alışveriş listesine eklenemedi. Lütfen tekrar dene.')
+      }
+      return
+    }
+    if (target === 'task') {
+      addHudTask(text)
+      toast('Görevler notuna eklendi')
+      return
+    }
+    const { title, body } = captureParts(text)
+    store.createNote({ title, body })
+    toast('Hızlı not kaydedildi')
+  }
+
   // The desktop board is a second window; notes open in the main one.
   const openWidgetNote = (id: string) => {
     if (desktop) desktop.openNote?.(id)
@@ -2991,6 +3128,15 @@ function Workspace({
       },
     },
     {
+      id: 'korb',
+      label: 'Korb alışveriş',
+      hint: 'Alışveriş listesini aç',
+      run: () => {
+        goHome()
+        setShoppingOpen(true)
+      },
+    },
+    {
       id: 'shortcuts',
       label: 'Klavye kısayolları',
       hint: 'Tüm kısayolları listele',
@@ -2999,6 +3145,20 @@ function Workspace({
     },
   ]
 
+  /** Pins only existing palette ids; unknown/stale ids are dropped on edit. */
+  const togglePinnedCommand = (id: string) => {
+    const known = new Set(commands.map((command) => command.id))
+    if (!known.has(id)) return
+    const current = (Array.isArray(prefs.pinnedCommands)
+      ? prefs.pinnedCommands
+      : []
+    ).filter((commandId) => known.has(commandId))
+    const next = current.includes(id)
+      ? current.filter((commandId) => commandId !== id)
+      : [...current, id]
+    setPrefs({ pinnedCommands: next })
+  }
+
   const offline = store.status === 'offline'
 
   const goHome = () => {
@@ -3006,6 +3166,7 @@ function Workspace({
     setActiveId(null)
     setLibraryOpen(false)
     setFinanceOpen(false)
+    setShoppingOpen(false)
     setRailOpen(false)
     setNewMenu(false)
     setHudCalendarOpen(false)
@@ -3017,6 +3178,7 @@ function Workspace({
     setFindSeed(null)
     setActiveId(null)
     setFinanceOpen(false)
+    setShoppingOpen(false)
     setRailOpen(false)
     setLibraryOpen(true)
     setHudCalendarOpen(false)
@@ -3116,8 +3278,10 @@ function Workspace({
           onSearch={() => setGlobalSearch(true)}
           onCalendar={() => setHudCalendarOpen(true)}
           financeOpen={financeOpen}
+          shoppingOpen={shoppingOpen}
           onFinance={() => {
             setLibraryOpen(false)
+            setShoppingOpen(false)
             setActiveId(null)
             setFinanceOpen(true)
           }}
@@ -3127,7 +3291,8 @@ function Workspace({
               bridge.openShopping()
               return
             }
-            toast('Alışveriş uygulaması Jarvis Android uygulamasında açılır')
+            goHome()
+            setShoppingOpen(true)
           }}
           onSettings={() => setSettings(true)}
           onSync={() => setSyncInfo(true)}
@@ -3870,6 +4035,35 @@ function Workspace({
             onSaveBlock={rememberBlock}
           />
           </motion.div>
+        ) : shoppingOpen ? (
+          <KorbScreen
+            items={prefs.korbItems ?? []}
+            onAdd={(name) =>
+              setPrefs({ korbItems: addKorbItem(prefs.korbItems, name) })
+            }
+            onToggle={(id) =>
+              setPrefs({ korbItems: toggleKorbItem(prefs.korbItems, id) })
+            }
+            onQty={(id, delta) =>
+              setPrefs({
+                korbItems: changeKorbQty(prefs.korbItems, id, delta),
+              })
+            }
+            onRemove={(id) =>
+              setPrefs({ korbItems: removeKorbItem(prefs.korbItems, id) })
+            }
+            onClearDone={() =>
+              setPrefs({
+                korbItems: clearDoneKorbItems(prefs.korbItems),
+              })
+            }
+            onBack={goHome}
+            onOpenNative={
+              typeof window.MurekkepNative?.openShopping === 'function'
+                ? () => window.MurekkepNative?.openShopping?.()
+                : undefined
+            }
+          />
         ) : financeOpen ? (
           <FinanceScreen onBack={goHome} />
         ) : libraryOpen ? (
@@ -3889,6 +4083,16 @@ function Workspace({
             onNew={() => startNote()}
             onLibrary={openNotes}
             onSearch={() => setGlobalSearch(true)}
+            onOpenTask={(noteId) => {
+              setFindSeed(null)
+              setActiveId(noteId)
+              if (!store.notes[noteId]) void store.loadNote(noteId)
+            }}
+            onOpenTasks={() => {
+              openNotes()
+              setFilter('tasks')
+              setQuery('')
+            }}
             calendarOpen={hudCalendarOpen}
             onOpenCalendar={() => setHudCalendarOpen(true)}
             onCloseCalendar={() => setHudCalendarOpen(false)}
@@ -3905,26 +4109,11 @@ function Workspace({
                 body: toggleTaskAt(note.body, index),
               })
             }}
-            onAddTask={(text) => {
-              const clean = text.trim().slice(0, 160)
-              if (!clean) return
-              const existing = all.find(
-                (item) =>
-                  !item.deleted &&
-                  item.title.trim().toLocaleLowerCase('tr-TR') === 'görevler',
-              )
-              if (existing) {
-                const base = existing.body.replace(/\s+$/, '')
-                store.updateNote(existing.id, {
-                  body: `${base}${base ? '\n' : ''}- [ ] ${clean}`,
-                })
-                return
-              }
-              store.createNote({
-                title: 'Görevler',
-                body: `- [ ] ${clean}`,
-              })
-            }}
+            onAddTask={addHudTask}
+            exitDay={prefs.exitDay}
+            onExitDay={(day) => setPrefs({ exitDay: day })}
+            onExitBody={saveExitBody}
+            onQuickCapture={saveHudCapture}
           />
         )}
       </main>
@@ -3967,6 +4156,8 @@ function Workspace({
       {commandOpen && (
         <CommandPalette
           commands={commands}
+          pinnedCommands={prefs.pinnedCommands}
+          onTogglePin={togglePinnedCommand}
           onClose={() => setCommandOpen(false)}
         />
       )}

@@ -19,13 +19,14 @@ import {
   SystemPulseWidget,
 } from '../HudWidgets'
 import {
+  ExitChecklistWidget,
   FoldersWidget,
   HudClock,
   MiniCalendarWidget,
   MissionWidget,
   QuickTasksWidget,
   SystemStatusWidget,
-  TodayAgendaWidget,
+  TodayWidget,
   TimerWidget,
   WorldClocksWidget,
 } from './components'
@@ -47,8 +48,14 @@ export type WidgetContext = {
   onLibrary: () => void
   onSearch: () => void
   onOpenCalendar: () => void
+  onOpenTask: (noteId: string) => void
+  onOpenTasks: () => void
+  onOpenTimer: () => void
   onToggleTask: (noteId: string, index: number) => void
   onAddTask: (text: string) => void
+  exitDay?: string
+  onExitDay: (day: string) => void
+  onExitBody: (body: string) => void
 }
 
 export type WidgetDefinition = {
@@ -73,7 +80,8 @@ const MemoHome = memo(HomeWidget)
 const MemoFolders = memo(FoldersWidget)
 const MemoMission = memo(MissionWidget)
 const MemoCalendar = memo(MiniCalendarWidget)
-const MemoAgenda = memo(TodayAgendaWidget)
+const MemoToday = memo(TodayWidget)
+const MemoExit = memo(ExitChecklistWidget)
 const MemoTasks = memo(QuickTasksWidget)
 const MemoStatus = memo(SystemStatusWidget)
 const MemoClocks = memo(WorldClocksWidget)
@@ -153,10 +161,51 @@ export const WIDGETS: WidgetDefinition[] = [
   },
   {
     id: 'agenda',
-    title: 'Bugünün ajandası',
-    hint: 'Google/Outlook etkinlikleri',
-    glyph: '☷',
-    render: ({ city }) => <MemoAgenda city={city} />,
+    title: 'Bugün',
+    hint: 'Görev, ajanda ve zamanlayıcıda öncelikler',
+    glyph: '☀',
+    render: ({
+      city,
+      taskNotes,
+      onOpenTask,
+      onOpenTasks,
+      onOpenCalendar,
+      onOpenTimer,
+    }) => (
+      <MemoToday
+        city={city}
+        notes={taskNotes}
+        onOpenTask={onOpenTask}
+        onOpenTasks={onOpenTasks}
+        onOpenCalendar={onOpenCalendar}
+        onOpenTimer={onOpenTimer}
+      />
+    ),
+  },
+  {
+    id: 'exit',
+    title: 'Evden çıkış',
+    hint: 'Kendi çıkış listen; gün değişince işaretler sıfırlanır',
+    glyph: '⚑',
+    render: ({
+      city,
+      taskNotes,
+      exitDay,
+      onExitDay,
+      onExitBody,
+      onToggleTask,
+      onOpenTask,
+    }) => (
+      <MemoExit
+        city={city}
+        notes={taskNotes}
+        exitDay={exitDay}
+        onExitDay={onExitDay}
+        onUpdate={onExitBody}
+        onToggle={onToggleTask}
+        onOpen={onOpenTask}
+      />
+    ),
   },
   {
     id: 'tasks',

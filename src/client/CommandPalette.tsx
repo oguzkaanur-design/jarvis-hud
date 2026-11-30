@@ -13,9 +13,13 @@ export type Command = {
 /** Ctrl/⌘+K palette: one searchable list of the actions used every day. */
 export function CommandPalette({
   commands,
+  pinnedCommands,
+  onTogglePin,
   onClose,
 }: {
   commands: Command[]
+  pinnedCommands: string[]
+  onTogglePin: (id: string) => void
   onClose: () => void
 }) {
   const [query, setQuery] = useState('')
@@ -24,15 +28,35 @@ export function CommandPalette({
   const list = useRef<HTMLDivElement>(null)
   const { dialogRef, dialogProps } = useModalDialog(onClose)
 
+  const pinnedIds = useMemo(() => new Set(pinnedCommands), [pinnedCommands])
+
+  /**
+   * Pins lead the list in the order they were saved. The search and keyboard
+   * handlers below still work on this one ordered array.
+   */
+  const ordered = useMemo(() => {
+    if (pinnedCommands.length === 0) return commands
+    const byId = new Map(commands.map((command) => [command.id, command]))
+    const seen = new Set<string>()
+    const first: Command[] = []
+    for (const id of pinnedCommands) {
+      const command = byId.get(id)
+      if (!command || seen.has(command.id)) continue
+      seen.add(command.id)
+      first.push(command)
+    }
+    return [...first, ...commands.filter((command) => !seen.has(command.id))]
+  }, [commands, pinnedCommands])
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase('tr')
-    if (!needle) return commands
-    return commands.filter((command) =>
+    if (!needle) return ordered
+    return ordered.filter((command) =>
       `${command.label} ${command.hint ?? ''}`
         .toLocaleLowerCase('tr')
         .includes(needle),
     )
-  }, [commands, query])
+  }, [ordered, query])
 
   useEffect(() => {
     input.current?.focus()
@@ -100,24 +124,56 @@ export function CommandPalette({
         />
         <div className="command__list" ref={list} role="listbox">
           {filtered.length ? (
-            filtered.map((command, index) => (
-              <button
-                key={command.id}
-                type="button"
-                role="option"
-                aria-selected={index === active}
-                data-command-active={index === active ? 'true' : undefined}
-                className={index === active ? 'command__item is-active' : 'command__item'}
-                onMouseEnter={() => setActive(index)}
-                onClick={() => pick(command)}
-              >
-                <span>{command.label}</span>
-                {command.hint && <small>{command.hint}</small>}
-                {command.shortcut && (
-                  <kbd className="command__key">{command.shortcut}</kbd>
-                )}
-              </button>
-            ))
+            filtered.map((command, index) => {
+              const isPinned = pinnedIds.has(command.id)
+              return (
+                <div
+                  key={command.id}
+                  className={
+                    isPinned ? 'command__row is-pinned' : 'command__row'
+                  }
+                >
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={index === active}
+                    data-command-active={index === active ? 'true' : undefined}
+                    className={
+                      index === active
+                        ? 'command__item is-active'
+                        : 'command__item'
+                    }
+                    onMouseEnter={() => setActive(index)}
+                    onClick={() => pick(command)}
+                  >
+                    <span>{command.label}</span>
+                    {command.hint && <small>{command.hint}</small>}
+                    {command.shortcut && (
+                      <kbd className="command__key">{command.shortcut}</kbd>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="command__pin"
+                    aria-label={
+                      isPinned
+                        ? `${command.label} sabitini kaldır`
+                        : `${command.label} komutunu sabitle`
+                    }
+                    aria-pressed={isPinned}
+                    title={isPinned ? 'Sabitten kaldır' : 'Sabitle'}
+                    tabIndex={-1}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onTogglePin(command.id)
+                    }}
+                  >
+                    <span aria-hidden="true">{isPinned ? '★' : '☆'}</span>
+                  </button>
+                </div>
+              )
+            })
           ) : (
             <p className="command__empty">Bu ada uyan komut yok.</p>
           )}
@@ -125,6 +181,7 @@ export function CommandPalette({
         <footer className="command__foot">
           <span>↑↓ gez</span>
           <span>↵ çalıştır</span>
+          <span>★ sabitle</span>
           <span>esc kapat</span>
         </footer>
       </div>

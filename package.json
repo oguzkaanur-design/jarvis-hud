@@ -8,6 +8,8 @@
     "build": "vite build && node scripts/postbuild.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.e2e.json",
     "test": "bun test",
+    "test:fast": "bun test tests/jarvisBridge.test.ts tests/capture.test.ts",
+    "test:full": "bun run typecheck && bun test && bun run build",
     "test:e2e": "bun run e2e/env.ts && playwright test"
   },
   "dependencies": {
