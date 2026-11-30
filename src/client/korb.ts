@@ -1,10 +1,11 @@
 /**
  * Korb shopping list inside Jarvis.
  *
- * The full Korb Android app keeps its list in Room. The browser and the
- * standalone Jarvis APK have no Room database, so their fallback list lives in
- * the account preferences: the same JSON reaches every signed-in device and
- * stays available offline through the existing preference cache.
+ * The full Korb Android app keeps its data in Room. The combined APK exposes a
+ * read model through `MurekkepNative.korbSnapshot`; the browser stores that
+ * snapshot in the Jarvis account preferences so the desktop sees the same
+ * list, pantry, Pfand and cash data. The standalone web list remains the
+ * fallback when no native bridge is present.
  */
 
 export const KORB_MAX_ITEMS = 200
@@ -17,12 +18,70 @@ export type KorbItem = {
   qty: number
   done: boolean
   createdAt: number
+  /** Denormalized fields from the native Korb snapshot. */
+  unit?: string
+  store?: string
+  category?: string
+  price?: number
+  pfand?: number
+}
+
+export type KorbPantryItem = {
+  id: string
+  name: string
+  qty: number
+  min: number
+  unit: string
+  expiry: number | null
+  store: string
+  category: string
+  price: number
+}
+
+export type KorbPfandItem = {
+  id: string
+  label: string
+  unitAmount: number
+  qty: number
+  createdAt: number
+  returned: boolean
+  total: number
+}
+
+export type KorbMoneyEntry = {
+  id: string
+  account: 'CASH' | 'BANK'
+  amount: number
+  note: string
+  createdAt: number
+}
+
+export type KorbHistoryItem = {
+  id: string
+  date: number
+  total: number
+  pfand: number
+  store: string
+}
+
+export type KorbSnapshot = {
+  updatedAt: number
+  items: KorbItem[]
+  pantry: KorbPantryItem[]
+  pfand: KorbPfandItem[]
+  money: KorbMoneyEntry[]
+  history: KorbHistoryItem[]
+  stores: { id: string; name: string; color: string }[]
+  categories: { id: string; name: string; color: string }[]
 }
 
 const cleanName = (value: unknown): string =>
   typeof value === 'string'
     ? value.replace(/\s+/g, ' ').trim().slice(0, KORB_MAX_NAME)
     : ''
+
+const cleanText = (value: unknown, max = KORB_MAX_NAME): string =>
+  typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''
 
 const cleanQty = (value: unknown): number => {
   const parsed = Number(value)
@@ -35,10 +94,30 @@ const cleanTime = (value: unknown): number =>
     ? value
     : Date.now()
 
+const cleanMoney = (value: unknown): number | undefined => {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? Math.max(0, parsed) : undefined
+}
+
+const cleanSigned = (value: unknown): number => {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+const cleanId = (value: unknown): string =>
+  typeof value === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(value)
+    ? value
+    : typeof value === 'number' && Number.isFinite(value)
+      ? String(value)
+      : ''
+
 let fallbackId = 0
 
 const newId = (): string => {
-  const uuid = globalThis.crypto?.randomUUID?.()
+  const cryptoApi = globalThis as unknown as {
+    crypto?: { randomUUID?: () => string }
+  }
+  const uuid = cryptoApi.crypto?.randomUUID?.()
   if (uuid) return uuid
   fallbackId += 1
   return `korb-${Date.now().toString(36)}-${fallbackId}`
@@ -54,10 +133,7 @@ export function normalizeKorbItems(value: unknown): KorbItem[] {
     const row = raw as Record<string, unknown>
     const name = cleanName(row.name)
     if (!name) continue
-    const id =
-      typeof row.id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(row.id)
-        ? row.id
-        : newId()
+    const id = cleanId(row.id) || newId()
     if (seen.has(id)) continue
     seen.add(id)
     items.push({
@@ -65,11 +141,138 @@ export function normalizeKorbItems(value: unknown): KorbItem[] {
       name,
       qty: cleanQty(row.qty),
       done: row.done === true,
-      createdAt: cleanTime(row.createdAt),
+      createdAt: cleanTime(row.createdAt ?? row.addedAt),
+      unit: typeof row.unit === 'string' ? row.unit.slice(0, 24) : undefined,
+      store: cleanName(row.store) || undefined,
+      category: cleanName(row.category) || undefined,
+      price: cleanMoney(row.price),
+      pfand: cleanMoney(row.pfand),
     })
     if (items.length >= KORB_MAX_ITEMS) break
   }
   return items
+}
+
+/**
+ * Normalizes the native Korb read model. Unknown/malformed rows are dropped so
+ * an older cached snapshot or a partial native reply cannot break the screen.
+ */
+export function normalizeKorbSnapshot(value: unknown): KorbSnapshot | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const row = value as Record<string, unknown>
+
+  const pantry: KorbPantryItem[] = []
+  if (Array.isArray(row.pantry)) {
+    for (const [index, raw] of row.pantry.entries()) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+      const item = raw as Record<string, unknown>
+      const name = cleanText(item.name)
+      if (!name) continue
+      const qty = Number(item.qty)
+      const min = Number(item.min)
+      const expiry = Number(item.expiry)
+      pantry.push({
+        id: cleanId(item.id) || `pantry-${index}`,
+        name,
+        qty: Number.isFinite(qty) ? Math.max(0, qty) : 0,
+        min: Number.isFinite(min) ? Math.max(0, min) : 0,
+        unit: cleanText(item.unit, 24) || 'Adet',
+        expiry:
+          typeof item.expiry === 'number' && Number.isFinite(expiry) && expiry > 0
+            ? expiry
+            : null,
+        store: cleanText(item.store),
+        category: cleanText(item.category),
+        price: cleanMoney(item.price) ?? 0,
+      })
+    }
+  }
+
+  const pfand: KorbPfandItem[] = []
+  if (Array.isArray(row.pfand)) {
+    for (const [index, raw] of row.pfand.entries()) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+      const item = raw as Record<string, unknown>
+      const label = cleanText(item.label) || 'Pfand'
+      const qty = Number(item.qty)
+      const unitAmount = Number(item.unitAmount)
+      const total = Number(item.total)
+      pfand.push({
+        id: cleanId(item.id) || `pfand-${index}`,
+        label,
+        unitAmount: Number.isFinite(unitAmount) ? Math.max(0, unitAmount) : 0,
+        qty: Number.isFinite(qty) ? Math.max(0, Math.round(qty)) : 0,
+        createdAt: cleanTime(item.createdAt),
+        returned: item.returned === true,
+        total: Number.isFinite(total)
+          ? Math.max(0, total)
+          : Number.isFinite(unitAmount) && Number.isFinite(qty)
+            ? Math.max(0, unitAmount * qty)
+            : 0,
+      })
+    }
+  }
+
+  const money: KorbMoneyEntry[] = []
+  if (Array.isArray(row.money)) {
+    for (const [index, raw] of row.money.entries()) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+      const item = raw as Record<string, unknown>
+      money.push({
+        id: cleanId(item.id) || `money-${index}`,
+        account: item.account === 'BANK' ? 'BANK' : 'CASH',
+        amount: cleanSigned(item.amount),
+        note: cleanText(item.note, 200),
+        createdAt: cleanTime(item.createdAt),
+      })
+    }
+  }
+
+  const history: KorbHistoryItem[] = []
+  if (Array.isArray(row.history)) {
+    for (const [index, raw] of row.history.entries()) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+      const item = raw as Record<string, unknown>
+      history.push({
+        id: cleanId(item.id) || `history-${index}`,
+        date: cleanTime(item.date),
+        total: cleanMoney(item.total) ?? 0,
+        pfand: cleanMoney(item.pfand) ?? 0,
+        store: cleanText(item.store),
+      })
+    }
+  }
+
+  const named = (
+    value: unknown,
+    prefix: string,
+  ): { id: string; name: string; color: string }[] => {
+    if (!Array.isArray(value)) return []
+    return value.flatMap((raw, index) => {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return []
+      const item = raw as Record<string, unknown>
+      const name = cleanText(item.name)
+      if (!name) return []
+      return [
+        {
+          id: cleanId(item.id) || `${prefix}-${index}`,
+          name,
+          color: cleanText(item.color, 24) || '#8fb4ff',
+        },
+      ]
+    })
+  }
+
+  return {
+    updatedAt: cleanTime(row.updatedAt),
+    items: normalizeKorbItems(row.items),
+    pantry,
+    pfand,
+    money,
+    history,
+    stores: named(row.stores, 'store'),
+    categories: named(row.categories, 'category'),
+  }
 }
 
 const keyOf = (name: string): string => name.toLocaleLowerCase('tr-TR')

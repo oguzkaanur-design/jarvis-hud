@@ -29,6 +29,15 @@ export type NativeBridge = {
   openShopping?: () => void
   /** Adds one product to Korb's Room list; returns "ok:<id>" or "error:…". */
   addShoppingItem?: (name: string) => string
+  /**
+   * Native Korb read model: list, pantry, Pfand, cash and history as JSON.
+   * The combined Android app exposes it; a plain browser does not.
+   */
+  korbSnapshot?: () => string
+  setKorbItemDone?: (id: string, done: boolean) => string
+  setKorbItemQty?: (id: string, qty: number) => string
+  removeKorbItem?: (id: string) => string
+  clearKorbDone?: () => string
 }
 
 declare global {

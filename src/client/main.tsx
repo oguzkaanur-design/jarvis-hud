@@ -86,6 +86,7 @@ import {
   addKorbItem,
   changeKorbQty,
   clearDoneKorbItems,
+  normalizeKorbSnapshot,
   removeKorbItem,
   toggleKorbItem,
 } from './korb'
@@ -1709,6 +1710,28 @@ function Workspace({
   onSignOut: () => Promise<void>
 }) {
   const [prefs, setPrefs] = usePrefs(user.id)
+  const setPrefsRef = useRef(setPrefs)
+  setPrefsRef.current = setPrefs
+  const pullKorbFromNative = () => {
+    const bridge = window.MurekkepNative
+    if (typeof bridge?.korbSnapshot !== 'function') return
+    try {
+      const snapshot = normalizeKorbSnapshot(JSON.parse(bridge.korbSnapshot()))
+      if (!snapshot) return
+      setPrefsRef.current({
+        korbSnapshot: snapshot,
+        korbItems: snapshot.items,
+      })
+    } catch {
+      // A native read can fail while Room is opening; the next resume retries.
+    }
+  }
+  useEffect(() => {
+    pullKorbFromNative()
+    const onNativeSync = () => pullKorbFromNative()
+    window.addEventListener('murekkep:korb-sync', onNativeSync)
+    return () => window.removeEventListener('murekkep:korb-sync', onNativeSync)
+  }, [user.id])
   const store = useNotes(user.id)
   const width = useWindowWidth()
   const [filter, setFilter] = useState<Filter>('all')
@@ -2612,6 +2635,7 @@ function Workspace({
       try {
         const result = bridge.addShoppingItem(clean)
         if (typeof result === 'string' && result.startsWith('ok')) {
+          pullKorbFromNative()
           toast(`“${clean}” alışveriş listesine eklendi`)
         } else {
           toast('Alışveriş listesine eklenemedi. Lütfen tekrar dene.')
@@ -4038,25 +4062,61 @@ function Workspace({
         ) : shoppingOpen ? (
           <KorbScreen
             items={prefs.korbItems ?? []}
-            onAdd={(name) =>
+            snapshot={prefs.korbSnapshot}
+            onAdd={(name) => {
+              const result = window.MurekkepNative?.addShoppingItem?.(name)
+              if (result?.startsWith('ok')) {
+                pullKorbFromNative()
+                return
+              }
               setPrefs({ korbItems: addKorbItem(prefs.korbItems, name) })
-            }
-            onToggle={(id) =>
+            }}
+            onToggle={(id) => {
+              const item = prefs.korbItems.find((row) => row.id === id)
+              const result = item
+                ? window.MurekkepNative?.setKorbItemDone?.(id, !item.done)
+                : undefined
+              if (result?.startsWith('ok')) {
+                pullKorbFromNative()
+                return
+              }
               setPrefs({ korbItems: toggleKorbItem(prefs.korbItems, id) })
-            }
-            onQty={(id, delta) =>
+            }}
+            onQty={(id, delta) => {
+              const next = changeKorbQty(
+                prefs.korbItems,
+                id,
+                delta,
+              ).find((row) => row.id === id)
+              const result = next
+                ? window.MurekkepNative?.setKorbItemQty?.(id, next.qty)
+                : undefined
+              if (result?.startsWith('ok')) {
+                pullKorbFromNative()
+                return
+              }
               setPrefs({
                 korbItems: changeKorbQty(prefs.korbItems, id, delta),
               })
-            }
-            onRemove={(id) =>
+            }}
+            onRemove={(id) => {
+              const result = window.MurekkepNative?.removeKorbItem?.(id)
+              if (result?.startsWith('ok')) {
+                pullKorbFromNative()
+                return
+              }
               setPrefs({ korbItems: removeKorbItem(prefs.korbItems, id) })
-            }
-            onClearDone={() =>
+            }}
+            onClearDone={() => {
+              const result = window.MurekkepNative?.clearKorbDone?.()
+              if (result?.startsWith('ok')) {
+                pullKorbFromNative()
+                return
+              }
               setPrefs({
                 korbItems: clearDoneKorbItems(prefs.korbItems),
               })
-            }
+            }}
             onBack={goHome}
             onOpenNative={
               typeof window.MurekkepNative?.openShopping === 'function'

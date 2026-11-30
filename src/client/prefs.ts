@@ -4,7 +4,9 @@ import { migrateThemePreference, type ThemeId } from '../shared/theme'
 import { api } from './api'
 import {
   normalizeKorbItems,
+  normalizeKorbSnapshot,
   type KorbItem,
+  type KorbSnapshot,
 } from './korb'
 import type { SearchLetters } from './search'
 import {
@@ -45,6 +47,8 @@ export type Prefs = {
   exitDay?: string
   /** Browser/standalone fallback for Korb's shopping list; synced with prefs. */
   korbItems: KorbItem[]
+  /** Native Korb read model, mirrored into the account for the desktop. */
+  korbSnapshot?: KorbSnapshot
 }
 
 export const THEMES: {
@@ -93,6 +97,7 @@ function read(): Prefs {
       ...stored,
       pinnedCommands: normalizePinnedCommands(stored.pinnedCommands),
       korbItems: normalizeKorbItems(stored.korbItems),
+      korbSnapshot: normalizeKorbSnapshot(stored.korbSnapshot) ?? undefined,
       hud: normalizeLayout(stored.hud) ?? undefined,
     })
   } catch {
@@ -116,11 +121,13 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
       .then((data) => {
         if (!live || !data.prefs) return
         const korbItems = normalizeKorbItems(data.prefs.korbItems)
+        const korbSnapshot = normalizeKorbSnapshot(data.prefs.korbSnapshot)
         const stored = {
           ...DEFAULTS,
           ...data.prefs,
           pinnedCommands: normalizePinnedCommands(data.prefs.pinnedCommands),
           korbItems,
+          korbSnapshot: korbSnapshot ?? undefined,
         }
         const merged = migrateThemePreference(stored)
         // A device that arranged the cockpit before layout sync keeps its
@@ -134,11 +141,15 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
         const korbChanged =
           JSON.stringify(korbItems) !==
           JSON.stringify(data.prefs.korbItems ?? [])
+        const snapshotChanged =
+          JSON.stringify(korbSnapshot) !==
+          JSON.stringify(data.prefs.korbSnapshot ?? null)
         const migrated =
           merged.theme !== stored.theme ||
           merged.themeMigration !== stored.themeMigration ||
           hudChanged ||
-          korbChanged
+          korbChanged ||
+          snapshotChanged
         // A migrated server value must be written back. Otherwise remember
         // the server value so the debounced sync does not echo it unchanged.
         synced.current = JSON.stringify(migrated ? stored : merged)
@@ -146,6 +157,7 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
           ...merged,
           pinnedCommands: stored.pinnedCommands,
           korbItems,
+          korbSnapshot: korbSnapshot ?? undefined,
           hud,
         })
       })
