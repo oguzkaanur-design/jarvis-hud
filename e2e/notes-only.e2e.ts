@@ -23,6 +23,10 @@ test('sadece-notlar modu Jarvis modüllerini göstermez', async ({ page }) => {
   await expect(
     page.getByRole('navigation', { name: 'Jarvis navigasyonu' }),
   ).toHaveCount(0)
+  // The rail's "Jarvis panosu" shortcut is the other way into the HUD.
+  await expect(
+    page.getByRole('button', { name: 'Jarvis panosu', exact: true }),
+  ).toHaveCount(0)
   for (const label of ['Komuta', 'Ara', 'Takvim', 'Finans', 'Alışveriş', 'Drive']) {
     await expect(page.getByRole('button', { name: label, exact: true })).toHaveCount(
       0,
