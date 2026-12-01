@@ -4,6 +4,17 @@ import { bareUrlAt, bareUrlHref, renderMarkdown } from './markdown'
 import { htmlToMarkdown } from './richtext'
 import { toggleTaskAt } from './taskList'
 
+/** A press that drifted before it was released: a drag, not a click. */
+const draggedFrom = (
+  press: { x: number; y: number } | null,
+  event: MouseEvent,
+): boolean =>
+  Boolean(
+    press &&
+      (Math.abs(event.clientX - press.x) > 4 ||
+        Math.abs(event.clientY - press.y) > 4),
+  )
+
 /** Opens a note's link in a new tab, the way the finished note does. */
 const openAddress = (href: string) => {
   if (!href) return
@@ -132,6 +143,9 @@ export function RichBody({
 
   const imageActions = useRef({ select: selectImage, clear: clearImage })
   imageActions.current = { select: selectImage, clear: clearImage }
+
+  /** Where the pointer went down, so a drag is told apart from a click. */
+  const press = useRef<{ x: number; y: number } | null>(null)
 
   /** The browser's own drag would fight the pointer drag below. */
   const markImages = (el: HTMLElement) => {
@@ -565,6 +579,7 @@ export function RichBody({
     }
 
     const onPointerDown = (event: PointerEvent) => {
+      press.current = { x: event.clientX, y: event.clientY }
       const target = event.target as HTMLElement | null
       const box = target?.closest(
         'li.task input[type="checkbox"]',
@@ -617,6 +632,11 @@ export function RichBody({
       if (address) {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
           return
+        // Selecting the link's text by dragging ends on the link, and so does
+        // releasing a drag that started elsewhere on it; neither opens it.
+        if (draggedFrom(press.current, event)) return
+        const selection = window.getSelection()
+        if (selection && !selection.isCollapsed) return
         event.preventDefault()
         openAddress(address.getAttribute('href') ?? '')
         return
