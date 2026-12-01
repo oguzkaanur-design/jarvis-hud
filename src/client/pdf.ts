@@ -118,6 +118,26 @@ function parseInline(
     })
   }
 
+  /**
+   * Inline markers nest: **bold** and *italic* inside a {font:…} span must
+   * keep that family, so the walk carries the current family into the
+   * recursive call instead of falling back to the block's default.
+   */
+  const nested = (
+    text: string,
+    style: InlineStyle,
+    startColor?: PdfColor,
+    startScale = 1,
+    startUnderline = false,
+  ) =>
+    parseInline(
+      text,
+      { ...base, kind, ...style },
+      startColor,
+      startScale,
+      startUnderline,
+    )
+
   const inline = new RegExp(INLINE.source, INLINE.flags)
   let match: RegExpExecArray | null = inline.exec(source)
   while (match) {
@@ -149,14 +169,14 @@ function parseInline(
     } else if (token === '{/u}') {
       if (underlines.length) underline = underlines.pop() ?? underline
     } else if (token.startsWith('**')) {
-      runs.push(...parseInline(token.slice(2, -2), { ...base, bold: true }, color, scale, underline))
+      runs.push(...nested(token.slice(2, -2), { bold: true }, color, scale, underline))
     } else if (token.startsWith('__')) {
-      runs.push(...parseInline(token.slice(2, -2), { ...base, bold: true }, color, scale, underline))
+      runs.push(...nested(token.slice(2, -2), { bold: true }, color, scale, underline))
     } else if (token.startsWith('~~')) {
-      runs.push(...parseInline(token.slice(2, -2), { ...base, strike: true }, color, scale, underline))
+      runs.push(...nested(token.slice(2, -2), { strike: true }, color, scale, underline))
     } else if (token.startsWith('==')) {
       // The PDF has no highlight colour; keep its words and their own colours.
-      runs.push(...parseInline(token.slice(2, -2), base, color, scale, underline))
+      runs.push(...nested(token.slice(2, -2), {}, color, scale, underline))
     } else if (token.startsWith('`')) {
       push(token.slice(1, -1))
     } else if (token.startsWith('![')) {
@@ -164,7 +184,7 @@ function parseInline(
     } else if (token.startsWith('[')) {
       push(/^\[([^\]]+)\]/.exec(token)?.[1] ?? token)
     } else if (token.startsWith('*')) {
-      runs.push(...parseInline(token.slice(1, -1), { ...base, italic: true }, color, scale, underline))
+      runs.push(...nested(token.slice(1, -1), { italic: true }, color, scale, underline))
     }
     index = match.index + token.length
     match = inline.exec(source)
