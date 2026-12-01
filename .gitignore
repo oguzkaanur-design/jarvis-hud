@@ -20,8 +20,10 @@ desktop/release/
 *.jks
 /android/keystore.properties
 
-# generated QA artifacts (screenshots, PDFs)
-artifacts/
+# generated QA artifacts (screenshots, PDFs); yayınlanan APK'lar repoda kalır ki
+# telefondan doğrudan indirilebilsin.
+artifacts/*
+!artifacts/*.apk
 
 # logs and test output
 *.log
