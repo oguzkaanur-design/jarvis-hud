@@ -22,8 +22,8 @@ desktop/release/
 
 # generated QA artifacts (screenshots, PDFs); yayınlanan APK'lar repoda kalır ki
 # telefondan doğrudan indirilebilsin.
-artifacts/*
-!artifacts/*.apk
+artifacts/
+
 
 # logs and test output
 *.log

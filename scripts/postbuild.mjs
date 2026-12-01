@@ -1,4 +1,11 @@
-import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -29,6 +36,31 @@ function stripSourceMapComments(dir) {
 
 // A URL pathname starts with /C:/... on Windows, which Node then reads as a
 // relative path and prefixes with the drive again.
+/**
+ * Sideload APKs ship with the site so a phone installs one with a single tap
+ * (`/Murekkep-1.9.0.apk`). They are build output, not source: `artifacts/` is
+ * git-ignored, nothing is committed, and a checkout without artifacts simply
+ * publishes without them.
+ */
+function publishApks(dist) {
+  const artifacts = fileURLToPath(new URL('../artifacts', import.meta.url))
+  const target = join(dist, 'client')
+  let apks = []
+  try {
+    apks = readdirSync(artifacts).filter((name) => name.endsWith('.apk'))
+  } catch {
+    return apks
+  }
+  if (apks.length === 0) return apks
+  mkdirSync(target, { recursive: true })
+  for (const name of apks)
+    copyFileSync(join(artifacts, name), join(target, name))
+  return apks
+}
+
 const dist = fileURLToPath(new URL('../dist', import.meta.url))
 clean(dist)
 stripSourceMapComments(dist)
+const apks = publishApks(dist)
+if (apks.length > 0) console.log(`APK'lar yayına eklendi: ${apks.join(', ')}`)
+

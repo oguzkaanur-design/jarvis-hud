@@ -65,6 +65,12 @@ bash android/build.sh
 Çıktı: `android/build/Murekkep.apk` ve `artifacts/Murekkep-<sürüm>.apk`. Sürüm
 adı `AndroidManifest.xml` içindeki `versionName` değerinden okunur.
 
+`artifacts/` git'e girmez ama `bun run build` (postbuild) içindeki APK'ları
+`dist/client` klasörüne kopyalar; site yayınlandığında dosya
+`https://<site>/Murekkep-<sürüm>.apk` adresinden tek dokunuşla indirilir ve
+tarayıcı `application/vnd.android.package-archive` olarak servis eder.
+`public/` altındaki eski APK'lar yine kendi adreslerinden açılır.
+
 Derleme Gradle kullanmıyor; `aapt2 → javac → d8 → zipalign → apksigner`
 sırasıyla doğrudan SDK araçlarıyla paketliyor. Bu yüzden ilk derleme saniyeler
 sürüyor.
