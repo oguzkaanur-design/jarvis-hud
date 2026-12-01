@@ -57,7 +57,8 @@ fi
 "$BT/apksigner" verify --print-certs "$OUT/Murekkep.apk" | sed -n '1,3p'
 "$BT/aapt2" dump badging "$OUT/Murekkep.apk" | sed -n '1,3p'
 mkdir -p "$ROOT/../artifacts"
-VERSION="1.7.0"
+VERSION="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' \
+  "$ROOT/app/src/main/AndroidManifest.xml" | head -n 1 | tr -d '\r')"
 cp "$OUT/Murekkep.apk" "$ROOT/../artifacts/Murekkep-$VERSION.apk"
 echo "APK: $OUT/Murekkep.apk"
 echo "Kopya: $(cd "$ROOT/.." && pwd)/artifacts/Murekkep-$VERSION.apk"

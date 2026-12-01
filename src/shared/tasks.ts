@@ -143,6 +143,7 @@ export function taskLabel(source: string): string {
     .replace(/\{\/color\}/gi, '')
     .replace(/\{size:[0-9.]+\}/gi, '')
     .replace(/\{\/size\}/gi, '')
+    .replace(/\{u\}|\{\/u\}/gi, '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[\[([^[\]\n]+)\]\]/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')

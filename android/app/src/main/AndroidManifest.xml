@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.murekkep.notes"
-    android:versionCode="10"
-    android:versionName="1.7.0">
+    android:versionCode="11"
+    android:versionName="1.8.0">
 
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -25,6 +25,8 @@
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
+        <!-- Alışveriş: Android 11+ paket görünürlüğü olmadan Korb bulunamaz. -->
+        <package android:name="com.shoppingapp" />
     </queries>
 
     <application

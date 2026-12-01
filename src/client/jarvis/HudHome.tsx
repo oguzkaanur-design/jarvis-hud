@@ -123,6 +123,7 @@ export function HudHome({
   onExitDay,
   onExitBody,
   onQuickCapture,
+  shoppingCapture,
   city,
   hudLayout,
   onHudLayoutChange,
@@ -154,6 +155,8 @@ export function HudHome({
   onExitDay: (day: string) => void
   onExitBody: (body: string) => void
   onQuickCapture: (target: HudCaptureTarget, text: string) => void
+  /** True when the Android bridge can write straight to the phone's Korb. */
+  shoppingCapture: boolean
   city: City
   /** The account's board; `undefined` until the prefs read lands. */
   hudLayout?: HudLayout
@@ -744,6 +747,7 @@ export function HudHome({
       )}
       {captureOpen && (
         <HudQuickCapture
+          showShopping={shoppingCapture}
           onClose={() => setCaptureOpen(false)}
           onSave={(target, text) => {
             onQuickCapture(target, text)
@@ -985,7 +989,6 @@ export function HudDock({
   onCalendar,
     financeOpen,
   onFinance,
-  shoppingOpen,
   onShopping,
   driveUrl,
   gmailUrl,
@@ -1008,7 +1011,6 @@ export function HudDock({
   onCalendar: () => void
   financeOpen: boolean
   onFinance: () => void
-  shoppingOpen: boolean
   onShopping: () => void
   driveUrl: string
   gmailUrl: string
@@ -1066,7 +1068,6 @@ export function HudDock({
         label="Alışveriş"
         icon="shop"
         onClick={onShopping}
-        active={shoppingOpen}
       />
       <DockIcon label="Drive" icon="drive" href={driveUrl} />
       <span className="hud-dock__sep" aria-hidden="true" />

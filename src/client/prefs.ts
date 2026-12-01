@@ -2,14 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { normalizePinnedCommands } from '../shared/commandPins'
 import { migrateThemePreference, type ThemeId } from '../shared/theme'
 import { api } from './api'
-import {
-  normalizeKorbItems,
-  normalizeKorbSnapshot,
-  normalizeKorbTombstones,
-  type KorbItem,
-  type KorbSnapshot,
-  type KorbTombstones,
-} from './korb'
+import { normalizeNoteSpacing, type NoteSpacing } from './noteSpacing'
 import type { SearchLetters } from './search'
 import {
   normalizeLayout,
@@ -20,6 +13,8 @@ import {
 export type { ThemeId } from '../shared/theme'
 export type FontFamily = 'serif' | 'sans'
 export type FontSize = 'sm' | 'md' | 'lg'
+/** Word-like line spacing for the note body; `normal` is the default. */
+export type { NoteSpacing } from './noteSpacing'
 export type LayoutMode = 'auto' | 'wide'
 export type AiProvider = 'auto' | 'gemini' | 'groq'
 
@@ -29,12 +24,12 @@ export type Prefs = {
   themeMigration?: number
   fontFamily: FontFamily
   fontSize: FontSize
+  /** Line and paragraph spacing of the note body, like Word's line spacing. */
+  lineSpacing: NoteSpacing
   layout: LayoutMode
   penOnly: boolean
   /** Darkens the note ink when a page tint would lower contrast. */
   autoContrast: boolean
-  /** A+ / A−: the current inline text size, 0.5–4. */
-  noteScale: number
   /** Near-word threshold: how many letters a similar word must share. */
   searchLetters: SearchLetters
   /** Command palette ids the user wants at the top, in their chosen order. */
@@ -47,12 +42,6 @@ export type Prefs = {
   hud?: HudLayout
   /** Day key of the current "Evden çıkış" check state, in the HUD city's zone. */
   exitDay?: string
-  /** Browser/standalone fallback for Korb's shopping list; synced with prefs. */
-  korbItems: KorbItem[]
-  /** Native Korb read model, mirrored into the account for the desktop. */
-  korbSnapshot?: KorbSnapshot
-  /** Deleted Korb item ids; keeps a phone deletion from resurrecting a row. */
-  korbDeleted: KorbTombstones
 }
 
 export const THEMES: {
@@ -76,16 +65,14 @@ const DEFAULTS: Prefs = {
   theme: 'night',
   fontFamily: 'serif',
   fontSize: 'md',
+  lineSpacing: 'normal',
   layout: 'auto',
   penOnly: false,
   autoContrast: true,
-  noteScale: 1,
   searchLetters: 3,
   pinnedCommands: [],
   aiProvider: 'auto',
   city: 'munich',
-  korbItems: [],
-  korbDeleted: {},
 }
 const KEY = 'murekkep.prefs.v1'
 
@@ -100,10 +87,8 @@ function read(): Prefs {
     return migrateThemePreference({
       ...DEFAULTS,
       ...stored,
+      lineSpacing: normalizeNoteSpacing(stored.lineSpacing),
       pinnedCommands: normalizePinnedCommands(stored.pinnedCommands),
-      korbItems: normalizeKorbItems(stored.korbItems),
-      korbSnapshot: normalizeKorbSnapshot(stored.korbSnapshot) ?? undefined,
-      korbDeleted: normalizeKorbTombstones(stored.korbDeleted),
       hud: normalizeLayout(stored.hud) ?? undefined,
     })
   } catch {
@@ -127,24 +112,17 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
       .then((data) => {
         if (!live) return
         if (!data.prefs) {
-          // The first read is complete even when the account has no prefs yet;
-          // Korb may start syncing instead of waiting forever for this event.
           window.setTimeout(
             () => window.dispatchEvent(new Event('murekkep:prefs-loaded')),
             0,
           )
           return
         }
-        const korbItems = normalizeKorbItems(data.prefs.korbItems)
-        const korbSnapshot = normalizeKorbSnapshot(data.prefs.korbSnapshot)
-        const korbDeleted = normalizeKorbTombstones(data.prefs.korbDeleted)
         const stored = {
           ...DEFAULTS,
           ...data.prefs,
+          lineSpacing: normalizeNoteSpacing(data.prefs.lineSpacing),
           pinnedCommands: normalizePinnedCommands(data.prefs.pinnedCommands),
-          korbItems,
-          korbSnapshot: korbSnapshot ?? undefined,
-          korbDeleted,
         }
         const merged = migrateThemePreference(stored)
         // A device that arranged the cockpit before layout sync keeps its
@@ -155,39 +133,18 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
         const hudChanged =
           JSON.stringify(hud ?? null) !==
           JSON.stringify(stored.hud ?? null)
-        const korbChanged =
-          JSON.stringify(korbItems) !==
-          JSON.stringify(data.prefs.korbItems ?? [])
-        const snapshotChanged =
-          JSON.stringify(korbSnapshot) !==
-          JSON.stringify(data.prefs.korbSnapshot ?? null)
-        const deletedChanged =
-          JSON.stringify(korbDeleted) !==
-          JSON.stringify(
-            data.prefs.korbDeleted && typeof data.prefs.korbDeleted === 'object'
-              ? data.prefs.korbDeleted
-              : {},
-          )
         const migrated =
           merged.theme !== stored.theme ||
           merged.themeMigration !== stored.themeMigration ||
-          hudChanged ||
-          korbChanged ||
-          snapshotChanged ||
-          deletedChanged
+          hudChanged
         // A migrated server value must be written back. Otherwise remember
         // the server value so the debounced sync does not echo it unchanged.
         synced.current = JSON.stringify(migrated ? stored : merged)
         setPrefs({
           ...merged,
           pinnedCommands: stored.pinnedCommands,
-          korbItems,
-          korbSnapshot: korbSnapshot ?? undefined,
-          korbDeleted,
           hud,
         })
-        // The native Korb bridge must win over an older account snapshot; the
-        // screen retries its read after React has rendered the server list.
         window.setTimeout(
           () => window.dispatchEvent(new Event('murekkep:prefs-loaded')),
           0,
@@ -219,6 +176,7 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
     root.dataset.theme = prefs.theme
     root.dataset.font = prefs.fontFamily
     root.dataset.size = prefs.fontSize
+    root.dataset.spacing = prefs.lineSpacing
     try {
       window.localStorage.setItem(KEY, JSON.stringify(prefs))
     } catch {

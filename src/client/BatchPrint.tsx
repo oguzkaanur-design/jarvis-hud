@@ -5,6 +5,7 @@ import { api } from './api'
 import { buildBatchPdf, filterNotesByDay, type BatchEntry } from './batchPdf'
 import { downloadBlob, stampFilename } from './export'
 import { inkToDataUrl } from './ink'
+import type { NoteSpacing } from './noteSpacing'
 
 const nameOf = (note: Note) => note.title.trim() || 'Başlıksız not'
 
@@ -12,11 +13,14 @@ const nameOf = (note: Note) => note.title.trim() || 'Başlıksız not'
 export function BatchPrintModal({
   notes,
   title: initialTitle,
+  lineSpacing = 'normal',
   onClose,
   onToast,
 }: {
   notes: Note[]
   title: string
+  /** The note line-spacing preset; the collection reads like the editor. */
+  lineSpacing?: NoteSpacing
   onClose: () => void
   onToast: (message: string) => void
 }) {
@@ -64,9 +68,24 @@ export function BatchPrintModal({
       })
     }
     setProgress('PDF birleştiriliyor…')
+    const basePx =
+      Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue(
+          '--editor-size',
+        ),
+      ) || 15.5
     return buildBatchPdf(
       entries,
-      { title, cover, contents, pageNumbers, from, to },
+      {
+        title,
+        cover,
+        contents,
+        pageNumbers,
+        from,
+        to,
+        spacing: lineSpacing,
+        basePx,
+      },
       (done, total) => setProgress(`${done}/${total} not hazırlandı…`),
     )
   }

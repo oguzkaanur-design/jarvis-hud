@@ -66,6 +66,17 @@ export function RichBody({
   const handlers = useRef({ onChange, onOpenNote, readOnly })
   handlers.current = { onChange, onOpenNote, readOnly }
 
+  // Enter should make a paragraph, not a browser-specific <div>. Markdown and
+  // the note's line spacing both work in paragraphs, the way Word does it;
+  // without this every engine chose differently and the gap jumped around.
+  useEffect(() => {
+    try {
+      document.execCommand('defaultParagraphSeparator', false, 'p')
+    } catch {
+      // Engines without the command still get it from the CSS rules.
+    }
+  }, [])
+
   /** Writes the live DOM back as Markdown after an image edit. */
   const save = () => {
     const el = elRef.current

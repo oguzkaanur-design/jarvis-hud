@@ -81,23 +81,6 @@ import { SpotlightTiltCard } from './jarvis/effects'
 import { HudDock, HudHome } from './jarvis/HudHome'
 import { EXIT_TAG, EXIT_TITLE, findExitNote } from './jarvis/exit'
 import { FinanceScreen } from './jarvis/FinanceScreen'
-import { KorbScreen } from './jarvis/KorbScreen'
-import {
-  addKorbItem,
-  changeKorbQty,
-  clearDoneKorbItems,
-  createKorbActions,
-  mergeKorbLists,
-  normalizeKorbItems,
-  normalizeKorbSnapshot,
-  normalizeKorbTombstones,
-  removeKorbItem,
-  toggleKorbItem,
-  type KorbItem,
-  type KorbMergeAction,
-  type KorbSnapshot,
-  type KorbTombstones,
-} from './korb'
 import {
   GMAIL_URL,
   OUTLOOK_URL,
@@ -118,72 +101,6 @@ const SYNC_COPY: Record<SyncStatus, string> = {
   synced: 'Tüm cihazlarda güncel',
   offline: 'Çevrimdışı — sırada bekliyor',
   error: 'Bağlantı kurulamadı',
-}
-
-type AccountKorbState = {
-  items: KorbItem[]
-  snapshot?: KorbSnapshot
-  deleted: KorbTombstones
-}
-
-const korbBaseKey = (userId: string) => `murekkep.korb.base.${userId}`
-
-/** Each device's last observed account list; never shared between devices. */
-function readKorbBase(userId: string): KorbItem[] | null {
-  try {
-    const raw = window.localStorage.getItem(korbBaseKey(userId))
-    if (!raw) return null
-    const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) ? normalizeKorbItems(parsed) : null
-  } catch {
-    return null
-  }
-}
-
-function writeKorbBase(userId: string, items: KorbItem[]): void {
-  try {
-    window.localStorage.setItem(korbBaseKey(userId), JSON.stringify(items))
-  } catch {
-    // Best effort; the in-memory ref still carries the merge base.
-  }
-}
-
-/** Reads a Korb state from account prefs without inventing an empty list. */
-function accountKorbState(data: Partial<Prefs> | null | undefined): AccountKorbState | null {
-  if (!data || !Array.isArray(data.korbItems)) return null
-  return {
-    items: normalizeKorbItems(data.korbItems),
-    snapshot: normalizeKorbSnapshot(data.korbSnapshot) ?? undefined,
-    deleted: normalizeKorbTombstones(data.korbDeleted),
-  }
-}
-
-/** The native snapshot read time changes often; don't make it a prefs write. */
-function sameKorbState(
-  left: { items: KorbItem[]; snapshot?: KorbSnapshot; deleted: KorbTombstones },
-  right: { items: KorbItem[]; snapshot?: KorbSnapshot; deleted: KorbTombstones },
-): boolean {
-  const key = (state: typeof left) =>
-    JSON.stringify([
-      state.items,
-      state.deleted,
-      state.snapshot ? { ...state.snapshot, updatedAt: 0 } : null,
-    ])
-  return key(left) === key(right)
-}
-
-/** Keeps the newest deletion time when local and account tombstones overlap. */
-function combineKorbTombstones(
-  ...values: (KorbTombstones | undefined)[]
-): KorbTombstones {
-  const combined: KorbTombstones = {}
-  for (const value of values) {
-    for (const [id, deletedAt] of Object.entries(value ?? {})) {
-      if (typeof deletedAt !== 'number' || !Number.isFinite(deletedAt)) continue
-      combined[id] = Math.max(combined[id] ?? 0, deletedAt)
-    }
-  }
-  return normalizeKorbTombstones(combined)
 }
 
 const NAV: { id: Filter; label: string }[] = [
@@ -360,8 +277,10 @@ function snippet(note: Note) {
   const text = note.body
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/\{color:#[0-9a-fA-F]{3,8}\}|\{\/color\}/g, ' ')
-    .replace(/\{size:[0-9.]+\}|\{\/size\}/g, ' ')
-    .replace(/[#>*_`~|]/g, ' ')
+        .replace(/\{size:[0-9.]+\}|\{\/size\}/g, ' ')
+    .replace(/\{font:[a-z][a-z0-9-]*\}|\{\/font\}/g, ' ')
+    .replace(/\{u\}|\{\/u\}/g, ' ')
+    .replace(/[#>*_`~|]/g, ' ') 
     .replace(/\s+/g, ' ')
     .trim()
   if (text) return text.slice(0, 120)
@@ -1784,260 +1703,6 @@ function Workspace({
   onSignOut: () => Promise<void>
 }) {
   const [prefs, setPrefs] = usePrefs(user.id)
-  const setPrefsRef = useRef(setPrefs)
-  setPrefsRef.current = setPrefs
-  const prefsRef = useRef(prefs)
-  prefsRef.current = prefs
-  const korbSyncBusy = useRef(false)
-  const korbSyncAgain = useRef(false)
-  const korbReady = useRef(false)
-  const korbBase = useRef<KorbItem[] | null>(null)
-  const syncKorbRef = useRef<(source?: 'account' | 'local') => Promise<void>>(
-    async () => {},
-  )
-
-  const readNativeKorb = (): KorbSnapshot | null => {
-    const bridge = window.MurekkepNative
-    if (typeof bridge?.korbSnapshot !== 'function') return null
-    try {
-      return normalizeKorbSnapshot(JSON.parse(bridge.korbSnapshot() ?? ''))
-    } catch {
-      // Room may still be opening; the next resume retries.
-      return null
-    }
-  }
-
-  /** Applies only the changes the merge decided are missing in Room. */
-  const applyKorbActions = (actions: KorbMergeAction[]): boolean => {
-    const bridge = window.MurekkepNative
-    let failed = false
-    const resolved = (result: string | undefined) =>
-      result?.startsWith('ok') === true || result === 'error:missing'
-    for (const action of actions) {
-      if (action.kind === 'add') {
-        if (typeof bridge?.addShoppingItem !== 'function') {
-          failed = true
-          continue
-        }
-        const result = bridge.addShoppingItem(action.item.name)
-        if (!result?.startsWith('ok:')) {
-          failed = true
-          continue
-        }
-        const id = result.slice(3)
-        if (!id) {
-          failed = true
-          continue
-        }
-        if (action.item.qty > 1 && typeof bridge.setKorbItemQty === 'function') {
-          if (!resolved(bridge.setKorbItemQty(id, action.item.qty))) failed = true
-        } else if (action.item.qty > 1) {
-          failed = true
-        }
-        if (action.item.done && typeof bridge.setKorbItemDone === 'function') {
-          if (!resolved(bridge.setKorbItemDone(id, true))) failed = true
-        } else if (action.item.done) {
-          failed = true
-        }
-      } else if (action.kind === 'qty') {
-        if (typeof bridge?.setKorbItemQty !== 'function') {
-          failed = true
-          continue
-        }
-        if (!resolved(bridge.setKorbItemQty(action.id, action.qty))) failed = true
-      } else if (action.kind === 'done') {
-        if (typeof bridge?.setKorbItemDone !== 'function') {
-          failed = true
-          continue
-        }
-        if (!resolved(bridge.setKorbItemDone(action.id, action.done))) failed = true
-      } else {
-        if (typeof bridge?.removeKorbItem !== 'function') {
-          failed = true
-          continue
-        }
-        if (!resolved(bridge.removeKorbItem(action.id))) failed = true
-      }
-    }
-    return failed
-  }
-
-  const syncKorb = async (source: 'account' | 'local' = 'account') => {
-    if (korbSyncBusy.current) {
-      korbSyncAgain.current = true
-      return
-    }
-    korbSyncBusy.current = true
-    try {
-      let account: AccountKorbState | null = null
-      if (source === 'account') {
-        try {
-          const data = await api<{ prefs: Partial<Prefs> | null }>('/api/prefs')
-          account = accountKorbState(data.prefs)
-        } catch {
-          account = null
-        }
-      }
-      // Read local state after the request so an edit made while the request
-      // was in flight is not overwritten by the merge result.
-      const current = prefsRef.current
-      const currentState = {
-        items: current.korbItems,
-        snapshot: current.korbSnapshot,
-        deleted: current.korbDeleted,
-      }
-      const native = readNativeKorb()
-      if (source !== 'account') {
-        account = {
-          items: current.korbItems,
-          snapshot: current.korbSnapshot,
-          deleted: current.korbDeleted,
-        }
-      }
-
-      // Without a server state there is nothing to merge against. Keep the
-      // phone's Room list as the local truth instead of deleting anything.
-      if (!account) {
-        if (native) {
-          const nextState = {
-            items: native.items,
-            snapshot: native,
-            deleted: current.korbDeleted,
-          }
-          if (!sameKorbState(currentState, nextState)) {
-            setPrefsRef.current({
-              korbItems: nextState.items,
-              korbSnapshot: nextState.snapshot,
-              korbDeleted: nextState.deleted,
-            })
-          }
-        }
-        return
-      }
-
-      // The merge base is this device's last fetched account list, not the
-      // phone snapshot: a new row must not look like a deletion on the other
-      // device before it has been seen there.
-      const base =
-        korbBase.current ??
-        // First run after upgrading from a version that had no per-device
-        // base: the cached phone snapshot is the best ancestor available.
-        (native ? current.korbSnapshot?.items ?? null : null)
-      const deleted = combineKorbTombstones(account.deleted, current.korbDeleted)
-      if (!native) {
-        const merged = mergeKorbLists({
-          base,
-          local: current.korbItems,
-          remote: account.items,
-          deleted,
-        })
-        const previousSnapshot = account.snapshot ?? current.korbSnapshot
-        // Keep this as the phone's last published snapshot. Overwriting its
-        // items with a desktop-only change makes the next phone sync mistake a
-        // newly added row for a deletion.
-        const nextSnapshot = previousSnapshot
-        const nextState = {
-          items: merged.items,
-          snapshot: nextSnapshot,
-          deleted: merged.deleted,
-        }
-        if (!sameKorbState(currentState, nextState)) {
-          setPrefsRef.current({
-            korbItems: nextState.items,
-            korbSnapshot: nextState.snapshot,
-            korbDeleted: nextState.deleted,
-          })
-        }
-        if (source === 'account') {
-          writeKorbBase(user.id, account.items)
-          korbBase.current = account.items
-        }
-        return
-      }
-
-      const merged = mergeKorbLists({
-        base,
-        local: native.items,
-        remote: account.items,
-        deleted,
-      })
-      let finalSnapshot = native
-      let failed = false
-      if (merged.actions.length > 0) {
-        failed = applyKorbActions(merged.actions)
-        const after = readNativeKorb()
-        if (!after) failed = true
-        else {
-          finalSnapshot = after
-          const byId = new Map(after.items.map((item) => [item.id, item]))
-          const names = new Set(
-            after.items.map((item) => item.name.toLocaleLowerCase('tr-TR')),
-          )
-          for (const action of merged.actions) {
-            if (action.kind === 'qty' && byId.get(action.id)?.qty !== action.qty) {
-              failed = true
-            } else if (
-              action.kind === 'done' &&
-              byId.get(action.id)?.done !== action.done
-            ) {
-              failed = true
-            } else if (action.kind === 'remove' && byId.has(action.id)) {
-              failed = true
-            } else if (
-              action.kind === 'add' &&
-              !names.has(action.item.name.toLocaleLowerCase('tr-TR'))
-            ) {
-              failed = true
-            }
-          }
-        }
-      }
-      const nextState = {
-        // On a bridge failure keep the desired account list so the next poll
-        // retries it; otherwise Room is authoritative.
-        items: failed ? account.items : finalSnapshot.items,
-        snapshot: finalSnapshot,
-        deleted: merged.deleted,
-      }
-      if (!sameKorbState(currentState, nextState)) {
-        setPrefsRef.current({
-          korbItems: nextState.items,
-          korbSnapshot: nextState.snapshot,
-          korbDeleted: nextState.deleted,
-        })
-      }
-      if (source === 'account' && !failed) {
-        writeKorbBase(user.id, account.items)
-        korbBase.current = account.items
-      }
-    } finally {
-      korbSyncBusy.current = false
-      if (korbSyncAgain.current) {
-        korbSyncAgain.current = false
-        window.setTimeout(() => void syncKorbRef.current('account'), 0)
-      }
-    }
-  }
-  syncKorbRef.current = syncKorb
-  const korbActions = createKorbActions(window.MurekkepNative, () => {
-    void syncKorbRef.current('local')
-  })
-  useEffect(() => {
-    korbBase.current = readKorbBase(user.id)
-    const onNativeSync = () => {
-      if (korbReady.current) void syncKorbRef.current('account')
-    }
-    const onPrefsLoaded = () => {
-      korbReady.current = true
-      void syncKorbRef.current('account')
-    }
-    window.addEventListener('murekkep:korb-sync', onNativeSync)
-    window.addEventListener('murekkep:prefs-loaded', onPrefsLoaded)
-    return () => {
-      window.removeEventListener('murekkep:korb-sync', onNativeSync)
-      window.removeEventListener('murekkep:prefs-loaded', onPrefsLoaded)
-    }
-  }, [user.id])
   const store = useNotes(user.id)
   const width = useWindowWidth()
   const [filter, setFilter] = useState<Filter>('all')
@@ -2059,30 +1724,6 @@ function Workspace({
   })
   const [libraryOpen, setLibraryOpen] = useState(() => activeId !== null)
   const [financeOpen, setFinanceOpen] = useState(false)
-  const [shoppingOpen, setShoppingOpen] = useState(false)
-  useEffect(() => {
-    const hasNativeKorb =
-      typeof window.MurekkepNative?.korbSnapshot === 'function'
-    if (!shoppingOpen && !hasNativeKorb) return
-    // The Korb screen needs the account list while open. On the phone the poll
-    // also runs with the tab closed: the native shopping screen is opened from
-    // the dock separately, so Room must already hold desktop edits. This also
-    // covers the desktop, where a phone write cannot otherwise reach the page.
-    if (korbReady.current) void syncKorbRef.current('account')
-    const refresh = () => {
-      if (korbReady.current && document.visibilityState === 'visible') {
-        void syncKorbRef.current('account')
-      }
-    }
-    const timer = window.setInterval(refresh, 7000)
-    document.addEventListener('visibilitychange', refresh)
-    window.addEventListener('focus', refresh)
-    return () => {
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', refresh)
-      window.removeEventListener('focus', refresh)
-    }
-  }, [shoppingOpen])
   const [railOpen, setRailOpen] = useState(false)
   const [settings, setSettings] = useState(false)
   const [syncInfo, setSyncInfo] = useState(false)
@@ -2112,7 +1753,6 @@ function Workspace({
   useEffect(() => {
     if (!activeId) return
     setLibraryOpen(true)
-    setShoppingOpen(false)
   }, [activeId])
 
   const classicThreePane = width >= (prefs.layout === 'wide' ? 880 : 1080)
@@ -2125,6 +1765,20 @@ function Workspace({
       () => setToasts((current) => current.filter((item) => item.id !== id)),
       2800,
     )
+  }
+
+  /**
+   * Shopping belongs to the phone. Inside the combined APK the bridge swaps the
+   * WebView for Korb's own screens; a plain browser has no Korb, so it says so
+   * instead of drawing a second, local shopping list in the website.
+   */
+  const openKorbApp = () => {
+    const bridge = window.MurekkepNative
+    if (bridge?.openShopping) {
+      bridge.openShopping()
+      return
+    }
+    toast('Alışveriş telefonundaki Korb uygulamasında açılır.')
   }
 
   // Android shows the recognized transcript and asks for confirmation before
@@ -2948,6 +2602,26 @@ function Workspace({
     })
   }
 
+  /**
+   * A browser has no Korb, so a desktop shopping capture must not vanish: the
+   * product goes into the synced "Alışveriş" checklist note, and the toast
+   * names the phone as the place to add it to Korb.
+   */
+  const saveShoppingNote = (name: string) => {
+    const title = 'Alışveriş'
+    const line = `- ${name}`
+    const existing = all.find(
+      (item) => !item.deleted && fold(item.title.trim()) === fold(title),
+    )
+    if (existing) {
+      const body = existing.body.trim()
+      store.updateNote(existing.id, { body: body ? `${body}\n${line}` : line })
+    } else {
+      store.createNote({ title, body: line, template: 'checklist' })
+    }
+    toast(`“${name}” Alışveriş notuna eklendi · telefonda Korb’a ekle`)
+  }
+
   const saveHudCapture = (
     target: 'note' | 'task' | 'shopping',
     text: string,
@@ -2957,14 +2631,12 @@ function Workspace({
       if (!clean) return
       const bridge = window.MurekkepNative
       if (!bridge || !bridge.addShoppingItem) {
-        setPrefs({ korbItems: addKorbItem(prefs.korbItems, clean) })
-        toast(`“${clean}” Korb listesine eklendi`)
+        saveShoppingNote(clean)
         return
       }
       try {
         const result = bridge.addShoppingItem(clean)
         if (typeof result === 'string' && result.startsWith('ok')) {
-          void syncKorbRef.current('local')
           toast(`“${clean}” alışveriş listesine eklendi`)
         } else {
           toast('Alışveriş listesine eklenemedi. Lütfen tekrar dene.')
@@ -3483,11 +3155,8 @@ function Workspace({
     {
       id: 'korb',
       label: 'Korb alışveriş',
-      hint: 'Alışveriş listesini aç',
-      run: () => {
-        goHome()
-        setShoppingOpen(true)
-      },
+      hint: 'Telefondaki Korb uygulamasında aç',
+      run: openKorbApp,
     },
     {
       id: 'shortcuts',
@@ -3519,7 +3188,6 @@ function Workspace({
     setActiveId(null)
     setLibraryOpen(false)
     setFinanceOpen(false)
-    setShoppingOpen(false)
     setRailOpen(false)
     setNewMenu(false)
     setHudCalendarOpen(false)
@@ -3531,7 +3199,6 @@ function Workspace({
     setFindSeed(null)
     setActiveId(null)
     setFinanceOpen(false)
-    setShoppingOpen(false)
     setRailOpen(false)
     setLibraryOpen(true)
     setHudCalendarOpen(false)
@@ -3631,22 +3298,12 @@ function Workspace({
           onSearch={() => setGlobalSearch(true)}
           onCalendar={() => setHudCalendarOpen(true)}
           financeOpen={financeOpen}
-          shoppingOpen={shoppingOpen}
           onFinance={() => {
             setLibraryOpen(false)
-            setShoppingOpen(false)
             setActiveId(null)
             setFinanceOpen(true)
           }}
-          onShopping={() => {
-            const bridge = window.MurekkepNative
-            if (bridge?.openShopping) {
-              bridge.openShopping()
-              return
-            }
-            goHome()
-            setShoppingOpen(true)
-          }}
+          onShopping={openKorbApp}
           onSettings={() => setSettings(true)}
           onSync={() => setSyncInfo(true)}
           driveUrl={DRIVE_URL}
@@ -4346,10 +4003,10 @@ function Workspace({
             penOnly={prefs.penOnly}
             onPenOnlyChange={(value) => setPrefs({ penOnly: value })}
             autoContrast={prefs.autoContrast}
-            noteScale={prefs.noteScale}
-            onNoteScale={(value) => setPrefs({ noteScale: value })}
             searchLetters={prefs.searchLetters}
             onSearchLetters={(value) => setPrefs({ searchLetters: value })}
+            lineSpacing={prefs.lineSpacing}
+            onLineSpacing={(value) => setPrefs({ lineSpacing: value })}
             aiProvider={prefs.aiProvider}
             notes={all}
             onOpenNote={(id) => {
@@ -4388,99 +4045,6 @@ function Workspace({
             onSaveBlock={rememberBlock}
           />
           </motion.div>
-        ) : shoppingOpen ? (
-          <KorbScreen
-            items={prefs.korbItems ?? []}
-            snapshot={prefs.korbSnapshot}
-            actions={korbActions}
-            onAdd={(name) => {
-              const result = window.MurekkepNative?.addShoppingItem?.(name)
-              if (result?.startsWith('ok')) {
-                void syncKorbRef.current('local')
-                return
-              }
-              setPrefs({ korbItems: addKorbItem(prefs.korbItems, name) })
-            }}
-            onToggle={(id) => {
-              const item = prefs.korbItems.find((row) => row.id === id)
-              const result = item
-                ? window.MurekkepNative?.setKorbItemDone?.(id, !item.done)
-                : undefined
-              if (result?.startsWith('ok')) {
-                void syncKorbRef.current('local')
-                return
-              }
-              if (result === 'error:missing') {
-                void syncKorbRef.current('local')
-                return
-              }
-              setPrefs({ korbItems: toggleKorbItem(prefs.korbItems, id) })
-            }}
-            onQty={(id, delta) => {
-              const next = changeKorbQty(
-                prefs.korbItems,
-                id,
-                delta,
-              ).find((row) => row.id === id)
-              const result = next
-                ? window.MurekkepNative?.setKorbItemQty?.(id, next.qty)
-                : undefined
-              if (result?.startsWith('ok')) {
-                void syncKorbRef.current('local')
-                return
-              }
-              if (result === 'error:missing') {
-                void syncKorbRef.current('local')
-                return
-              }
-              setPrefs({
-                korbItems: changeKorbQty(prefs.korbItems, id, delta),
-              })
-            }}
-            onRemove={(id) => {
-              const removed = prefs.korbItems.find((row) => row.id === id)
-              const result = window.MurekkepNative?.removeKorbItem?.(id)
-              if (result?.startsWith('ok')) {
-                void syncKorbRef.current('local')
-                return
-              }
-              if (result === 'error:missing') {
-                void syncKorbRef.current('local')
-                return
-              }
-              setPrefs({
-                korbItems: removeKorbItem(prefs.korbItems, id),
-                korbDeleted: {
-                  ...prefs.korbDeleted,
-                  [id]: Math.max(Date.now(), removed?.createdAt ?? 0),
-                },
-              })
-            }}
-            onClearDone={() => {
-              const result = window.MurekkepNative?.clearKorbDone?.()
-              if (result?.startsWith('ok')) {
-                void syncKorbRef.current('local')
-                return
-              }
-              const deleted = { ...prefs.korbDeleted }
-              const now = Date.now()
-              for (const item of prefs.korbItems) {
-                if (item.done) {
-                  deleted[item.id] = Math.max(now, item.createdAt)
-                }
-              }
-              setPrefs({
-                korbItems: clearDoneKorbItems(prefs.korbItems),
-                korbDeleted: deleted,
-              })
-            }}
-            onBack={goHome}
-            onOpenNative={
-              typeof window.MurekkepNative?.openShopping === 'function'
-                ? () => window.MurekkepNative?.openShopping?.()
-                : undefined
-            }
-          />
         ) : financeOpen ? (
           <FinanceScreen onBack={goHome} />
         ) : libraryOpen ? (
@@ -4531,6 +4095,9 @@ function Workspace({
             onExitDay={(day) => setPrefs({ exitDay: day })}
             onExitBody={saveExitBody}
             onQuickCapture={saveHudCapture}
+            shoppingCapture={
+              typeof window.MurekkepNative?.addShoppingItem === 'function'
+            }
           />
         )}
       </main>
@@ -4562,6 +4129,7 @@ function Workspace({
           <BatchPrintModal
             notes={batchPrint.notes}
             title={batchPrint.title}
+            lineSpacing={prefs.lineSpacing}
             onToast={toast}
             onClose={() => setBatchPrint(null)}
           />

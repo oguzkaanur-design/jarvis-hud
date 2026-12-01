@@ -25,9 +25,10 @@ import { AiEditorModal } from './AiEditor'
 import { VersionHistoryModal } from './History'
 import { InkCanvas } from './InkCanvas'
 import { INK_COLORS, INK_WIDTHS, inkToDataUrl } from './ink'
-import { renderMarkdown, wikiLinks } from './markdown'
+import { FONT_FAMILIES, renderMarkdown, wikiLinks } from './markdown'
+import { noteSpacingStyle } from './noteSpacing'
 import { RichBody } from './RichBody'
-import type { AiProvider } from './prefs'
+import type { AiProvider, NoteSpacing } from './prefs'
 import { fold, wordHits, type SearchLetters } from './search'
 import { PageColorModal, SheetStyleModal } from './SheetStyle'
 import type { SyncStatus } from './useNotes'
@@ -59,12 +60,296 @@ const TEXT_COLORS = [
 const TEXT_SIZE_MIN = 0.5
 const TEXT_SIZE_MAX = 4
 
+/** Word-like size list; values are px at the note's default size. */
+const TEXT_SIZES = [10, 11, 12, 13, 14, 15, 16, 18, 20, 24, 28, 32]
+
+/** The listed size closest to a computed px value. */
+const nearestTextSize = (px: number): number =>
+  TEXT_SIZES.reduce(
+    (best, size) => (Math.abs(size - px) < Math.abs(best - px) ? size : best),
+    TEXT_SIZES[0] ?? 16,
+  )
+
+type ToolIconName =
+  | 'undo'
+  | 'redo'
+  | 'heading'
+  | 'bold'
+  | 'italic'
+  | 'underline'
+  | 'strike'
+  | 'highlight'
+  | 'clear'
+  | 'bullet'
+  | 'numbered'
+  | 'task'
+  | 'quote'
+  | 'code'
+  | 'table'
+  | 'link'
+  | 'note'
+  | 'find'
+  | 'color'
+  | 'image'
+  | 'pdf'
+  | 'voice'
+  | 'more'
+
+/** The compact, Word-style icon set used by the note toolbar. */
+function ToolIcon({ name }: { name: ToolIconName }) {
+  const line = {
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.9,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+  }
+  const glyph = (
+    text: string,
+    style: {
+      fontSize?: number
+      fontWeight?: number
+      fontFamily?: string
+      fontStyle?: 'italic'
+    } = {},
+  ) => (
+    <svg {...line} stroke="none">
+      <text
+        x="12"
+        y="17.5"
+        textAnchor="middle"
+        fill="currentColor"
+        fontFamily={style.fontFamily ?? "'Inter', Arial, sans-serif"}
+        fontSize={style.fontSize ?? 17}
+        fontWeight={style.fontWeight ?? 700}
+        fontStyle={style.fontStyle}
+      >
+        {text}
+      </text>
+    </svg>
+  )
+
+  switch (name) {
+    case 'undo':
+      return (
+        <svg {...line}>
+          <path d="M9 14 4 9l5-5" />
+          <path d="M4 9h9a6 6 0 0 1 0 12h-3" />
+        </svg>
+      )
+    case 'redo':
+      return (
+        <svg {...line}>
+          <path d="m15 14 5-5-5-5" />
+          <path d="M20 9h-9a6 6 0 0 0 0 12h3" />
+        </svg>
+      )
+    case 'heading':
+      return glyph('H', { fontFamily: 'Georgia, serif', fontSize: 16 })
+    case 'bold':
+      return glyph('B', { fontSize: 18, fontWeight: 800 })
+    case 'italic':
+      return glyph('I', {
+        fontFamily: 'Georgia, serif',
+        fontSize: 18,
+        fontStyle: 'italic',
+      })
+    case 'underline':
+      return (
+        <svg {...line}>
+          <text
+            x="12"
+            y="16"
+            textAnchor="middle"
+            fill="currentColor"
+            fontFamily="'Inter', Arial, sans-serif"
+            fontSize="16"
+            fontWeight="700"
+            stroke="none"
+          >
+            U
+          </text>
+          <path d="M6 21h12" />
+        </svg>
+      )
+    case 'strike':
+      return (
+        <svg {...line}>
+          <text
+            x="12"
+            y="17"
+            textAnchor="middle"
+            fill="currentColor"
+            fontFamily="'Inter', Arial, sans-serif"
+            fontSize="16"
+            fontWeight="700"
+            stroke="none"
+          >
+            S
+          </text>
+          <path d="M4 12h16" />
+        </svg>
+      )
+    case 'highlight':
+      return (
+        <svg {...line}>
+          <path d="m9 14 6-6 4 4-6 6z" />
+          <path d="m9 14-4 4v3h3l4-4" />
+          <path d="M14 20h6" />
+        </svg>
+      )
+    case 'clear':
+      return (
+        <svg {...line}>
+          <path d="m6 18 9-9 4 4-7 7H8z" />
+          <path d="M4 21h16" />
+          <path d="M10 9 5 4" />
+        </svg>
+      )
+    case 'bullet':
+      return (
+        <svg {...line}>
+          <path d="M9 6h11M9 12h11M9 18h11" />
+          <circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none" />
+        </svg>
+      )
+    case 'numbered':
+      return (
+        <svg {...line}>
+          <path d="M10 6h10M10 12h10M10 18h10" />
+          <text x="4.5" y="8" fill="currentColor" fontSize="7" fontWeight="700" stroke="none">1</text>
+          <text x="4.5" y="14" fill="currentColor" fontSize="7" fontWeight="700" stroke="none">2</text>
+          <text x="4.5" y="20" fill="currentColor" fontSize="7" fontWeight="700" stroke="none">3</text>
+        </svg>
+      )
+    case 'task':
+      return (
+        <svg {...line}>
+          <rect x="4" y="4" width="16" height="16" rx="3" />
+          <path d="m8 12 2.5 2.5L16 9" />
+        </svg>
+      )
+    case 'quote':
+      return (
+        <svg {...line} stroke="none">
+          <text
+            x="12"
+            y="20"
+            textAnchor="middle"
+            fill="currentColor"
+            fontFamily="Georgia, serif"
+            fontSize="27"
+            fontWeight="700"
+          >
+            “
+          </text>
+        </svg>
+      )
+    case 'code':
+      return (
+        <svg {...line}>
+          <path d="m9 7-5 5 5 5M15 7l5 5-5 5" />
+        </svg>
+      )
+    case 'table':
+      return (
+        <svg {...line}>
+          <rect x="3.5" y="5" width="17" height="14" rx="2" />
+          <path d="M3.5 10h17M9 10v9M15 10v9" />
+        </svg>
+      )
+    case 'link':
+      return (
+        <svg {...line}>
+          <path d="M10 13a4 4 0 0 0 5.7 0l2.6-2.6a4 4 0 0 0-5.7-5.7L11 6.2" />
+          <path d="M14 11a4 4 0 0 0-5.7 0l-2.6 2.6a4 4 0 0 0 5.7 5.7l1.6-1.6" />
+        </svg>
+      )
+    case 'note':
+      return (
+        <svg {...line}>
+          <path d="M6 3.5h8l4 4V20H6z" />
+          <path d="M14 3.5v4h4" />
+          <path d="M9 12h6M9 15.5h4" />
+        </svg>
+      )
+    case 'find':
+      return (
+        <svg {...line}>
+          <circle cx="10.5" cy="10.5" r="6" />
+          <path d="m15 15 5 5" />
+        </svg>
+      )
+    case 'color':
+      return (
+        <svg {...line}>
+          <text
+            x="12"
+            y="15"
+            textAnchor="middle"
+            fill="currentColor"
+            fontFamily="'Inter', Arial, sans-serif"
+            fontSize="16"
+            fontWeight="700"
+            stroke="none"
+          >
+            A
+          </text>
+          <path d="M5 21h14" strokeWidth="2.4" />
+        </svg>
+      )
+    case 'image':
+      return (
+        <svg {...line}>
+          <rect x="3.5" y="5" width="17" height="14" rx="2" />
+          <circle cx="8.5" cy="10" r="1.5" />
+          <path d="m5 18 5-5 4 4 2-2 4 4" />
+        </svg>
+      )
+    case 'pdf':
+      return (
+        <svg {...line}>
+          <path d="M13.5 3.5h-7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V9z" />
+          <path d="M13.5 3.5V9h5" />
+          <path d="M9 13h6M9 16.5h4" />
+        </svg>
+      )
+    case 'voice':
+      return (
+        <svg {...line}>
+          <rect x="9" y="3" width="6" height="11" rx="3" />
+          <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6" />
+        </svg>
+      )
+    case 'more':
+      return (
+        <svg {...line}>
+          <circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none" />
+          <circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none" />
+        </svg>
+      )
+  }
+}
+
 type ViewId = 'note' | 'ink'
 
 /** One formatted view: the note looks like the preview while you edit it. */
 const VIEWS: { id: ViewId; label: string }[] = [
   { id: 'note', label: 'Not' },
   { id: 'ink', label: 'Çizim' },
+]
+
+/** Word-like line spacing presets; `normal` is the shipped default. */
+const LINE_SPACINGS: { id: NoteSpacing; label: string; hint: string }[] = [
+  { id: 'tight', label: 'Sıkı', hint: '1,15 satır · paragraflar bitişik' },
+  { id: 'normal', label: 'Normal', hint: '1,35 satır · varsayılan' },
+  { id: 'relaxed', label: 'Geniş', hint: '1,6 satır · daha ferah' },
+  { id: 'double', label: 'Çift', hint: '2 satır · Word’deki çift aralık' },
 ]
 
 type Props = {
@@ -84,11 +369,12 @@ type Props = {
   /** Saves the current selection as a reusable block. */
   onSaveBlock: (text: string) => void
   autoContrast: boolean
-  noteScale: number
-  onNoteScale: (value: number) => void
   /** Shared-letter threshold for the find bar's similar words. */
   searchLetters: SearchLetters
   onSearchLetters: (value: SearchLetters) => void
+  /** Note body line spacing; the Biçim panel's last row changes it. */
+  lineSpacing: NoteSpacing
+  onLineSpacing: (value: NoteSpacing) => void
   aiProvider: AiProvider
   /** Every live note, so [[links]] and backlinks can be resolved. */
   notes: Note[]
@@ -252,10 +538,10 @@ export function NoteEditor({
   onToast,
   onSaveBlock,
   autoContrast,
-  noteScale,
-  onNoteScale,
   searchLetters,
   onSearchLetters,
+  lineSpacing,
+  onLineSpacing,
   aiProvider,
   notes,
   onOpenNote,
@@ -279,6 +565,8 @@ export function NoteEditor({
   const [findAt, setFindAt] = useState(0)
   const [colorOpen, setColorOpen] = useState(false)
   const [formatOpen, setFormatOpen] = useState(false)
+  const [textSize, setTextSize] = useState(16)
+  const [fontChoice, setFontChoice] = useState('inter')
   /** Text offsets survive the editor's blur repaint (native colour picker). */
   const savedSelection = useRef<{ start: number; end: number } | null>(null)
   const pickingColor = useRef(false)
@@ -290,6 +578,27 @@ export function NoteEditor({
 
   const titleRef = useRef<HTMLInputElement>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
+
+  // Keep the two selectors showing the run at the caret, like Word's ribbon.
+  useEffect(() => {
+    if (view !== 'note') return
+    const readCaret = () => {
+      const element = bodyRef.current
+      const selection = window.getSelection()
+      if (!element || !selection?.rangeCount) return
+      const node = selection.anchorNode
+      if (!node || !element.contains(node)) return
+      const base = Number.parseFloat(getComputedStyle(element).fontSize) || 15.5
+      const holder = node instanceof Element ? node : node.parentElement
+      const current = holder
+        ? Number.parseFloat(getComputedStyle(holder).fontSize) || base
+        : base
+      setTextSize(nearestTextSize(current))
+      setFontChoice(holder?.closest<HTMLElement>('[data-ff]')?.dataset.ff ?? 'inter')
+    }
+    document.addEventListener('selectionchange', readCaret)
+    return () => document.removeEventListener('selectionchange', readCaret)
+  }, [view])
   /** Selection survives the menu click, which moves focus away from the body. */
   const selectedText = useRef('')
   const findRef = useRef<HTMLInputElement>(null)
@@ -400,11 +709,21 @@ export function NoteEditor({
     onToast('PDF hazırlanıyor…')
     try {
       const { buildNotePdf } = await import('./pdf')
+      // The sheet uses the editor's own punto as its body size.
+      const editorPx =
+        Number.parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue(
+            '--editor-size',
+          ),
+        ) || 15.5
       const blob = await buildNotePdf(
         note,
         attachments,
         note.ink.length ? inkToDataUrl(note.ink) : undefined,
         1,
+        true,
+        lineSpacing,
+        editorPx,
       )
       downloadBlob(safeFilename(note, 'pdf'), blob)
       onToast('PDF indirildi')
@@ -728,7 +1047,7 @@ export function NoteEditor({
   }
 
   /** Removes colour wrappers inside the selection, leaving bold and links. */
-  const clearSelectionColor = (clearSize = false) => {
+  const clearSelectionColor = (clearSize = false, clearFont = false) => {
     const element = bodyRef.current
     const selection = window.getSelection()
     if (!element || !selection?.rangeCount) return
@@ -743,6 +1062,10 @@ export function NoteEditor({
         if (clearSize) {
           delete node.dataset.ts
           node.style.fontSize = ''
+        }
+        if (clearFont) {
+          delete node.dataset.ff
+          node.style.fontFamily = ''
         }
         if (!node.getAttribute('style')) node.removeAttribute('style')
       }
@@ -786,7 +1109,7 @@ export function NoteEditor({
       ? Number.parseFloat(getComputedStyle(target).fontSize)
       : base
     if (!Number.isFinite(base) || !Number.isFinite(current) || base <= 0)
-      return noteScale
+      return 1
     return Math.min(TEXT_SIZE_MAX, Math.max(TEXT_SIZE_MIN, current / base))
   }
 
@@ -831,18 +1154,25 @@ export function NoteEditor({
   }
 
   /**
-   * Word-like A+ / A−: sizes the selected runs, or the next text typed at the
-   * caret. Sizes are stored inline in the note as {size:1.2}…{/size}, so they
-   * survive a reload, sync and the PDF/print paths instead of zooming the page.
+   * Word-like numeric size: the number is px at the note's base size and is
+   * applied only to the selected runs (or to the next text typed at the
+   * caret). Sizes stay inline in the note as {size:1.2}…{/size}, so they
+   * survive a reload, sync and the PDF/print paths. The note's own font size
+   * never changes.
    */
-  const applyTextSize = (delta: number) => {
+  const applyTextSize = (targetPx: number) => {
+    const rootPx =
+      Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue(
+          '--editor-size',
+        ),
+      ) || 15.5
+    const ratio = (value: number) =>
+      Math.round(Math.min(TEXT_SIZE_MAX, Math.max(TEXT_SIZE_MIN, value)) * 1000) /
+      1000
+
     if (sourceMode) {
       const field = sourceRef.current
-      const next = Math.min(
-        TEXT_SIZE_MAX,
-        Math.max(TEXT_SIZE_MIN, Math.round((noteScale + delta) * 10) / 10),
-      )
-      onNoteScale(next)
       if (!field) return
       const start = field.selectionStart
       const end = field.selectionEnd
@@ -850,6 +1180,7 @@ export function NoteEditor({
         field.focus()
         return
       }
+      const next = ratio(targetPx / rootPx)
       const open = `{size:${next}}`
       const close = '{/size}'
       commitBody(
@@ -878,14 +1209,10 @@ export function NoteEditor({
       const selection = window.getSelection()
       let range = selection?.rangeCount ? selection.getRangeAt(0) : null
       if (range && !element.contains(range.commonAncestorContainer)) range = null
-      const base = range ? sizeAt(element, range.startContainer) : noteScale
-      const next = Math.min(
-        TEXT_SIZE_MAX,
-        Math.max(TEXT_SIZE_MIN, Math.round((base + delta) * 10) / 10),
-      )
-      onNoteScale(next)
-      // Focus after the range is captured: focusing a toolbar button earlier
-      // can collapse the remembered selection before it is applied.
+      const base = Number.parseFloat(getComputedStyle(element).fontSize) || rootPx
+      const next = ratio(targetPx / base)
+      // Focus after the range is captured: focusing a control earlier can
+      // collapse the remembered selection before it is applied.
       element.focus()
 
       if (!range || range.collapsed) {
@@ -897,7 +1224,6 @@ export function NoteEditor({
       // Wrap each text run separately: this keeps paragraph/list structure
       // intact when the selection crosses several blocks. Each marker is
       // relative to the run's own context (heading, nested size, list…).
-      const baseSize = Number.parseFloat(getComputedStyle(element).fontSize) || 15.5
       const segments: { node: Text; start: number; end: number }[] = []
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -913,15 +1239,112 @@ export function NoteEditor({
         let node = segment.node
         if (segment.end < node.data.length) node.splitText(segment.end)
         if (segment.start > 0) node = node.splitText(segment.start) as Text
-        const contextSize =
-          Number.parseFloat(
-            getComputedStyle(node.parentElement ?? element).fontSize,
-          ) || baseSize
-        const local =
-          Math.round(((baseSize * next) / contextSize) * 1000) / 1000
+        const local = localSize(element, node.parentElement ?? element, next)
         const wrapper = document.createElement('span')
         wrapper.dataset.ts = String(local)
         wrapper.style.fontSize = `${local}em`
+        node.parentNode?.insertBefore(wrapper, node)
+        wrapper.append(node)
+        if (!first) first = wrapper
+        last = wrapper
+      }
+      if (first && last) {
+        const keep = document.createRange()
+        keep.setStartBefore(first)
+        keep.setEndAfter(last)
+        selection?.removeAllRanges()
+        selection?.addRange(keep)
+        rememberSelection()
+      }
+      element.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  /**
+   * Word-like font name: wraps the selection in a span with the chosen stack.
+   * The Markdown keeps only the family id ({font:times}), never raw CSS, so a
+   * note cannot inject a font stack of its own.
+   */
+  const applyFontFamily = (id: string) => {
+    const family = FONT_FAMILIES.find((item) => item.id === id)
+    if (!family) return
+
+    if (sourceMode) {
+      const field = sourceRef.current
+      if (!field) return
+      const start = field.selectionStart
+      const end = field.selectionEnd
+      if (start === end) {
+        field.focus()
+        return
+      }
+      const open = `{font:${family.id}}`
+      const close = '{/font}'
+      commitBody(
+        note.body.slice(0, start) +
+          open +
+          note.body.slice(start, end) +
+          close +
+          note.body.slice(end),
+        true,
+      )
+      window.requestAnimationFrame(() => {
+        field.focus()
+        field.setSelectionRange(start + open.length, end + open.length)
+      })
+      return
+    }
+
+    setView('note')
+    window.requestAnimationFrame(() => {
+      const element = bodyRef.current
+      if (!element) return
+      const live = window.getSelection()
+      if (!live?.rangeCount || !element.contains(live.anchorNode)) {
+        restoreSelection()
+      }
+      const selection = window.getSelection()
+      let range = selection?.rangeCount ? selection.getRangeAt(0) : null
+      if (range && !element.contains(range.commonAncestorContainer)) range = null
+      element.focus()
+
+      if (!range || range.collapsed) {
+        // An empty mark at the caret: the next characters inherit the font.
+        const marker = document.createElement('span')
+        marker.dataset.ff = family.id
+        marker.style.fontFamily = family.stack
+        const text = document.createTextNode('\u200b')
+        marker.appendChild(text)
+        if (range) range.insertNode(marker)
+        else element.append(marker)
+        const caret = document.createRange()
+        caret.setStart(text, 1)
+        caret.collapse(true)
+        selection?.removeAllRanges()
+        selection?.addRange(caret)
+        rememberSelection()
+        element.dispatchEvent(new Event('input', { bubbles: true }))
+        return
+      }
+
+      const segments: { node: Text; start: number; end: number }[] = []
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node as Text
+        if (!range.intersectsNode(text)) continue
+        const start = text === range.startContainer ? range.startOffset : 0
+        const end = text === range.endContainer ? range.endOffset : text.data.length
+        if (start < end) segments.push({ node: text, start, end })
+      }
+      let first: HTMLElement | null = null
+      let last: HTMLElement | null = null
+      for (const segment of segments) {
+        let node = segment.node
+        if (segment.end < node.data.length) node.splitText(segment.end)
+        if (segment.start > 0) node = node.splitText(segment.start) as Text
+        const wrapper = document.createElement('span')
+        wrapper.dataset.ff = family.id
+        wrapper.style.fontFamily = family.stack
         node.parentNode?.insertBefore(wrapper, node)
         wrapper.append(node)
         if (!first) first = wrapper
@@ -1045,63 +1468,106 @@ export function NoteEditor({
       }
       element.focus()
       document.execCommand('removeFormat')
-      clearSelectionColor(true)
+      clearSelectionColor(true, true)
       element.dispatchEvent(new Event('input', { bubbles: true }))
     })
   }
 
-  const tools: { label: string; hint: string; run: () => void }[] = [
-    { label: 'Başlık', hint: 'Başlık', run: () => command('formatBlock', 'h2') },
-    { label: 'Kalın', hint: 'Kalın (⌘B)', run: () => command('bold') },
-    { label: 'İtalik', hint: 'İtalik (⌘I)', run: () => command('italic') },
-    { label: 'Vurgu', hint: 'Vurgu', run: () => surround('mark') },
-    { label: 'Üstü çizili', hint: 'Üstü çizili', run: () => surround('del') },
-    {
-      label: 'Temizle',
-      hint: 'Seçili metnin kalın/italik/renk biçimini temizle',
-      run: clearFormatting,
-    },
-    {
-      label: 'Madde',
-      hint: 'Madde listesi',
-      run: () => command('insertUnorderedList'),
-    },
-    {
-      label: 'Numaralı',
-      hint: 'Numaralı liste',
-      run: () => command('insertOrderedList'),
-    },
-    {
-      label: 'Görev',
-      hint: 'Yapılacaklar',
-      run: () =>
-        insertHtml('<ul><li><input type="checkbox"> görev</li></ul><p><br></p>'),
-    },
-    {
-      label: 'Alıntı',
-      hint: 'Alıntı',
-      run: () => command('formatBlock', 'blockquote'),
-    },
-    { label: 'Kod', hint: 'Kod bloğu', run: () => command('formatBlock', 'pre') },
-    {
-      label: 'Tablo',
-      hint: 'Tablo ekle',
-      run: () =>
-        insertHtml(
-          '<table><thead><tr><th>Başlık</th><th>Başlık</th></tr></thead><tbody><tr><td>Hücre</td><td>Hücre</td></tr></tbody></table><p><br></p>',
-        ),
-    },
-    { label: 'Bağlantı', hint: 'Bağlantı', run: linkNow },
-    {
-      label: 'Not bağlantısı',
-      hint: 'Başka bir nota bağlan: [[not adı]]',
-      run: wikiNow,
-    },
-    { label: 'Bul', hint: 'Bul ve değiştir (⌘F)', run: openFind },
+  type EditorTool = {
+    label: string
+    hint: string
+    icon: ToolIconName
+    run: () => void
+  }
+  const toolGroups: EditorTool[][] = [
+    [
+      {
+        label: 'Başlık',
+        hint: 'Başlık',
+        icon: 'heading',
+        run: () => command('formatBlock', 'h2'),
+      },
+      { label: 'Kalın', hint: 'Kalın (Ctrl/⌘+B)', icon: 'bold', run: () => command('bold') },
+      {
+        label: 'İtalik',
+        hint: 'İtalik (Ctrl/⌘+I)',
+        icon: 'italic',
+        run: () => command('italic'),
+      },
+      {
+        label: 'Altı çizili',
+        hint: 'Altı çizili (Ctrl/⌘+U)',
+        icon: 'underline',
+        run: () => command('underline'),
+      },
+      { label: 'Vurgu', hint: 'Vurgu', icon: 'highlight', run: () => surround('mark') },
+      {
+        label: 'Üstü çizili',
+        hint: 'Üstü çizili',
+        icon: 'strike',
+        run: () => surround('del'),
+      },
+      {
+        label: 'Temizle',
+        hint: 'Seçili metnin kalın/italik/renk biçimini temizle',
+        icon: 'clear',
+        run: clearFormatting,
+      },
+    ],
+    [
+      {
+        label: 'Madde',
+        hint: 'Madde listesi',
+        icon: 'bullet',
+        run: () => command('insertUnorderedList'),
+      },
+      {
+        label: 'Numaralı',
+        hint: 'Numaralı liste',
+        icon: 'numbered',
+        run: () => command('insertOrderedList'),
+      },
+      {
+        label: 'Görev',
+        hint: 'Yapılacaklar',
+        icon: 'task',
+        run: () =>
+          insertHtml('<ul><li><input type="checkbox"> görev</li></ul><p><br></p>'),
+      },
+      {
+        label: 'Alıntı',
+        hint: 'Alıntı',
+        icon: 'quote',
+        run: () => command('formatBlock', 'blockquote'),
+      },
+      {
+        label: 'Kod',
+        hint: 'Kod bloğu',
+        icon: 'code',
+        run: () => command('formatBlock', 'pre'),
+      },
+      {
+        label: 'Tablo',
+        hint: 'Tablo ekle',
+        icon: 'table',
+        run: () =>
+          insertHtml(
+            '<table><thead><tr><th>Başlık</th><th>Başlık</th></tr></thead><tbody><tr><td>Hücre</td><td>Hücre</td></tr></tbody></table><p><br></p>',
+          ),
+      },
+    ],
+    [
+      { label: 'Bağlantı', hint: 'Bağlantı', icon: 'link', run: linkNow },
+      {
+        label: 'Not bağlantısı',
+        hint: 'Başka bir nota bağlan: [[not adı]]',
+        icon: 'note',
+        run: wikiNow,
+      },
+      { label: 'Bul', hint: 'Bul ve değiştir (Ctrl/⌘+F)', icon: 'find', run: openFind },
+    ],
   ]
-
-  const primaryTools = tools.slice(0, 4)
-  const moreTools = tools.slice(4)
+  const tools = toolGroups.flat()
 
   const addTag = () => {
     const tag = tagDraft.trim().replace(/^#+/, '').slice(0, 40)
@@ -1277,39 +1743,6 @@ export function NoteEditor({
           >
             {note.pinned ? '★' : '☆'}
           </button>
-
-          <div className="text-size" role="group" aria-label="Yazı boyutu">
-            <button
-              type="button"
-              className="icon-btn icon-btn--text"
-              title="Seçili metni ve yeni yazıyı küçült"
-              aria-label="Seçili metni ve yeni yazıyı küçült"
-              disabled={locked}
-              onPointerDown={(event) => {
-                event.preventDefault()
-                rememberSelection()
-              }}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => applyTextSize(-0.1)}
-            >
-              A−
-            </button>
-            <button
-              type="button"
-              className="icon-btn icon-btn--text"
-              title="Seçili metni ve yeni yazıyı büyüt"
-              aria-label="Seçili metni ve yeni yazıyı büyüt"
-              disabled={locked}
-              onPointerDown={(event) => {
-                event.preventDefault()
-                rememberSelection()
-              }}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => applyTextSize(0.1)}
-            >
-              A+
-            </button>
-          </div>
 
           <button
             type="button"
@@ -1748,31 +2181,48 @@ export function NoteEditor({
                   }
                 }}
               >
-                <div className="toolbar toolbar--quick" aria-label="Hızlı biçimlendirme">
-                  {primaryTools.map((tool) => (
-                    <button
-                      key={tool.label}
-                      type="button"
-                      className="tool"
-                      title={tool.hint}
+                <div className="note-tools" role="toolbar" aria-label="Yazı biçimi">
+                  <label className="note-tools__field">
+                    <span className="sr-only">Yazı tipi</span>
+                    <select
+                      value={fontChoice}
                       disabled={locked}
-                      onPointerDown={(event) => {
-                        event.preventDefault()
-                        rememberSelection()
-                      }}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => {
-                        tool.run()
-                        setFormatOpen(false)
+                      onChange={(event) => {
+                        setFontChoice(event.target.value)
+                        applyFontFamily(event.target.value)
                       }}
                     >
-                      {tool.label}
-                    </button>
-                  ))}
+                      {FONT_FAMILIES.map((family) => (
+                        <option key={family.id} value={family.id}>
+                          {family.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="note-tools__field note-tools__field--size">
+                    <span className="sr-only">Yazı boyutu</span>
+                    <select
+                      value={String(textSize)}
+                      disabled={locked}
+                      onChange={(event) => {
+                        const next = Number(event.target.value)
+                        setTextSize(next)
+                        applyTextSize(next)
+                      }}
+                    >
+                      {TEXT_SIZES.map((size) => (
+                        <option key={size} value={size}>
+                          {size}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   <button
                     type="button"
-                    className={colorOpen ? 'tool tool--on' : 'tool'}
+                    className={colorOpen ? 'note-tools__btn is-on' : 'note-tools__btn'}
                     title="Yazı rengi"
+                    aria-label="Yazı rengi"
+                    aria-expanded={colorOpen}
                     disabled={locked}
                     onPointerDown={(event) => {
                       event.preventDefault()
@@ -1781,196 +2231,165 @@ export function NoteEditor({
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => setColorOpen((value) => !value)}
                   >
+                    <span className="note-tools__swatch" aria-hidden="true" />
                     Renk
                   </button>
                   <button
                     type="button"
-                    className={formatOpen ? 'tool tool--on' : 'tool'}
-                    title="Diğer biçimler, ekler ve ses"
+                    className={formatOpen ? 'note-tools__btn is-on' : 'note-tools__btn'}
+                    title="Biçimlendirme araçları"
+                    aria-label="Biçimlendirme araçları"
                     aria-expanded={formatOpen}
                     onPointerDown={(event) => {
                       event.preventDefault()
                       rememberSelection()
                     }}
                     onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => setFormatOpen((value) => !value)}
+                    onClick={() => setFormatOpen(true)}
                   >
-                    Diğer
+                    <ToolIcon name="more" />
+                    Biçim
                   </button>
                 </div>
 
-                {formatOpen && (
-                  <div className="format-sheet">
-                    <div className="format-sheet__grid">
-                      {moreTools.map((tool) => (
-                        <button
-                          key={tool.label}
-                          type="button"
-                          disabled={locked}
-                          title={tool.hint}
-                          onPointerDown={(event) => {
-                            event.preventDefault()
-                            rememberSelection()
-                          }}
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={() => {
-                            tool.run()
-                            setFormatOpen(false)
-                          }}
-                        >
-                          {tool.label}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="format-sheet__row">
-                      <button
-                        type="button"
-                        disabled={locked || uploading}
-                        onPointerDown={(event) => {
-                          event.preventDefault()
-                          rememberSelection()
-                        }}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => {
-                          setFormatOpen(false)
-                          imageInput.current?.click()
-                        }}
-                      >
-                        📷 Fotoğraf
-                      </button>
-                      <button
-                        type="button"
-                        disabled={locked || uploading}
-                        onPointerDown={(event) => {
-                          event.preventDefault()
-                          rememberSelection()
-                        }}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => {
-                          setFormatOpen(false)
-                          pdfInput.current?.click()
-                        }}
-                      >
-                        📄 PDF
-                      </button>
-                      <button
-                        type="button"
-                        disabled={locked}
-                        onClick={() => {
-                          setFormatOpen(false)
-                          setVoiceOpen(true)
-                        }}
-                      >
-                        🎙 Sesle yaz
-                      </button>
-                    </div>
-                    <div className="format-sheet__row">
-                      <button
-                        type="button"
-                        disabled={locked || !canUndo}
-                        onClick={undoBody}
-                      >
-                        ↶ Geri al
-                      </button>
-                      <button
-                        type="button"
-                        disabled={locked || !canRedo}
-                        onClick={redoBody}
-                      >
-                        ↷ İleri al
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                <div className="toolbar toolbar--desktop">
-                  <button
-                    type="button"
-                    className="tool"
-                    title="Geri al (Ctrl/⌘+Z)"
-                    disabled={locked || !canUndo}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={undoBody}
-                  >
-                    ↶ Geri al
-                  </button>
-                  <button
-                    type="button"
-                    className="tool"
-                    title="İleri al (Ctrl/⌘+Shift+Z)"
-                    disabled={locked || !canRedo}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={redoBody}
-                  >
-                    ↷ İleri al
-                  </button>
-                  <span className="toolbar__sep" aria-hidden="true" />
-                  {tools.map((tool) => (
-                    <button
-                      key={tool.label}
-                      type="button"
-                      className="tool"
-                      title={tool.hint}
-                      disabled={locked}
-                      // Keeps the selection while the button is tapped; touch
-                      // needs pointerdown too, or focus clears the range.
-                      onPointerDown={(event) => {
-                        event.preventDefault()
-                        rememberSelection()
+                {formatOpen &&
+                  createPortal(
+                    <div
+                      className="format-drawer"
+                      role="dialog"
+                      aria-modal="true"
+                      aria-labelledby="format-drawer-title"
+                      onClick={(event) => {
+                        if (event.target === event.currentTarget) setFormatOpen(false)
                       }}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={tool.run}
                     >
-                      {tool.label}
-                    </button>
-                  ))}
-                  <span className="toolbar__sep" aria-hidden="true" />
-                  <button
-                    type="button"
-                    className={colorOpen ? 'tool tool--on' : 'tool'}
-                    title="Yazı rengi: metni seç, renk paletinden birini seç"
-                    disabled={locked}
-                    onMouseDown={(event) => {
-                      event.preventDefault()
-                      rememberSelection()
-                    }}
-                    onClick={() => setColorOpen((value) => !value)}
-                  >
-                    Yazı rengi
-                  </button>
-                  <button
-                    type="button"
-                    className="tool"
-                    disabled={locked || uploading}
-                    onMouseDown={(event) => {
-                      event.preventDefault()
-                      rememberSelection()
-                    }}
-                    onClick={() => imageInput.current?.click()}
-                  >
-                    {uploading ? 'Yükleniyor…' : 'Fotoğraf'}
-                  </button>
-                  <button
-                    type="button"
-                    className="tool"
-                    disabled={locked || uploading}
-                    onMouseDown={(event) => {
-                      event.preventDefault()
-                      rememberSelection()
-                    }}
-                    onClick={() => pdfInput.current?.click()}
-                  >
-                    PDF
-                  </button>
-                  <button
-                    type="button"
-                    className="tool"
-                    disabled={locked}
-                    onClick={() => setVoiceOpen(true)}
-                  >
-                    🎙 Sesle yaz
-                  </button>
-                </div>
+                      <div className="format-drawer__panel">
+                        <header className="format-drawer__head">
+                          <div>
+                            <span>Jarvis · not</span>
+                            <strong id="format-drawer-title">Biçimlendirme</strong>
+                          </div>
+                          <button
+                            type="button"
+                            className="format-drawer__close"
+                            aria-label="Biçimlendirme menüsünü kapat"
+                            onClick={() => setFormatOpen(false)}
+                          >
+                            ×
+                          </button>
+                        </header>
+                        <div className="format-drawer__grid">
+                          {tools.map((tool) => (
+                            <button
+                              key={tool.label}
+                              type="button"
+                              disabled={locked}
+                              title={tool.hint}
+                              onPointerDown={(event) => {
+                                event.preventDefault()
+                                rememberSelection()
+                              }}
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={() => {
+                                tool.run()
+                                setFormatOpen(false)
+                              }}
+                            >
+                              <ToolIcon name={tool.icon} />
+                              <span>{tool.label}</span>
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            disabled={locked || uploading}
+                            title={uploading ? 'Yükleniyor…' : 'Fotoğraf ekle'}
+                            onPointerDown={(event) => {
+                              event.preventDefault()
+                              rememberSelection()
+                            }}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => {
+                              setFormatOpen(false)
+                              imageInput.current?.click()
+                            }}
+                          >
+                            <ToolIcon name="image" />
+                            <span>Fotoğraf</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={locked || uploading}
+                            title="PDF ekle"
+                            onPointerDown={(event) => {
+                              event.preventDefault()
+                              rememberSelection()
+                            }}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => {
+                              setFormatOpen(false)
+                              pdfInput.current?.click()
+                            }}
+                          >
+                            <ToolIcon name="pdf" />
+                            <span>PDF ekle</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={locked}
+                            title="Sesle yaz"
+                            onClick={() => {
+                              setFormatOpen(false)
+                              setVoiceOpen(true)
+                            }}
+                          >
+                            <ToolIcon name="voice" />
+                            <span>Sesle yaz</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={locked || !canUndo}
+                            title="Geri al (Ctrl/⌘+Z)"
+                            onClick={undoBody}
+                          >
+                            <ToolIcon name="undo" />
+                            <span>Geri al</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={locked || !canRedo}
+                            title="İleri al (Ctrl/⌘+Shift+Z)"
+                            onClick={redoBody}
+                          >
+                            <ToolIcon name="redo" />
+                            <span>İleri al</span>
+                          </button>
+                        </div>
+
+                        <div className="format-drawer__spacing">
+                          <span>Satır aralığı</span>
+                          <div
+                            className="segmented"
+                            role="group"
+                            aria-label="Satır aralığı"
+                          >
+                            {LINE_SPACINGS.map((option) => (
+                              <button
+                                key={option.id}
+                                type="button"
+                                className={lineSpacing === option.id ? 'on' : ''}
+                                title={option.hint}
+                                aria-pressed={lineSpacing === option.id}
+                                onClick={() => onLineSpacing(option.id)}
+                              >
+                                {option.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>,
+                    document.body,
+                  )}
 
                 {colorOpen && (
                   <div className="colorbar" role="group" aria-label="Yazı rengi">
@@ -2429,6 +2848,7 @@ export function NoteEditor({
             role="dialog"
             aria-modal="true"
             aria-label="Yazdırma önizlemesi"
+            style={noteSpacingStyle(lineSpacing)}
           >
             <div className="print-toolbar">
               <div className="print-toolbar__title">

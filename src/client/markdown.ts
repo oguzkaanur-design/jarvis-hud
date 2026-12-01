@@ -14,6 +14,79 @@ const ESCAPES: Record<string, string> = {
 const escapeHtml = (text: string): string =>
   text.replace(/[&<>"']/g, (char) => ESCAPES[char] ?? char)
 
+/**
+ * Fonts the note editor offers. A note stores only the id, never raw CSS, so
+ * a pasted note cannot smuggle in its own font stack.
+ */
+export type FontKind = 'serif' | 'sans' | 'mono'
+
+/**
+ * The families the note toolbar offers. The browser uses the exact stack;
+ * the PDF embeds the closest available face of the same class (`kind`), so a
+ * note written in a sans family is not printed in a serif one.
+ */
+export const FONT_FAMILIES: {
+  id: string
+  label: string
+  stack: string
+  kind: FontKind
+}[] = [
+  {
+    id: 'inter',
+    label: 'Inter (varsayılan)',
+    stack: "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif",
+    kind: 'sans',
+  },
+  {
+    id: 'lora',
+    label: 'Lora',
+    stack: "'Lora', Georgia, 'Times New Roman', serif",
+    kind: 'serif',
+  },
+  {
+    id: 'calibri',
+    label: 'Calibri',
+    stack: "'Calibri', 'Segoe UI', Candara, sans-serif",
+    kind: 'sans',
+  },
+  { id: 'arial', label: 'Arial', stack: 'Arial, Helvetica, sans-serif', kind: 'sans' },
+  {
+    id: 'times',
+    label: 'Times New Roman',
+    stack: "'Times New Roman', Times, serif",
+    kind: 'serif',
+  },
+  { id: 'georgia', label: 'Georgia', stack: 'Georgia, serif', kind: 'serif' },
+  {
+    id: 'verdana',
+    label: 'Verdana',
+    stack: 'Verdana, Geneva, sans-serif',
+    kind: 'sans',
+  },
+  {
+    id: 'tahoma',
+    label: 'Tahoma',
+    stack: 'Tahoma, Verdana, sans-serif',
+    kind: 'sans',
+  },
+  {
+    id: 'courier',
+    label: 'Courier New',
+    stack: "'Courier New', Courier, monospace",
+    kind: 'mono',
+  },
+]
+
+/** The CSS stack for a stored font id, or null when the id is unknown. */
+export function fontStack(id: string): string | null {
+  return FONT_FAMILIES.find((family) => family.id === id)?.stack ?? null
+}
+
+/** The embeddable class of a stored font id, or null when it is unknown. */
+export function fontKind(id: string): FontKind | null {
+  return FONT_FAMILIES.find((family) => family.id === id)?.kind ?? null
+}
+
 function safeHref(href: string): string | null {
   const trimmed = href.trim()
   if (/^(https?:\/\/|mailto:)/i.test(trimmed)) return trimmed
@@ -40,6 +113,8 @@ function inline(source: string): string {
   // expands nested size/colour runs from the inside out.
   const sizeMarker = /\{size:([0-9]+(?:\.[0-9]+)?)\}([\s\S]*?)\{\/size\}/gi
   const colorMarker = /\{color:(#[0-9a-f]{3,8})\}([\s\S]*?)\{\/color\}/gi
+  const fontMarker = /\{font:([a-z][a-z0-9-]{0,23})\}([\s\S]*?)\{\/font\}/gi
+  const underlineMarker = /\{u\}([\s\S]*?)\{\/u\}/gi
   for (let pass = 0; pass < 8; pass += 1) {
     const before = text
     text = text.replace(
@@ -58,6 +133,16 @@ function inline(source: string): string {
       (_match, color: string, content: string) =>
         `<span style="color:${color}">${content}</span>`,
     )
+    text = text.replace(
+      fontMarker,
+      (_match, id: string, content: string) => {
+        const stack = fontStack(id.toLowerCase())
+        return stack
+          ? `<span data-ff="${id.toLowerCase()}" style="font-family:${stack}">${content}</span>`
+          : content
+      },
+    )
+    text = text.replace(underlineMarker, '<u>$1</u>')
     if (text === before) break
   }
 

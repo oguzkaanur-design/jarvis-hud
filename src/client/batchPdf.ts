@@ -1,6 +1,7 @@
 import { PDFDocument, rgb } from 'pdf-lib'
 import type { Attachment, Note } from '../shared/types'
 import { PDF_LAYOUT, buildNotePdf, embedMurekkepFonts } from './pdf'
+import type { NoteSpacing } from './noteSpacing'
 
 /**
  * One PDF for a notebook or a hand-picked set of notes: optional cover,
@@ -21,6 +22,10 @@ export type BatchOptions = {
   /** yyyy-mm-dd, filtered on the note's creation date. */
   from?: string
   to?: string
+  /** The user's line-spacing preset; every note in the collection uses it. */
+  spacing?: NoteSpacing
+  /** Editor base size in px, so collection pages keep the note's punto. */
+  basePx?: number
 }
 
 const INK = rgb(0.13, 0.12, 0.11)
@@ -119,6 +124,8 @@ export async function buildBatchPdf(
       entry?.ink,
       1,
       false,
+      options.spacing ?? 'normal',
+      options.basePx,
     )
     const bytes = new Uint8Array(await blob.arrayBuffer())
     const doc = await PDFDocument.load(bytes)
@@ -129,7 +136,8 @@ export async function buildBatchPdf(
   out.setTitle(options.title.trim() || 'Jarvis koleksiyonu')
   out.setCreator('Jarvis')
   out.setProducer('Jarvis')
-  const fonts = await embedMurekkepFonts(out)
+  const fonts = (await embedMurekkepFonts(out, ['serif'])).serif
+  if (!fonts) throw new Error('PDF yazı tipi yüklenemedi.')
 
   if (options.cover) {
     const page = out.addPage([PDF_LAYOUT.width, PDF_LAYOUT.height])

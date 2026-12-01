@@ -29,37 +29,6 @@ export type NativeBridge = {
   openShopping?: () => void
   /** Adds one product to Korb's Room list; returns "ok:<id>" or "error:…". */
   addShoppingItem?: (name: string) => string
-  /**
-   * Native Korb read model: list, pantry, Pfand, cash and history as JSON.
-   * The combined Android app exposes it; a plain browser does not.
-   */
-  korbSnapshot?: () => string
-  setKorbItemDone?: (id: string, done: boolean) => string
-  setKorbItemQty?: (id: string, qty: number) => string
-  removeKorbItem?: (id: string) => string
-  clearKorbDone?: () => string
-  addKorbPantryItem?: (
-    name: string,
-    qty: number,
-    min: number,
-    expiry: number,
-    unit: string,
-  ) => string
-  setKorbPantryQty?: (id: string, qty: number) => string
-  deleteKorbPantryItem?: (id: string) => string
-  addKorbPantryToList?: (id: string) => string
-  addKorbPfandEntry?: (label: string, unitAmount: number, qty: number) => string
-  setKorbPfandQty?: (id: string, qty: number) => string
-  deleteKorbPfandEntry?: (id: string) => string
-  cashInKorbPfand?: (id: string) => string
-  cashInAllKorbPfand?: () => string
-  clearReturnedKorbPfand?: () => string
-  addKorbMoneyEntry?: (account: string, amount: number, note: string) => string
-  deleteKorbMoneyEntry?: (id: string) => string
-  /** Opens the existing native receipt OCR screen; it writes to Korb's Room data. */
-  openKorbReceipt?: () => void
-  /** Opens the existing native barcode scanner; confirming adds the product. */
-  openKorbBarcode?: () => void
 }
 
 declare global {

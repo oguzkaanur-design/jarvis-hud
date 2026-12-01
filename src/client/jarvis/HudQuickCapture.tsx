@@ -1,10 +1,11 @@
 /**
  * Jarvis HUD quick capture
  * ---------------------------------------------------------------------------
- * One text field, three destinations that already exist: a new note through
- * `store.createNote`, an open item on the "Görevler" note, or a product in
- * Korb's local shopping list through the Android bridge. The parent owns the
- * writes; this dialog only chooses the route and collects the text.
+ * One text field with the destinations that already exist: a new note through
+ * `store.createNote`, an open item on the "Görevler" note, and a product for
+ * the phone's Korb list. A browser has no Korb, so there the product is kept in
+ * the account's "Alışveriş" note and the hint points at the phone. The parent
+ * owns the writes; this dialog only chooses the route and collects the text.
  */
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -33,17 +34,30 @@ const COPY: Record<
   },
 }
 
+/** A browser has no Korb, but the product still has a home (the note). */
+const SHOPPING_WITHOUT_KORB = {
+  placeholder: 'Ürün adı…',
+  hint: 'Telefonundaki Korb’a eklenir; bilgisayarda “Alışveriş” notuna yazılır.',
+  action: 'Alışverişe ekle',
+}
+
 export function HudQuickCapture({
   onClose,
   onSave,
+  showShopping = false,
 }: {
   onClose: () => void
   onSave: (target: HudCaptureTarget, text: string) => void
+  /** True when the Android bridge can add straight to the phone's Korb list. */
+  showShopping?: boolean
 }) {
   const [target, setTarget] = useState<HudCaptureTarget>('note')
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
-  const copy = COPY[target]
+  const copy =
+    target === 'shopping' && !showShopping
+      ? SHOPPING_WITHOUT_KORB
+      : COPY[target]
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -160,7 +174,7 @@ export function HudQuickCapture({
             />
             <span className="hud-capture__type-body">
               <strong>Alışveriş</strong>
-              <small>Korb listesine ekle</small>
+              <small>{showShopping ? 'Korb listesine ekle' : 'Telefondaki Korb’a'}</small>
             </span>
           </label>
         </fieldset>

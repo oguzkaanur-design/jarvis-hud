@@ -19,6 +19,9 @@
   --ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --display: 'Lora', Georgia, 'Times New Roman', serif;
   --editor-size: 15.5px;
+  /* Note body rhythm; the ¶ menu in the note toolbar picks a preset. */
+  --note-line: 1.35;
+  --note-para: 0.42em;
   color-scheme: light;
   font-family: var(--ui);
   font-size: 15px;
@@ -39,6 +42,23 @@
 
 :root[data-size='lg'] {
   --editor-size: 17.5px;
+}
+
+/* Word-like line spacing: tight keeps paragraphs together, double is a full
+   blank line between them. `normal` is the value in :root above. */
+:root[data-spacing='tight'] {
+  --note-line: 1.18;
+  --note-para: 0.24em;
+}
+
+:root[data-spacing='relaxed'] {
+  --note-line: 1.6;
+  --note-para: 0.6em;
+}
+
+:root[data-spacing='double'] {
+  --note-line: 2;
+  --note-para: 0.9em;
 }
 
 :root[data-theme='snow'] {
@@ -1473,6 +1493,12 @@ a {
   color: var(--danger);
 }
 
+.menu button.on {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
 .editor__scroll {
   flex: 1;
   min-height: 0;
@@ -1589,29 +1615,53 @@ a {
 .toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 1px;
+  align-items: center;
+  gap: 3px;
   position: sticky;
   top: 0;
   z-index: 2;
   margin-top: 8px;
-  padding: 5px 0;
+  padding: 6px 3px;
   background: var(--bg);
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
 
 .tool {
-  padding: 4px 8px;
-  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
   font-size: 11px;
   color: var(--muted);
   white-space: nowrap;
   transition: background 0.12s ease, color 0.12s ease;
 }
 
+.tool svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+}
+
+.tool-group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+
 .tool:hover:not(:disabled) {
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--ink);
+}
+
+.tool--icon:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 
 .tool:disabled {
@@ -1621,9 +1671,11 @@ a {
 
 .toolbar__sep {
   width: 1px;
-  margin: 4px 5px;
+  height: 20px;
+  margin: 0 4px;
   background: var(--line);
   flex: none;
+  align-self: center;
 }
 
 .body-input {
@@ -2517,6 +2569,12 @@ dialog.modal::backdrop {
   color: var(--ink);
 }
 
+.markdown u,
+.rich-input u {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .markdown del {
   color: var(--muted);
 }
@@ -2744,6 +2802,8 @@ dialog.modal::backdrop {
   width: 100%;
 }
 
+/* The sheet uses the editor's own body font and size; headings keep the
+   display face, which is what the PDF's serif headings match. */
 .print-sheet {
   width: min(820px, 100%);
   min-height: 70vh;
@@ -2752,11 +2812,12 @@ dialog.modal::backdrop {
   background: #ffffff;
   color: #1d1b18;
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
-  font-family: 'Lora', Georgia, serif;
+  font-family: var(--ui, 'Inter', system-ui, sans-serif);
 }
 
 .print-sheet h1 {
   margin: 0 0 6px;
+  font-family: var(--display);
   color: #1d1b18;
   font-size: clamp(26px, 4vw, 36px);
   line-height: 1.15;
@@ -2774,8 +2835,32 @@ dialog.modal::backdrop {
 
 .print-sheet .markdown {
   color: #1d1b18;
-  font-size: 15.5px;
-  line-height: 1.7;
+  font-size: var(--editor-size, 15.5px);
+  line-height: var(--note-line, 1.35);
+}
+
+/* The sheet follows the note's own spacing preset; without these the printed
+   page kept its old, wider default whatever the editor was set to. */
+.print-sheet .markdown p,
+.print-sheet .markdown div,
+.print-sheet .markdown ul,
+.print-sheet .markdown ol,
+.print-sheet .markdown pre,
+.print-sheet .markdown .table-wrap {
+  margin: 0 0 var(--note-para, 0.42em);
+}
+
+.print-sheet .markdown li {
+  margin-bottom: calc(var(--note-para, 0.42em) * 0.7);
+}
+
+.print-sheet .markdown h1,
+.print-sheet .markdown h2,
+.print-sheet .markdown h3,
+.print-sheet .markdown h4,
+.print-sheet .markdown h5,
+.print-sheet .markdown h6 {
+  margin-bottom: var(--note-para, 0.42em);
 }
 
 .print-sheet .markdown pre {
@@ -2800,7 +2885,7 @@ dialog.modal::backdrop {
 }
 
 .print-sheet .markdown blockquote {
-  margin: 12px 0;
+  margin: 0 0 var(--note-para, 0.42em);
   padding: 2px 0 2px 14px;
   border-left: 3px solid #d8cdb9;
   color: #5d554c;
@@ -2882,11 +2967,12 @@ dialog.modal::backdrop {
     border-radius: 0;
     background: none;
     box-shadow: none;
-    font-family: 'Lora', Georgia, serif;
+    font-family: var(--ui, 'Inter', system-ui, sans-serif);
   }
 
   .print-sheet h1 {
     margin: 0 0 6pt;
+    font-family: var(--display);
     color: #111111 !important;
     font-size: 25pt;
     line-height: 1.15;
@@ -2903,8 +2989,8 @@ dialog.modal::backdrop {
   }
 
   .print-sheet .markdown {
-    font-size: 11.5pt;
-    line-height: 1.65;
+    font-size: calc(var(--editor-size, 15.5px) * 0.75);
+    line-height: var(--note-line, 1.35);
     color: #111111 !important;
   }
 
@@ -5285,6 +5371,205 @@ mark {
   flex: none;
 }
 
+/* ===================== note controls & formatting panel ===================== */
+
+/* The few controls that belong on the note itself: font, size, colour, tools. */
+.note-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  /* Narrow phones wrap to a second row instead of hiding a control; a wider
+     screen keeps the four controls on one line. */
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.note-tools__field {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.note-tools__field select {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font-family: var(--ui);
+  font-size: 12px;
+}
+
+.note-tools__field--size select {
+  width: 58px;
+  padding: 0 4px 0 8px;
+}
+
+.note-tools__btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink-soft);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.note-tools__btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.note-tools__btn.is-on {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+  color: var(--accent-ink);
+}
+
+.note-tools__swatch {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: conic-gradient(
+    #c0392b,
+    #a8752a,
+    #2f5d50,
+    #3f7fae,
+    #a4488f,
+    #c0392b
+  );
+}
+
+/* The full tool set opens as a panel over the note, never inside its text. */
+.format-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(8, 10, 16, 0.5);
+  animation: fade 0.14s ease;
+}
+
+.format-drawer__panel {
+  width: min(560px, 100%);
+  max-height: 82vh;
+  overflow-y: auto;
+  padding: 12px 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.format-drawer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.format-drawer__head span {
+  display: block;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.format-drawer__head strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.format-drawer__close {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 18px;
+  color: var(--muted);
+}
+
+.format-drawer__close:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
+.format-drawer__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.format-drawer__grid button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 62px;
+  padding: 8px 4px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  color: var(--ink-soft);
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.format-drawer__grid button:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.format-drawer__grid button:disabled {
+  opacity: 0.42;
+}
+
+.format-drawer__grid svg {
+  width: 20px;
+  height: 20px;
+}
+
+.format-drawer__spacing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.format-drawer__spacing > span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+@media (min-width: 700px) {
+  .format-drawer {
+    align-items: center;
+  }
+
+  .format-drawer__grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 /* ===================== live formatted note body ===================== */
 
 .rich-input {
@@ -5295,7 +5580,7 @@ mark {
   border: 0;
   outline: none;
   font-size: var(--editor-size);
-  line-height: 1.78;
+  line-height: var(--note-line);
   color: var(--ink-soft);
   caret-color: var(--accent);
   overflow-wrap: anywhere;
@@ -5303,6 +5588,42 @@ mark {
 
 .rich-input:focus {
   outline: none;
+}
+
+/* Each Markdown paragraph is its own <p>; the browser default (1em above and
+   below) left the double gap Enter used to produce. Every block follows the
+   same --note-para value, so the line-spacing preset changes the note evenly. */
+.rich-input p,
+.rich-input div,
+.rich-input blockquote,
+.rich-input pre,
+.rich-input .table-wrap,
+.rich-input ul,
+.rich-input ol {
+  margin: 0 0 var(--note-para);
+}
+
+.rich-input ul,
+.rich-input ol {
+  padding-left: 1.35em;
+}
+
+.rich-input li {
+  margin-bottom: calc(var(--note-para) * 0.7);
+}
+
+.rich-input h1,
+.rich-input h2,
+.rich-input h3,
+.rich-input h4,
+.rich-input h5,
+.rich-input h6 {
+  margin-bottom: var(--note-para);
+}
+
+.rich-input p:last-child,
+.rich-input div:last-child {
+  margin-bottom: 0;
 }
 
 .rich-input:empty::before {
@@ -6960,16 +7281,24 @@ mark {
 }
 
 .format-sheet button {
-  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
   padding: 6px 4px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 9px;
   background: var(--panel-2);
   color: var(--ink);
   font: inherit;
   font-size: 11.5px;
   font-weight: 500;
   line-height: 1.2;
+}
+
+.format-sheet button svg {
+  width: 20px;
+  height: 20px;
 }
 
 .format-sheet button:disabled {
@@ -6994,6 +7323,8 @@ mark {
 
   .toolbar--quick .tool {
     display: flex;
+    width: auto;
+    min-width: 0;
     min-height: 44px;
     align-items: center;
     justify-content: center;
@@ -7007,6 +7338,11 @@ mark {
     line-height: 1.15;
     text-align: center;
     white-space: normal;
+  }
+
+  .toolbar--quick .tool svg {
+    width: 21px;
+    height: 21px;
   }
 
   .toolbar--quick .tool--on {
@@ -7033,5 +7369,95 @@ mark {
 @media (max-width: 360px) {
   .toolbar--quick .tool {
     font-size: 10px;
+  }
+}
+
+/* PC: the note tools are a proper ribbon, not a row of tiny text links. */
+@media (min-width: 901px) {
+  .editor__bar {
+    gap: 8px;
+    padding: 10px 18px;
+  }
+
+  .editor__bar .icon-btn:not(.icon-btn--wide):not(.icon-btn--text) {
+    width: 36px;
+    height: 36px;
+    font-size: 16px;
+  }
+
+  .editor__bar .icon-btn--text {
+    width: auto;
+    min-width: 42px;
+    height: 36px;
+    padding: 0 10px;
+    font-size: 13.5px;
+  }
+
+  .text-size .icon-btn {
+    min-width: 40px;
+  }
+
+  .folder-input {
+    width: 132px;
+    min-height: 34px;
+    padding: 0 11px;
+    font-size: 12.5px;
+  }
+
+  .viewport button {
+    padding: 6px 13px;
+    font-size: 12.5px;
+  }
+
+  .editor__actions {
+    gap: 4px;
+  }
+
+  .toolbar.toolbar--desktop {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 4px;
+    margin: 10px 0 8px;
+    padding: 7px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--panel) 78%, transparent);
+    box-shadow: 0 12px 30px -28px var(--ink);
+  }
+
+  .toolbar.toolbar--desktop .tool {
+    width: 38px;
+    height: 38px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
+
+  .toolbar.toolbar--desktop .tool svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .toolbar.toolbar--desktop .tool:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+
+  .toolbar.toolbar--desktop .tool--on {
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+
+  .toolbar.toolbar--desktop .toolbar__sep {
+    height: 24px;
+    margin: 0 2px;
+  }
+
+  .toolbar.toolbar--desktop .tool-group + .tool-group {
+    margin-left: 3px;
+    padding-left: 7px;
+    border-left: 1px solid var(--line);
   }
 }

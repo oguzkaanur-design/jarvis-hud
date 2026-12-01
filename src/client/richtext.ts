@@ -4,6 +4,8 @@
  * edited as formatted text and still be stored as plain Markdown.
  */
 
+import { FONT_FAMILIES } from './markdown'
+
 const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT'])
 
 const wrap = (marker: string, inner: string): string => {
@@ -64,6 +66,31 @@ function sized(size: number, inner: string): string {
   return `{size:${size}}${text}{/size}`
 }
 
+/** The whitelisted font id for a styled run, so notes keep only ids. */
+function fontOf(el: HTMLElement): string | null {
+  const raw =
+    el.tagName === 'FONT'
+      ? el.getAttribute('face') ?? ''
+      : /(?:^|;)\s*font-family\s*:\s*([^;]+)/i.exec(
+          el.getAttribute('style') ?? '',
+        )?.[1] ?? ''
+  const first = raw.split(',')[0]?.replace(/["']/g, '').trim().toLowerCase()
+  if (!first) return null
+  const match = FONT_FAMILIES.find(
+    (family) =>
+      family.id === first ||
+      family.label.toLowerCase() === first ||
+      first.startsWith(`${family.id} `),
+  )
+  return match?.id ?? null
+}
+
+function fonted(id: string, inner: string): string {
+  const text = inner.replace(/\u200b/g, '').trim()
+  if (!text) return inner.replace(/\u200b/g, '')
+  return `{font:${id}}${text}{/font}`
+}
+
 function inlineOf(el: Element): string {
   let out = ''
   for (const child of el.childNodes) out += inlineNode(child)
@@ -104,6 +131,10 @@ function inlineNode(node: Node): string {
       return wrap('~~', inner)
     case 'MARK':
       return wrap('==', inner)
+    case 'U': {
+      const text = inner.replace(/\u200b/g, '').trim()
+      return text ? `{u}${text}{/u}` : ''
+    }
     case 'CODE':
       return inner ? `\`${inner.replace(/`/g, '')}\`` : ''
     case 'A': {
@@ -135,10 +166,14 @@ function inlineNode(node: Node): string {
       if (/font-style\s*:\s*italic/i.test(style)) styled = wrap('*', styled)
       if (/text-decoration[^;]*line-through/i.test(style))
         styled = wrap('~~', styled)
+      if (/text-decoration[^;]*underline/i.test(style))
+        styled = `{u}${styled}{/u}`
       const color = colorOf(el)
       if (color) styled = paint(color, styled)
       const size = sizeOf(el)
       if (size !== null) styled = sized(size, styled)
+      const font = fontOf(el)
+      if (font) styled = fonted(font, styled)
       return styled
     }
   }

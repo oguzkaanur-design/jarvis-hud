@@ -7,7 +7,8 @@ const originalFetch = globalThis.fetch
 beforeAll(() => {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input)
-    if (url.includes('PT_Serif')) {
+    // The PDF embeds one face per family class (serif, sans, mono).
+    if (url.startsWith('/fonts/')) {
       const file = Bun.file(`public${url}`)
       return new Response(await file.arrayBuffer())
     }

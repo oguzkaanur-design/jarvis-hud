@@ -191,6 +191,7 @@ export function plainBody(note: Note): string {
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/\{color:#[0-9a-fA-F]{3,8}\}|\{\/color\}/g, ' ')
     .replace(/\{size:[0-9.]+\}|\{\/size\}/g, ' ')
+    .replace(/\{u\}|\{\/u\}/g, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')

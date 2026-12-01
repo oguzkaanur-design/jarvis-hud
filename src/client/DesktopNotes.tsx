@@ -25,6 +25,7 @@ function plain(body: string) {
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\{color:#[0-9a-fA-F]{3,8}\}|\{\/color\}/g, '')
     .replace(/\{size:[0-9.]+\}|\{\/size\}/g, '')
+    .replace(/\{u\}|\{\/u\}/g, '')
     .replace(/^\s*[-*+]\s+(?:\[[ xX]\]\s*)?/gm, '')
     .replace(/^\s*#{1,6}\s*/gm, '')
     .replace(/[`*_~>|]/g, '')

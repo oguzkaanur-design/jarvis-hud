@@ -22,8 +22,8 @@ Kabuk neler yapıyor:
   **zamanlayıcı başlat** var. Tanınan metin ve algılanan komut, **Onayla**'ya
   basılmadan hiçbir yere kaydedilmez veya başlatılmaz. Tanıma yoksa, sonuç
   boşsa ya da yanlışsa **Yazarak dene** alanı aynı onay akışını kullanır.
-  Alışverişe ürün ekleme bu kabukta yok: web tarafındaki Korb köprüsü bu APK'da
-  uygulanmadığı için komut listesine alınmadı.
+  Sesli komut listesinde alışveriş yok; ürün eklemek için **Alışveriş**
+  düğmesiyle Korb açılır (`MurekkepNative.addShoppingItem` bu kabukta yok).
 - **Hatırlatıcı bildirimleri**: notun ⋯ menüsünden saat kurulur. AlarmManager,
   uygulama kapalıyken ve yeniden başlatmadan sonra da çalışır; bildirime
   dokununca ilgili not açılır. Bildirimdeki **10 dk ertele** eylemi notu
@@ -36,6 +36,9 @@ Kabuk neler yapıyor:
   (en fazla bir dakika) susmaz. Telefonda çalınabilir bir alarm sesi yoksa
   uygulama sesi kendisi açamaz; bu durumda bildirim sessiz kalmaz, yedek
   kanalın kendi sesi ve titreşimi devreye girer.
+- **Alışveriş**: Korb ayrı bir uygulamadır (`com.shoppingapp`). Web
+  tarafındaki **Alışveriş** düğmeleri `MurekkepNative.openShopping()` çağırır
+  ve kabuk Korb'un kendi alışveriş ekranını açar; geri tuşu Mürekkep'e döner.
 - Dış bağlantılar (mailto:, tel:, başka site) cihazın kendi uygulamasında açılır.
 - Çerez ve yerel depolama açık; oturum cihazda kalır.
 
@@ -49,7 +52,8 @@ export ANDROID_HOME=/yol/android-sdk
 bash android/build.sh
 ```
 
-Çıktı: `android/build/Murekkep.apk` ve `artifacts/Murekkep-1.7.0.apk`.
+Çıktı: `android/build/Murekkep.apk` ve `artifacts/Murekkep-<sürüm>.apk`. Sürüm
+adı `AndroidManifest.xml` içindeki `versionName` değerinden okunur.
 
 Derleme Gradle kullanmıyor; `aapt2 → javac → d8 → zipalign → apksigner`
 sırasıyla doğrudan SDK araçlarıyla paketliyor. Bu yüzden ilk derleme saniyeler
@@ -74,7 +78,8 @@ kurulabilir.
 > 1.5.0'dan önceki APK'larda ses kaydı WebView'e bırakılıyordu ve bazı
 > telefonlarda izin verilse bile başlamıyordu; alarmlı hatırlatıcı da yoktu. Bu
 > özellikler için APK'nın yeniden kurulması gerekir. **10 dk ertele** ve
-> **Geri al** eylemleri 1.6.1 APK'sıyla gelir; ertelemenin uygulama yeniden
+> **Geri al** eylemleri 1.6.1 APK'sıyla gelir; **Alışveriş** düğmesinin Korb'u
+> açması 1.8.0 APK'sıyla gelir; ertelemenin uygulama yeniden
 > açıldığında korunması için güncel web içeriği de yayında olmalıdır. Web
 > içeriğinin geri kalanı
 > eskisi gibi sunucudan gelir.
@@ -99,6 +104,23 @@ Bu özellikler `AndroidManifest.xml` ve `res/xml/shortcuts.xml` içinde tanıml�
  telefonda görünmeleri için APK'nın yeniden üretilip kurulması gerekir. Web
  içeriği aynı adresten geldiği için panelin kendisi yeni APK beklemez.
 
+## Alışveriş (Korb)
+
+Alışveriş listesi bu kabukta tutulmaz; Korb ayrı bir uygulamadır
+(`com.shoppingapp`). Web tarafındaki **Alışveriş** düğmeleri
+`MurekkepNative.openShopping()` çağırır ve kabuk Korb'un
+`com.shoppingapp.jarvis.JarvisActivity` ekranını aynı görevde açar; geri tuşu
+Mürekkep'e döner.
+
+- Korb telefonda kurulu değilse kabuk **Korb (com.shoppingapp) bu telefonda
+  kurulu değil.** uyarısını gösterir; sayfa da eklenemedi bildirimini görür.
+- Paket görünürlüğü `AndroidManifest.xml` içindeki `<queries>` girdisiyle
+  bildirilir; Android 11+ bunu istiyor.
+- Bu köprü 1.8.0 APK'sıyla gelir. Daha eski kabuklarda düğme yalnızca
+  "Alışveriş telefonundaki Korb uygulamasında açılır." uyarısını gösteriyordu.
+- `addShoppingItem` bu kabukta yoktur: telefondaki hızlı yakalamada
+  **Alışveriş** seçilirse ürün "Alışveriş" notuna yazılır, kaybolmaz.
+
 ## Sesli komut denemesi
 
 APK 1.7.0 ile gelen küçük deneme, telefonun platform ses tanımasını kullanır;
@@ -113,8 +135,9 @@ Tanınan metin ve algılanan komut onay penceresinde gösterilir; **Onayla**'ya
 basılmadan not oluşturulmaz veya sayaç başlamaz. Platform tanıması yoksa veya
 sonuç boşsa uygulama içi metin kutusu açılır. Düğmeye uzun basmak da metin
 yedeğini açar. Not ve zamanlayıcı işlerini sayfadaki mevcut eylemler yapar;
-bu nedenle güncel web içeriği yayında olmalıdır. Alışveriş komutu bu sürümde
-yoktur; `MurekkepNative.addShoppingItem` bu kabukta bulunmuyor.
+bu nedenle güncel web içeriği yayında olmalıdır. Alışveriş komutu sesli
+listede yoktur; ürün eklemek için dock'taki **Alışveriş** düğmesi Korb'u açar.
+`MurekkepNative.addShoppingItem` bu kabukta bulunmuyor.
 
 ## Sürüm yükseltmek
 

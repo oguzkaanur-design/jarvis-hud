@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -55,6 +56,9 @@ import java.util.concurrent.TimeUnit;
  */
 public class MainActivity extends Activity {
     static final String APP_URL = "https://murekkep-2lpe3f-preview.freebuff.page/";
+    /** Korb is its own app; Alışveriş opens it instead of living in this WebView. */
+    private static final String KORB_PACKAGE = "com.shoppingapp";
+    private static final String KORB_ACTIVITY = "com.shoppingapp.jarvis.JarvisActivity";
     private static final int FILE_PICK = 1001;
     private static final int MIC_REQUEST = 1002;
     private static final int NOTIFY_REQUEST = 1003;
@@ -261,6 +265,35 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setBackAvailable(boolean available) {
             backAvailable = available;
+        }
+
+        /**
+         * The page's Alışveriş buttons call this: Korb's list, corner dates and
+         * theme live in the Korb app, so this shell opens that activity in the
+         * same task and lets back come straight back here. The return value is
+         * "ok" or an "error:…" code the page can show.
+         */
+        @JavascriptInterface
+        public String openShopping() {
+            if (!korbInstalled()) {
+                runOnUiThread(() -> Toast.makeText(
+                        MainActivity.this,
+                        "Korb (com.shoppingapp) bu telefonda kurulu değil.",
+                        Toast.LENGTH_LONG).show());
+                return "error:not-installed";
+            }
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent().setComponent(
+                            new ComponentName(KORB_PACKAGE, KORB_ACTIVITY)));
+                } catch (Exception error) {
+                    Toast.makeText(
+                            MainActivity.this,
+                            "Korb açılamadı. Uygulamaları güncelleyip tekrar dene.",
+                            Toast.LENGTH_LONG).show();
+                }
+            });
+            return "ok";
         }
 
         /** Battery, RAM, internal storage and core count for the HUD widget. */
@@ -667,6 +700,16 @@ public class MainActivity extends Activity {
             return;
         }
         super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    /** Android 11+ hides other packages unless the manifest declares them. */
+    private boolean korbInstalled() {
+        try {
+            getPackageManager().getPackageInfo(KORB_PACKAGE, 0);
+            return true;
+        } catch (Exception missing) {
+            return false;
+        }
     }
 
     /** Lets the page start recording as soon as the permission is granted. */
