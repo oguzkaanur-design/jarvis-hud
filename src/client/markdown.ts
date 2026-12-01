@@ -94,6 +94,62 @@ function safeHref(href: string): string | null {
   return null
 }
 
+/**
+ * A web address written as plain text. The character class stops at
+ * whitespace, quotes and angle brackets, and at the sentinels the renderer
+ * keeps code spans in, so code is never turned into a link.
+ */
+const BARE_URL_SOURCE = '(?:https?:\\/\\/|www\\.)[^\\s<>"\'`\\u0000-\\u0002]+'
+
+/** Punctuation that follows a typed address instead of belonging to it. */
+const TRAILING_PUNCTUATION = /[.,;:!?…)\]}»"']+$/
+
+/** `www.ornek.com` needs its scheme before a browser can open it. */
+export function bareUrlHref(url: string): string {
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `https://${url}`
+}
+
+/**
+ * The bare address that ends `source`, split from the punctuation after it.
+ * The live editor uses it to link an address the moment it is typed.
+ */
+export function bareUrlAt(
+  source: string,
+): { url: string; start: number; tail: string } | null {
+  const match = new RegExp(`${BARE_URL_SOURCE}$`, 'i').exec(source)
+  if (!match) return null
+  const raw = match[0] ?? ''
+  const tail = TRAILING_PUNCTUATION.exec(raw)?.[0] ?? ''
+  const url = raw.slice(0, raw.length - tail.length)
+  if (url.length < 6) return null
+  return { url, start: source.length - raw.length, tail }
+}
+
+/**
+ * Links the bare addresses already present in escaped text, so a URL typed or
+ * pasted into a note opens without being written as `[adres](adres)`.
+ */
+function linkify(text: string): string {
+  return text.replace(
+    new RegExp(BARE_URL_SOURCE, 'gi'),
+    (match: string, offset: number, whole: string) => {
+      // Nothing inside a tag (`href="…"`) and nothing in the text of a link
+      // that already exists may be wrapped a second time.
+      if (whole.lastIndexOf('<', offset) > whole.lastIndexOf('>', offset))
+        return match
+      const lowered = whole.toLowerCase()
+      if (
+        lowered.lastIndexOf('<a ', offset) > lowered.lastIndexOf('</a>', offset)
+      )
+        return match
+      const tail = TRAILING_PUNCTUATION.exec(match)?.[0] ?? ''
+      const url = match.slice(0, match.length - tail.length)
+      if (url.length < 6) return match
+      return `<a href="${bareUrlHref(url)}" target="_blank" rel="noreferrer noopener">${url}</a>${tail}`
+    },
+  )
+}
+
 function inline(source: string): string {
   const codes: string[] = []
   let text = escapeHtml(source).replace(/`([^`\n]+)`/g, (_match, code: string) => {
@@ -187,6 +243,11 @@ function inline(source: string): string {
   text = text.replace(/(^|[^\w_])_([^_\n]+)_/g, '$1<em>$2</em>')
   text = text.replace(/~~([^~\n]+)~~/g, '<del>$1</del>')
   text = text.replace(/==([^=\n]+)==/g, '<mark>$1</mark>')
+
+  // Bare addresses last, while code spans are still placeholders: a URL typed
+  // into a note is clickable without writing the Markdown link by hand.
+  text = linkify(text)
+
   text = text.replace(
     /\u0000(\d+)\u0000/g,
     (_match, index: string) => `<code>${codes[Number(index)] ?? ''}</code>`,

@@ -2515,6 +2515,7 @@ dialog.modal::backdrop {
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 .markdown strong {

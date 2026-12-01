@@ -1,8 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { renderMarkdown } from './markdown'
+import { bareUrlAt, bareUrlHref, renderMarkdown } from './markdown'
 import { htmlToMarkdown } from './richtext'
 import { toggleTaskAt } from './taskList'
+
+/** Opens a note's link in a new tab, the way the finished note does. */
+const openAddress = (href: string) => {
+  if (!href) return
+  const anchor = document.createElement('a')
+  anchor.href = href
+  anchor.target = '_blank'
+  anchor.rel = 'noreferrer noopener'
+  document.body.append(anchor)
+  anchor.click()
+  anchor.remove()
+}
 
 type Props = {
   value: string
@@ -476,7 +488,45 @@ export function RichBody({
   }
 
   /**
-   * The checkboxes and [[links]] are painted with innerHTML, so React cannot
+   * Links the address just typed, right before the space or the new line that
+   * ends it. The caret stays after the link, so typing goes on as usual.
+   */
+  const linkAddressAtCaret = () => {
+    const el = elRef.current
+    const selection = window.getSelection()
+    if (!el || !selection || !selection.rangeCount || !selection.isCollapsed)
+      return
+    const range = selection.getRangeAt(0)
+    const node = range.startContainer
+    if (node.nodeType !== Node.TEXT_NODE || !el.contains(node)) return
+    // An address inside an existing link is already clickable.
+    if (node.parentElement?.closest('a')) return
+    const found = bareUrlAt((node.textContent ?? '').slice(0, range.startOffset))
+    // Punctuation after the address belongs to the sentence, not the link.
+    if (!found || found.tail) return
+
+    const link = document.createElement('a')
+    link.href = bareUrlHref(found.url)
+    link.target = '_blank'
+    link.rel = 'noreferrer noopener'
+    link.textContent = found.url
+
+    const target = document.createRange()
+    target.setStart(node, found.start)
+    target.setEnd(node, found.start + found.url.length)
+    target.deleteContents()
+    target.insertNode(link)
+
+    const caret = document.createRange()
+    caret.setStartAfter(link)
+    caret.collapse(true)
+    selection.removeAllRanges()
+    selection.addRange(caret)
+  }
+
+  /**
+   * The checkboxes, [[links]] and web addresses are painted with innerHTML, so
+   * React cannot
    * map a click on them back to this element's handlers. Native listeners on
    * the editor itself keep them working in every browser.
    */
@@ -558,6 +608,17 @@ export function RichBody({
         // scroll, not a grab of the photo.
         event.preventDefault()
         imageActions.current.select(img)
+        return
+      }
+
+      // A link in the note opens like it does in the finished note; holding
+      // Ctrl/Cmd/Shift/Alt keeps the click on the text so it can be edited.
+      const address = target.closest('a[href]') as HTMLAnchorElement | null
+      if (address) {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+          return
+        event.preventDefault()
+        openAddress(address.getAttribute('href') ?? '')
         return
       }
 
@@ -654,6 +715,12 @@ export function RichBody({
         data-placeholder={placeholder}
         spellCheck
         onInput={push}
+        onKeyDown={(event) => {
+          if (handlers.current.readOnly || event.nativeEvent.isComposing) return
+          // Before the space or the Enter lands, so the address becomes a
+          // link and the character after it stays outside the link.
+          if (event.key === ' ' || event.key === 'Enter') linkAddressAtCaret()
+        }}
         onBlur={() => {
           if (readOnly) return
           push()

@@ -139,7 +139,15 @@ function inlineNode(node: Node): string {
       return inner ? `\`${inner.replace(/`/g, '')}\`` : ''
     case 'A': {
       const href = el.getAttribute('href') ?? ''
-      return href ? `[${inner}](${href})` : inner
+      if (!href) return inner
+      // An address that became a link on its own stays plain text in the
+      // Markdown; the renderer links it again, so notes do not fill up with
+      // `[adres](adres)` copies of what was typed.
+      const text = inner.trim()
+      const bare = (value: string) =>
+        value.replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase()
+      if (text && !/\s/.test(text) && bare(text) === bare(href)) return inner
+      return `[${inner}](${href})`
     }
     case 'IMG': {
       const alt = (el.getAttribute('alt') ?? '').replace(/[|\n]/g, ' ').trim()
