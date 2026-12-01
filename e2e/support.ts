@@ -85,22 +85,29 @@ async function passwordGrant(
   return (await response.json()) as SupabaseSession
 }
 
-/** Signed-in state is visible from the rail, which exists in every layout. */
+/**
+ * The signed-in shell opens on the HUD; the dock's “Notlar” entry is the
+ * module every editor test needs, so signing in lands on the note list.
+ */
 async function expectWorkspace(page: Page): Promise<void> {
-  await expect(
-    page.getByRole('button', { name: /Hızlı yakalama/ }).first(),
-  ).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Notlar' }).first()).toBeVisible(
+    { timeout: 30_000 },
+  )
+  await page.getByRole('button', { name: 'Notlar' }).first().click()
+  await expect(page.locator('.list-pane__new').first()).toBeVisible({
+    timeout: 30_000,
+  })
 }
 
 /**
- * Opens the app and drops a real Supabase session into it.
+ * Opens the app and signs in through its own e-mail/password form.
  *
- * The URL-fragment hand-off looks tempting but does not work here: the client
- * is built with `flowType: 'pkce'`, and auth-js deliberately rejects an
- * implicit `#access_token` callback in that mode (`Not a valid PKCE flow url`).
- * So the helper does what a native shell would do — it hands the tokens to
- * supabase-js through `auth.setSession()` and lets the library write its own
- * storage. Everything after that is the app's normal path.
+ * The suite used to import `/src/client/supabase.ts` inside the page and call
+ * `auth.setSession()`. That only worked while a Vite dev server served source
+ * modules: the built bundle has no `/src` path, so it broke as soon as the app
+ * was served the way it ships. Typing the credentials into the form is the
+ * real path — the app's client and its own storage do the rest, whichever
+ * server is in front of it (wrangler dev, a preview URL or the deployed site).
  */
 export async function signIn(
   page: Page,
@@ -108,40 +115,15 @@ export async function signIn(
 ): Promise<TestAccount> {
   const target = account ?? (hasAccount ? primaryAccount() : MOCK_ACCOUNT)
 
-  // Boots the app so /api/config is cached and the module is served.
   await page.goto('/')
-  const session = await passwordGrant(page, target)
-  lastSession = session
-
-  const outcome = await page.evaluate(
-    async ({ accessToken, refreshToken }) => {
-      // Non-literal specifier: resolved by the dev server in the page, not by tsc.
-      const path = '/src/client/supabase.ts'
-      const module = (await import(/* @vite-ignore */ path)) as {
-        getSupabase: () => Promise<{
-          auth: {
-            setSession: (tokens: {
-              access_token: string
-              refresh_token: string
-            }) => Promise<{ error: { message?: string } | null }>
-          }
-        }>
-      }
-      const client = await module.getSupabase()
-      const { error } = await client.auth.setSession({
-        access_token: accessToken,
-        refresh_token: refreshToken,
-      })
-      return error ? (error.message ?? 'bilinmeyen hata') : null
-    },
-    {
-      accessToken: session.access_token,
-      refreshToken: session.refresh_token,
-    },
-  )
-  if (outcome) throw new Error(`Supabase oturumu kurulamadı: ${outcome}`)
-
+  const form = page.locator('form.auth__form')
+  await form.locator('input[type="email"]').fill(target.email)
+  await form.locator('input[type="password"]').fill(target.password)
+  await form.locator('button[type="submit"]').click()
   await expectWorkspace(page)
+
+  // The REST helpers below reuse the same tokens the page was given.
+  lastSession = await passwordGrant(page, target)
   return target
 }
 

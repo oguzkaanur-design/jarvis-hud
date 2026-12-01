@@ -47,12 +47,20 @@ export default defineConfig({
         ]
       : []),
     {
-      command: 'bun run dev -- --port 4173 --strictPort',
+      // `wrangler dev` serves the built client and the Worker API from one
+      // origin, which is exactly what ships. It has to run on **Node**: under
+      // Bun, Wrangler cannot forward requests to the Worker (Bun's fetch
+      // ignores the dispatcher Miniflare routes through, oven-sh/bun#39247),
+      // and the Cloudflare Vite plugin cannot start its dev server there
+      // either. The build is part of the command so a fresh checkout needs
+      // nothing else.
+      command:
+        'bun run build && node node_modules/wrangler/bin/wrangler.js dev --port 4173 --ip 127.0.0.1 --config wrangler.jsonc',
       // `/`, not `/api/health`: the HTML path must be warm too, otherwise the
       // first navigation can race the asset pipeline and come back empty.
       url: 'http://127.0.0.1:4173/',
       reuseExistingServer: true,
-      timeout: 120_000,
+      timeout: 180_000,
       stdout: 'pipe' as const,
       stderr: 'pipe' as const,
     },

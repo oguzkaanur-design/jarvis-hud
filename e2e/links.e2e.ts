@@ -1,7 +1,16 @@
 import { expect, test } from '@playwright/test'
-import { MISSING_ACCOUNT, hasAccount, newNote, noteBody, signIn } from './support'
+import {
+  MISSING_ACCOUNT,
+  hasAccount,
+  newNote,
+  noteBody,
+  signIn,
+  usingMock,
+} from './support'
 
-test.skip(!hasAccount, MISSING_ACCOUNT)
+// The click behaviour is entirely client-side, so the local GoTrue/REST
+// stand-in is enough: no test account is needed to lock it down.
+test.skip(!hasAccount && !usingMock, MISSING_ACCOUNT)
 
 /** Resolves with the popup the page opens, or null when nothing opens. */
 const popupWithin = (page: import('@playwright/test').Page, ms = 1_500) =>
