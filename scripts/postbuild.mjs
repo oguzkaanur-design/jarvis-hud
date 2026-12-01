@@ -55,6 +55,18 @@ function publishApks(dist) {
   mkdirSync(target, { recursive: true })
   for (const name of apks)
     copyFileSync(join(artifacts, name), join(target, name))
+
+  // The site links the current build without hardcoding a version: the page
+  // reads this index and falls back to a constant when it is missing.
+  const notes = apks
+    .filter((name) => /^Murekkep-\d+\.\d+\.\d+\.apk$/.test(name))
+    .sort((a, b) =>
+      b.localeCompare(a, 'en', { numeric: true }),
+    )[0]
+  writeFileSync(
+    join(target, 'apk-index.json'),
+    `${JSON.stringify({ notes: notes ?? null }, null, 2)}\n`,
+  )
   return apks
 }
 

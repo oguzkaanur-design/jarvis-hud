@@ -651,6 +651,45 @@ a {
   color: var(--muted);
 }
 
+/* Telefona kur: iki uygulamanın tek dokunuşluk indirme bağlantıları. */
+.install {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.install--compact {
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.install__link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.install__link small {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.install__link:hover {
+  border-color: var(--accent);
+}
+
 /* ============================== shell ============================== */
 
 .app {

@@ -68,6 +68,7 @@ import { selectTimerMinutes, startTimer } from './timer'
 import { AccountDelete, SecuritySettings } from './Security'
 import { installErrorReporting } from './errors'
 import { TaskBoard } from './Tasks'
+import { InstallLinks } from './InstallLinks'
 import { CalendarFeed } from './CalendarFeed'
 import { countOpenTasks, setTaskDue, toggleTaskAt } from './taskList'
 import { useNotes, type Filter, type SyncStatus } from './useNotes'
@@ -466,6 +467,7 @@ function AuthScreen({
             Notların bu hesaba bağlanır; aynı e-posta ve şifreyle her cihazdan
             giriş yaparsın.
           </p>
+          <InstallLinks compact />
               <button type="button" className="link" onClick={() => void onRetry()}>
                 Zaten giriş yaptım, yeniden dene
               </button>
@@ -1077,6 +1079,16 @@ function SettingsModal({
           Çıkış yap
         </button>
         <AccountDelete email={user.email} onDeleted={onSignOut} />
+      </section>
+
+      <section className="setting">
+        <h3>Uygulamalar</h3>
+        <InstallLinks />
+        <p className="setting__hint">
+          Telefonda tek dokunuşla kurulur. Mürekkep notlar uygulaması, Korb ise
+          alışveriş uygulaması; ikisi ayrı kurulur. Dosyalar sunulurken repoda
+          tutulmaz.
+        </p>
       </section>
     </Modal>
   )
