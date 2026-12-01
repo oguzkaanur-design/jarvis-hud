@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "MUREKKEP_NO_CF_PLUGIN=1 vite --host 0.0.0.0",
+    "dev": "bun run build && node node_modules/wrangler/bin/wrangler.js dev --config wrangler.jsonc --port 8090 --ip 127.0.0.1",
     "build": "vite build && node scripts/postbuild.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.e2e.json",
     "test": "bun test",

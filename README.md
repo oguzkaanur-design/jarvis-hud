@@ -132,18 +132,27 @@ bun run test:full
 Tarayıcıyı ve test ortamı değişkenlerini gerektiren E2E katmanı ayrıdır:
 `bun run test:e2e`.
 
-Vite'ın yazdırdığı adresi aç. Notlar, defterler ve ekler Supabase'de tutulur;
-geliştirme sunucusu bağlantı bilgilerini `.dev.vars` dosyasından okur
-(`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, ekler için `SUPABASE_SECRET_KEY`).
-Giriş Google ile yapılır.
+`bun run dev` önce uygulamayı derler, sonra `wrangler dev` ile istemciyi ve
+Worker API'sini tek adreste açar: <http://127.0.0.1:8090>. Notlar, defterler ve
+ekler Supabase'de tutulur; sunucu bağlantı bilgilerini `.dev.vars` dosyasından
+okur (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, ekler için
+`SUPABASE_SECRET_KEY`). Kendi projenin değerlerini buraya koy; dosya yoksa
+`/api/config` 503 döner ve giriş yapılamaz. E2E koşuları için
+`bun run e2e/env.ts` taklit değerlerle bir dosya yazar.
+
+**Node gerekir (20 ya da üzeri).** `wrangler dev`, Bun altında istekleri
+Worker'a iletemiyor (Bun'un `fetch`'i Miniflare'ın kullandığı dispatcher'ı yok
+sayıyor, [oven-sh/bun#39247](https://github.com/oven-sh/bun/issues/39247)); bu
+yüzden `dev` ve E2E sunucusu `node` ile başlar. `bun run build`, `bun test` ve
+`bun run typecheck` Bun ile çalışmaya devam eder. Giriş Google ile yapılır.
 
 ## Uçtan uca testler (E2E)
 
-`e2e/` klasörü gerçek Vite + Worker dev sunucusunu, gerçek Chromium'u ve gerçek
-Supabase projesini birlikte çalıştırır. Google'ın onay ekranı otomatikleştirilemediği
-için paket, ayrılmış bir test hesabıyla doğrudan Supabase'e giriş yapar
-(`POST /auth/v1/token?grant_type=password`), token'ları sayfadaki istemciye
-`auth.setSession()` ile verir ve sonrasında uygulamanın normal yolunu izler.
+`e2e/` klasörü derlenmiş uygulamayı `wrangler dev` ile (Node üzerinde), gerçek
+Chromium'u ve gerçek Supabase projesini birlikte çalıştırır. Google'ın onay
+ekranı otomatikleştirilemediği için paket, ayrılmış test hesabıyla uygulamanın
+kendi e-posta/şifre formundan giriş yapar; oturumu supabase-js kendisi saklar ve
+sonrasında uygulamanın normal yolu izlenir.
 
 ### Gerekli ortam değişkenleri
 
@@ -179,7 +188,7 @@ bun run test:e2e
 ```
 
 `test:e2e` önce `e2e/env.ts` ile `.dev.vars` dosyasını yazar (git'te ignore'lı),
-sonra sunucuları başlatır: hesap tanımlıysa yalnızca Vite + Worker
+sonra sunucuları başlatır: hesap tanımlıysa yalnızca `wrangler dev`
 (`http://127.0.0.1:4173`), değilse ek olarak yerel GoTrue taklidi (54321).
 Değerleri tek seferlik vermek için:
 
