@@ -7,7 +7,24 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 : "${JAVA_HOME:?JAVA_HOME gerekli (JDK 17)}"
 : "${ANDROID_HOME:?ANDROID_HOME gerekli (Android SDK)}"
 
+# İmza parolaları: ortam değişkeni varsa o kullanılır, yoksa git'e girmeyen
+# android/keystore.properties dosyasından okunur.
+if [ -f "$ROOT/keystore.properties" ]; then
+  if [ -z "${MUREKKEP_STORE_PASS:-}" ]; then
+    MUREKKEP_STORE_PASS="$(sed -n 's/^storePass=//p' "$ROOT/keystore.properties" | tr -d '\r')"
+  fi
+  if [ -z "${MUREKKEP_KEY_PASS:-}" ]; then
+    MUREKKEP_KEY_PASS="$(sed -n 's/^keyPass=//p' "$ROOT/keystore.properties" | tr -d '\r')"
+  fi
+  export MUREKKEP_STORE_PASS MUREKKEP_KEY_PASS
+fi
+
 BT="$ANDROID_HOME/build-tools/34.0.0"
+# Windows SDK'ları d8/apksigner'ı .bat olarak verir; Linux/macOS'ta dosya doğrudan çalışır.
+D8="$BT/d8"
+[ -x "$D8" ] || D8="$BT/d8.bat"
+APKSIGNER="$BT/apksigner"
+[ -x "$APKSIGNER" ] || APKSIGNER="$BT/apksigner.bat"
 PLATFORM="$ANDROID_HOME/platforms/android-34/android.jar"
 [ -x "$BT/aapt2" ] || { echo "build-tools 34.0.0 bulunamadı: $BT"; exit 1; }
 [ -f "$PLATFORM" ] || { echo "android-34 platformu bulunamadı: $PLATFORM"; exit 1; }
@@ -16,7 +33,12 @@ OUT="$ROOT/build"
 rm -rf "$OUT"
 mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
 
-node "$ROOT/tools/make-icons.cjs"
+# İkonlar üretilir, depoda tutulmaz. Node yoksa Bun ile de çalışır.
+if command -v node >/dev/null 2>&1; then
+  node "$ROOT/tools/make-icons.cjs"
+else
+  bun "$ROOT/tools/make-icons.cjs"
+fi
 
 "$BT/aapt2" compile --dir "$ROOT/app/src/main/res" -o "$OUT/res.zip"
 "$BT/aapt2" link \
@@ -33,7 +55,7 @@ node "$ROOT/tools/make-icons.cjs"
   "$OUT/gen/com/murekkep/notes/R.java"
 
 # shellcheck disable=SC2046
-"$BT/d8" --lib "$PLATFORM" --min-api 24 --output "$OUT/dex" \
+"$D8" --lib "$PLATFORM" --min-api 24 --output "$OUT/dex" \
   $(find "$OUT/classes" -name '*.class')
 
 (cd "$OUT/dex" && "$JAVA_HOME/bin/jar" uf "$OUT/app-unsigned.apk" classes.dex)
@@ -49,12 +71,12 @@ if [ ! -f "$KEYSTORE" ]; then
     -dname "CN=Murekkep, O=Murekkep, C=TR" -noprompt
 fi
 
-"$BT/apksigner" sign \
+"$APKSIGNER" sign \
   --ks "$KEYSTORE" --ks-pass "pass:${MUREKKEP_STORE_PASS:?MUREKKEP_STORE_PASS gerekli}" --key-pass "pass:${MUREKKEP_KEY_PASS:?MUREKKEP_KEY_PASS gerekli}" \
   --ks-key-alias murekkep \
   --out "$OUT/Murekkep.apk" "$OUT/app-aligned.apk"
 
-"$BT/apksigner" verify --print-certs "$OUT/Murekkep.apk" | sed -n '1,3p'
+"$APKSIGNER" verify --print-certs "$OUT/Murekkep.apk" | sed -n '1,3p'
 "$BT/aapt2" dump badging "$OUT/Murekkep.apk" | sed -n '1,3p'
 mkdir -p "$ROOT/../artifacts"
 VERSION="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' \

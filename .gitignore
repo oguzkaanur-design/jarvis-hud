@@ -18,6 +18,7 @@ desktop/release/
 # Android signing material
 *.keystore
 *.jks
+/android/keystore.properties
 
 # generated QA artifacts (screenshots, PDFs)
 artifacts/
