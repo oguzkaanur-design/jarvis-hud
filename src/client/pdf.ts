@@ -1,5 +1,13 @@
 import fontkit from '@pdf-lib/fontkit'
-import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
+import {
+  PDFArray,
+  PDFDocument,
+  PDFName,
+  PDFString,
+  rgb,
+  type PDFFont,
+  type PDFPage,
+} from 'pdf-lib'
 import type { Attachment, Note } from '../shared/types'
 import { fontKind, type FontKind } from './markdown'
 import { NOTE_SPACING, type NoteSpacing } from './noteSpacing'
@@ -59,6 +67,10 @@ type Run = {
   scale?: number
   /** Font class from {font:…}; unmarked runs take their block's default. */
   kind?: FontKind
+  /** A web address: the run becomes a clickable /Link annotation. */
+  href?: string
+  /** Code spans keep their words and never become links. */
+  code?: boolean
 }
 
 type Block =
@@ -86,6 +98,57 @@ function markerColor(token: string): PdfColor | null {
 }
 
 type InlineStyle = Omit<Run, 'text' | 'color' | 'scale'>
+
+/** The only addresses a PDF link may point at. */
+const linkUrl = (value: string): string | null => {
+  const trimmed = value.trim()
+  if (/^(https?:\/\/|mailto:)/i.test(trimmed)) return trimmed
+  if (/^www\./i.test(trimmed)) return `https://${trimmed}`
+  return null
+}
+
+/** An address written as plain text, the way a note usually gets one. */
+const BARE_URL = /(?:https?:\/\/|www\.)[^\s<>"'`]+/gi
+
+/** Punctuation that closes the sentence instead of belonging to the address. */
+const TRAILING_PUNCTUATION = /[.,;:!?…)\]}>»"]+$/
+
+/**
+ * Turns the addresses inside plain runs into link runs, so a URL typed into a
+ * note is clickable in the PDF without being written as `[adres](adres)`.
+ * Code spans stay untouched.
+ */
+function markBareLinks(runs: Run[]): Run[] {
+  const out: Run[] = []
+  for (const run of runs) {
+    if (run.href || run.code) {
+      out.push(run)
+      continue
+    }
+    const pattern = new RegExp(BARE_URL.source, 'gi')
+    let index = 0
+    let match: RegExpExecArray | null = pattern.exec(run.text)
+    while (match) {
+      const raw = match[0] ?? ''
+      const tail = TRAILING_PUNCTUATION.exec(raw)?.[0] ?? ''
+      const url = raw.slice(0, raw.length - tail.length)
+      const href = url.length >= 6 ? linkUrl(url) : null
+      if (!href) {
+        match = pattern.exec(run.text)
+        continue
+      }
+      const start = match.index
+      if (start > index) out.push({ ...run, text: run.text.slice(index, start) })
+      out.push({ ...run, text: url, href, underline: true })
+      if (tail) out.push({ ...run, text: tail })
+      index = start + raw.length
+      match = pattern.exec(run.text)
+    }
+    if (index === 0) out.push(run)
+    else if (index < run.text.length) out.push({ ...run, text: run.text.slice(index) })
+  }
+  return out
+}
 
 function parseInline(
   source: string,
@@ -178,11 +241,20 @@ function parseInline(
       // The PDF has no highlight colour; keep its words and their own colours.
       runs.push(...nested(token.slice(2, -2), {}, color, scale, underline))
     } else if (token.startsWith('`')) {
-      push(token.slice(1, -1))
+      push(token.slice(1, -1), { code: true })
     } else if (token.startsWith('![')) {
       // Inline images are attachments; only the ink drawing is embedded.
     } else if (token.startsWith('[')) {
-      push(/^\[([^\]]+)\]/.exec(token)?.[1] ?? token)
+      const link = /^\[([^\]]+)\]\(([^)]*)\)$/.exec(token)
+      const label = link?.[1] ?? /^\[([^\]]+)\]/.exec(token)?.[1] ?? token
+      const href = link?.[2] ? linkUrl(link[2]) : null
+      // The label carries the link so every word of it is clickable, while its
+      // own bold/italic/font markers still nest like any other run.
+      if (href)
+        runs.push(
+          ...nested(label, { href, underline: true }, color, scale, underline),
+        )
+      else push(label)
     } else if (token.startsWith('*')) {
       runs.push(...nested(token.slice(1, -1), { italic: true }, color, scale, underline))
     }
@@ -190,7 +262,7 @@ function parseInline(
     match = inline.exec(source)
   }
   if (index < source.length) push(source.slice(index))
-  return runs.filter((run) => run.text.length > 0)
+  return markBareLinks(runs).filter((run) => run.text.length > 0)
 }
 
 function parseBlocks(source: string): Block[] {
@@ -311,6 +383,38 @@ type Segment = {
   strike: boolean
   underline: boolean
   color?: PdfColor
+  /** Present when the words paint a link annotation. */
+  href?: string
+}
+
+/**
+ * A Link annotation over exactly the words the run painted. Readers show the
+ * pointer and open the address; the text itself stays selectable.
+ */
+function addLinkAnnotation(
+  page: PDFPage,
+  href: string,
+  x: number,
+  baseline: number,
+  width: number,
+  size: number,
+) {
+  const context = page.doc.context
+  const annotation = context.obj({
+    Type: 'Annot',
+    Subtype: 'Link',
+    Rect: context.obj([
+      x,
+      baseline - size * 0.22,
+      x + width,
+      baseline + size * 0.92,
+    ]),
+    Border: context.obj([0, 0, 0]),
+    A: context.obj({ Type: 'Action', S: 'URI', URI: PDFString.of(href) }),
+  })
+  const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray)
+  if (annots) annots.push(annotation)
+  else page.node.set(PDFName.of('Annots'), context.obj([annotation]))
 }
 
 class Sheet {
@@ -382,6 +486,7 @@ class Sheet {
           strike: Boolean(run.strike),
           underline: Boolean(run.underline),
           color: run.color,
+          href: run.href,
         })
         used += advance
       }
@@ -457,6 +562,15 @@ class Sheet {
             color: segmentColor,
           })
         }
+        if (segment.href)
+          addLinkAnnotation(
+            this.page,
+            segment.href,
+            x,
+            baseline,
+            segment.width,
+            segment.size,
+          )
         x += segment.width
       }
       this.y -= lineSize * gap
