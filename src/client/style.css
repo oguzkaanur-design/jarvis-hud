@@ -5515,7 +5515,8 @@ mark {
   margin-top: 10px;
 }
 
-.format-drawer__grid button {
+.format-drawer__grid button,
+.format-drawer__pick {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -5532,12 +5533,14 @@ mark {
   text-align: center;
 }
 
-.format-drawer__grid button:hover:not(:disabled) {
+.format-drawer__grid button:hover:not(:disabled),
+.format-drawer__pick:hover {
   border-color: var(--line-strong);
   color: var(--ink);
 }
 
-.format-drawer__grid button:disabled {
+.format-drawer__grid button:disabled,
+.format-drawer__pick:has(input:disabled) {
   opacity: 0.42;
 }
 
@@ -5547,36 +5550,17 @@ mark {
 }
 
 /*
- * Fotoğraf/PDF tiles: the tile is a label and the file input covers it, so the
- * tap activates the native picker itself. A scripted click on a hidden input
- * is ignored by Android's WebView, which left the button dead on phones.
+ * Fotoğraf/PDF tiles are labels, not buttons: the file input covers the tile
+ * so the tap activates the native picker itself. A scripted click on a hidden
+ * input is ignored by Android's WebView, which left the button dead on phones.
+ * Only the parts a label needs beyond a button live here.
  */
 .format-drawer__pick {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 62px;
-  padding: 8px 4px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
-  color: var(--ink-soft);
-  font-size: 11px;
-  line-height: 1.2;
-  text-align: center;
   cursor: pointer;
 }
 
-.format-drawer__pick:hover {
-  border-color: var(--line-strong);
-  color: var(--ink);
-}
-
 .format-drawer__pick:has(input:disabled) {
-  opacity: 0.42;
   cursor: default;
 }
 
