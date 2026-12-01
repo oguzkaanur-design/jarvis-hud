@@ -87,7 +87,11 @@ public class MainActivity extends Activity {
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
         settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
+        // Dosya seçiciden dönen fotoğraf/PDF bir content:// adresiyle gelir;
+        // içerik erişimi kapalıyken WebView bu dosyayı okuyamıyor ve seçim
+        // sessizce kayboluyordu. Adres yalnızca seçicinin verdiği dosya için
+        // kullanılır, uygulama kendi sayfalarını https üzerinden yükler.
+        settings.setAllowContentAccess(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setBackgroundColor(0xFFF2EEE6);

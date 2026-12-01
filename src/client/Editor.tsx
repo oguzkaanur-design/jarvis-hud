@@ -2299,40 +2299,53 @@ export function NoteEditor({
                               <span>{tool.label}</span>
                             </button>
                           ))}
-                          <button
-                            type="button"
-                            disabled={locked || uploading}
+                          {/*
+                            The file input itself sits on top of the tile. A tap
+                            therefore reaches it natively: Android's WebView only
+                            opens the system picker for a real activation, and a
+                            scripted click() behind a cancelled pointerdown never
+                            produced one, so the button did nothing at all.
+                          */}
+                          <label
+                            className="format-drawer__pick"
                             title={uploading ? 'Yükleniyor…' : 'Fotoğraf ekle'}
-                            onPointerDown={(event) => {
-                              event.preventDefault()
-                              rememberSelection()
-                            }}
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => {
-                              setFormatOpen(false)
-                              imageInput.current?.click()
-                            }}
+                            onPointerDown={() => rememberSelection()}
                           >
                             <ToolIcon name="image" />
                             <span>Fotoğraf</span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={locked || uploading}
+                            <input
+                              ref={imageInput}
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                              aria-label="Fotoğraf ekle"
+                              disabled={locked || uploading}
+                              onChange={(event) => {
+                                const files = event.target.files
+                                setFormatOpen(false)
+                                void handleUpload(files, 'image')
+                              }}
+                            />
+                          </label>
+                          <label
+                            className="format-drawer__pick"
                             title="PDF ekle"
-                            onPointerDown={(event) => {
-                              event.preventDefault()
-                              rememberSelection()
-                            }}
-                            onMouseDown={(event) => event.preventDefault()}
-                            onClick={() => {
-                              setFormatOpen(false)
-                              pdfInput.current?.click()
-                            }}
+                            onPointerDown={() => rememberSelection()}
                           >
                             <ToolIcon name="pdf" />
                             <span>PDF ekle</span>
-                          </button>
+                            <input
+                              ref={pdfInput}
+                              type="file"
+                              accept="application/pdf"
+                              aria-label="PDF ekle"
+                              disabled={locked || uploading}
+                              onChange={(event) => {
+                                const files = event.target.files
+                                setFormatOpen(false)
+                                void handleUpload(files, 'pdf')
+                              }}
+                            />
+                          </label>
                           <button
                             type="button"
                             disabled={locked}
@@ -2720,21 +2733,6 @@ export function NoteEditor({
           </p>
         </div>
       </div>
-
-      <input
-        ref={imageInput}
-        type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-        hidden
-        onChange={(event) => void handleUpload(event.target.files, 'image')}
-      />
-      <input
-        ref={pdfInput}
-        type="file"
-        accept="application/pdf"
-        hidden
-        onChange={(event) => void handleUpload(event.target.files, 'pdf')}
-      />
 
       {zen && (
         <button
