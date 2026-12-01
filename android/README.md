@@ -1,7 +1,17 @@
 # Mürekkep — Android
 
 Uygulamanın Android kabuğu. İçinde ayrı bir kopya değil, yayındaki Mürekkep
-adresi açılıyor (`https://murekkep-2lpe3f-preview.freebuff.page/`). Bu sayede
+adresi açılıyor (`https://murekkep-2lpe3f-preview.freebuff.page/`).
+
+## Sadece notlar (1.9.0)
+
+Bu kabuk **sadece notlar** uygulamasıdır: site `?app=notes` ile açılır ve web
+tarafı Jarvis HUD'ını (ana ekran, arama, takvim, finans, alışveriş, Drive)
+hiç göstermez. Açılış doğrudan not listesidir; dock'ta yalnızca notlar,
+ayarlar, eşitleme ve hesap kalır. `e2e/notes-only.e2e.ts` bunu kilitler.
+
+Alışveriş bu uygulamanın parçası değildir: ayrı **Korb** uygulaması
+(`com.shoppingapp`) kendi alışveriş listesiyle açılır. Bu sayede
 telefon, tablet ve bilgisayar aynı hesapla aynı notları görür; sitede yaptığımız
 her güncelleme APK'yı yeniden kurmadan telefona da yansır.
 
@@ -108,8 +118,8 @@ Bu özellikler `AndroidManifest.xml` ve `res/xml/shortcuts.xml` içinde tanıml�
 
 Alışveriş listesi bu kabukta tutulmaz; Korb ayrı bir uygulamadır
 (`com.shoppingapp`). Web tarafındaki **Alışveriş** düğmeleri
-`MurekkepNative.openShopping()` çağırır ve kabuk Korb'un
-`com.shoppingapp.jarvis.JarvisActivity` ekranını aynı görevde açar; geri tuşu
+`MurekkepNative.openShopping()` çağırır ve kabuk Korb'un kendi
+`com.shoppingapp.MainActivity` ekranını aynı görevde açar; geri tuşu
 Mürekkep'e döner.
 
 - Korb telefonda kurulu değilse kabuk **Korb (com.shoppingapp) bu telefonda

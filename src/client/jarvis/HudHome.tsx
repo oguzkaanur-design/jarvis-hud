@@ -977,6 +977,7 @@ function DockIcon({
 
 export function HudDock({
   user,
+  notesOnly,
   libraryOpen,
   editing,
   status,
@@ -999,6 +1000,8 @@ export function HudDock({
   onSignOut,
 }: {
   user: AuthUser
+  /** The notes-only app has no Jarvis modules, so only notes stay in the dock. */
+  notesOnly?: boolean
   libraryOpen: boolean
   editing: boolean
   status: SyncStatus
@@ -1053,23 +1056,27 @@ export function HudDock({
       animate={{ y: 0, opacity: 1 }}
       transition={{ type: 'spring', stiffness: 170, damping: 20, delay: 0.12 }}
     >
-      <DockIcon label="Komuta" icon="home" onClick={onHome} dot={!libraryOpen && !editing} />
       <DockIcon label="Notlar" icon="notes" onClick={onLibrary} active={libraryOpen} dot={libraryOpen} />
-      <DockIcon label="Ara" icon="search" onClick={onSearch} />
-      <span className="hud-dock__sep" aria-hidden="true" />
-      <DockIcon label="Takvim" icon="calendar" onClick={onCalendar} />
-      <DockIcon
-        label="Finans"
-        icon="markets"
-        onClick={onFinance}
-        active={financeOpen}
-      />
-      <DockIcon
-        label="Alışveriş"
-        icon="shop"
-        onClick={onShopping}
-      />
-      <DockIcon label="Drive" icon="drive" href={driveUrl} />
+      {!notesOnly && (
+        <>
+          <DockIcon label="Komuta" icon="home" onClick={onHome} dot={!libraryOpen && !editing} />
+          <DockIcon label="Ara" icon="search" onClick={onSearch} />
+          <span className="hud-dock__sep" aria-hidden="true" />
+          <DockIcon label="Takvim" icon="calendar" onClick={onCalendar} />
+          <DockIcon
+            label="Finans"
+            icon="markets"
+            onClick={onFinance}
+            active={financeOpen}
+          />
+          <DockIcon
+            label="Alışveriş"
+            icon="shop"
+            onClick={onShopping}
+          />
+          <DockIcon label="Drive" icon="drive" href={driveUrl} />
+        </>
+      )}
       <span className="hud-dock__sep" aria-hidden="true" />
       <DockIcon label="Ayarlar" icon="settings" onClick={onSettings} />
       <DockIcon

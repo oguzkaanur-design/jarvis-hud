@@ -560,9 +560,11 @@ function Rail({
         </button>
       </div>
 
-      <button type="button" className="quick-capture" onClick={onHome}>
-        <span aria-hidden="true">⌂</span> Jarvis panosu
-      </button>
+      {!NOTES_ONLY_APP && (
+        <button type="button" className="quick-capture" onClick={onHome}>
+          <span aria-hidden="true">⌂</span> Jarvis panosu
+        </button>
+      )}
 
       <button
         type="button"
@@ -1695,6 +1697,15 @@ function Welcome({ onNew }: { onNew: () => void }) {
   )
 }
 
+/**
+ * The notes-only Android app is the same deployment opened with `?app=notes`.
+ * That app is "sadece notlar": no Jarvis HUD (home, search, calendar, finance,
+ * shopping, Drive), no shopping capture target — the note list is home.
+ */
+const NOTES_ONLY_APP =
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).get('app') === 'notes'
+
 function Workspace({
   user,
   onSignOut,
@@ -1722,7 +1733,9 @@ function Workspace({
     const id = new URLSearchParams(window.location.search).get('open')
     return id && /^[A-Za-z0-9_-]{8,64}$/.test(id) ? id : null
   })
-  const [libraryOpen, setLibraryOpen] = useState(() => activeId !== null)
+  const [libraryOpen, setLibraryOpen] = useState(
+    () => activeId !== null || NOTES_ONLY_APP,
+  )
   const [financeOpen, setFinanceOpen] = useState(false)
   const [railOpen, setRailOpen] = useState(false)
   const [settings, setSettings] = useState(false)
@@ -3184,6 +3197,8 @@ function Workspace({
   const offline = store.status === 'offline'
 
   const goHome = () => {
+    // The notes-only app has no HUD to go back to: the list is home.
+    if (NOTES_ONLY_APP) return openNotes()
     setFindSeed(null)
     setActiveId(null)
     setLibraryOpen(false)
@@ -3289,6 +3304,7 @@ function Workspace({
       ) : (
         <HudDock
           user={user}
+          notesOnly={NOTES_ONLY_APP}
           libraryOpen={libraryOpen}
           editing={Boolean(activeNote)}
           status={store.status}
@@ -4096,6 +4112,7 @@ function Workspace({
             onExitBody={saveExitBody}
             onQuickCapture={saveHudCapture}
             shoppingCapture={
+              !NOTES_ONLY_APP &&
               typeof window.MurekkepNative?.addShoppingItem === 'function'
             }
           />

@@ -56,9 +56,16 @@ import java.util.concurrent.TimeUnit;
  */
 public class MainActivity extends Activity {
     static final String APP_URL = "https://murekkep-2lpe3f-preview.freebuff.page/";
+    /**
+     * Bu kabuk "sadece notlar" uygulamasıdır: aynı site, ama `?app=notes`
+     * ile açılır. Web tarafı bu bayrakla Jarvis HUD'ını (ana ekran, arama,
+     * takvim, finans, alışveriş, Drive) hiç göstermez; açılış not listesidir.
+     */
+    static final String NOTES_ONLY = "app=notes";
+    static final String START_URL = APP_URL + "?" + NOTES_ONLY;
     /** Korb is its own app; Alışveriş opens it instead of living in this WebView. */
     private static final String KORB_PACKAGE = "com.shoppingapp";
-    private static final String KORB_ACTIVITY = "com.shoppingapp.jarvis.JarvisActivity";
+    private static final String KORB_ACTIVITY = "com.shoppingapp.MainActivity";
     private static final int FILE_PICK = 1001;
     private static final int MIC_REQUEST = 1002;
     private static final int NOTIFY_REQUEST = 1003;
@@ -218,7 +225,7 @@ public class MainActivity extends Activity {
         }
 
         String start = startUrlFrom(getIntent());
-        if (state == null) web.loadUrl(start != null ? start : APP_URL);
+        if (state == null) web.loadUrl(start != null ? start : START_URL);
         else {
             web.restoreState(state);
             if (start != null) web.loadUrl(start);
@@ -238,7 +245,7 @@ public class MainActivity extends Activity {
             String shared = intent.getStringExtra(Intent.EXTRA_TEXT);
             if (shared == null || shared.trim().isEmpty()) return null;
             String clipped = shared.length() > 4000 ? shared.substring(0, 4000) : shared;
-            return APP_URL + "?capture=1&text=" + Uri.encode(clipped);
+            return APP_URL + "?" + NOTES_ONLY + "&capture=1&text=" + Uri.encode(clipped);
         }
         Uri data = intent.getData();
         if (data != null && data.toString().startsWith(APP_URL)) {
@@ -246,7 +253,7 @@ public class MainActivity extends Activity {
         }
         String note = intent.getStringExtra("note");
         if (note != null && !note.isEmpty()) {
-            return APP_URL + "?open=" + Uri.encode(note);
+            return APP_URL + "?" + NOTES_ONLY + "&open=" + Uri.encode(note);
         }
         return null;
     }

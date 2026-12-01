@@ -89,11 +89,13 @@ async function passwordGrant(
  * The signed-in shell opens on the HUD; the dock's “Notlar” entry is the
  * module every editor test needs, so signing in lands on the note list.
  */
-async function expectWorkspace(page: Page): Promise<void> {
-  await expect(page.getByRole('button', { name: 'Notlar' }).first()).toBeVisible(
-    { timeout: 30_000 },
-  )
-  await page.getByRole('button', { name: 'Notlar' }).first().click()
+async function expectWorkspace(page: Page, notesFirst: boolean): Promise<void> {
+  // The notes-only app opens straight on the list and has no dock to click.
+  if (!notesFirst) {
+    const dockNotes = page.getByRole('button', { name: 'Notlar' }).first()
+    await expect(dockNotes).toBeVisible({ timeout: 30_000 })
+    await dockNotes.click()
+  }
   await expect(page.locator('.list-pane__new').first()).toBeVisible({
     timeout: 30_000,
   })
@@ -112,15 +114,17 @@ async function expectWorkspace(page: Page): Promise<void> {
 export async function signIn(
   page: Page,
   account?: TestAccount,
+  /** Entry point worth opening, e.g. `/?app=notes` for the notes-only app. */
+  path = '/',
 ): Promise<TestAccount> {
   const target = account ?? (hasAccount ? primaryAccount() : MOCK_ACCOUNT)
 
-  await page.goto('/')
+  await page.goto(path)
   const form = page.locator('form.auth__form')
   await form.locator('input[type="email"]').fill(target.email)
   await form.locator('input[type="password"]').fill(target.password)
   await form.locator('button[type="submit"]').click()
-  await expectWorkspace(page)
+  await expectWorkspace(page, path.includes('app=notes'))
 
   // The REST helpers below reuse the same tokens the page was given.
   lastSession = await passwordGrant(page, target)
