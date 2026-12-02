@@ -712,6 +712,39 @@ a {
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* Panels the reader closed by hand; focus mode closes both at once. The grid
+   follows, so the editor really takes the freed width instead of leaving a
+   blank column behind. */
+.app--classic.app--3.app--no-rail {
+  grid-template-columns: clamp(280px, 26vw, 348px) minmax(0, 1fr);
+}
+
+.app--classic.app--3.app--no-list {
+  grid-template-columns: clamp(210px, 18vw, 248px) minmax(0, 1fr);
+}
+
+.app--classic.app--3.app--no-rail.app--no-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app--3.app--no-rail .rail {
+  display: none;
+}
+
+.app--3.app--no-list .list-pane,
+.app--2.app--no-list .list-pane {
+  display: none;
+}
+
+.app--2.app--no-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app--classic.app--3.app--focus .rail,
+.app--classic.app--3.app--focus .list-pane {
+  display: none;
+}
+
 .scrim {
   position: fixed;
   inset: 0;
@@ -779,6 +812,16 @@ a {
   display: none;
   margin-left: auto;
   font-size: 18px;
+}
+
+.rail__collapse {
+  display: none;
+  margin-left: auto;
+  font-size: 17px;
+}
+
+.app--3 .rail__collapse {
+  display: inline-flex;
 }
 
 .app--1 .rail__close,
@@ -1058,6 +1101,7 @@ a {
 /* ============================== note list ============================== */
 
 .list-pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1066,8 +1110,47 @@ a {
   border-right: 1px solid var(--line);
 }
 
+/* The divider itself is the handle: it costs the crowded index header no
+   room, and it is where a reader already reaches to resize the desk. */
+.list-pane__collapse {
+  position: absolute;
+  top: 50%;
+  right: -1px;
+  z-index: 6;
+  width: 24px;
+  height: 56px;
+  transform: translateY(-50%);
+  border: 1px solid var(--line);
+  border-right: 0;
+  border-radius: 8px 0 0 8px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0.55;
+  transition: opacity 0.16s ease, background 0.16s ease;
+}
+
+.list-pane__collapse:hover,
+.list-pane__collapse:focus-visible {
+  opacity: 1;
+  background: var(--card);
+  color: var(--ink);
+}
+
 .app--1.app--editing .list-pane {
   display: none;
+}
+
+/* In the single-pane phone view the index already owns the screen; a collapse
+   handle there would only set a state the layout cannot show. */
+.app--1 .list-pane__collapse {
+  display: none;
+}
+
+.app--classic .list-pane__collapse {
+  border-color: var(--mk-rule);
+  background: color-mix(in srgb, var(--panel-2) 52%, var(--panel));
 }
 
 .list-pane__head {
@@ -1320,6 +1403,31 @@ a {
   min-height: 0;
   position: relative;
   background: var(--bg);
+}
+
+/* With no note open the editor cannot carry the restore button, so the pane
+   itself offers the way back to the index. */
+.pane__show-list {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--card);
+  color: var(--ink-soft);
+  font-size: 12px;
+  box-shadow: var(--shadow);
+}
+
+.pane__show-list:hover {
+  border-color: var(--accent);
+  color: var(--ink);
 }
 
 .app--1 .pane {

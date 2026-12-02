@@ -260,6 +260,7 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl / ⌘ + Shift + Space', 'Hızlı yakalama (web)'],
   ['Ctrl / ⌘ + F', 'Notlarda ara (editörde not içinde bul)'],
   ['Ctrl / ⌘ + Shift + F', 'Tüm notlarda ara'],
+  ['Ctrl / ⌘ + Shift + E', 'Odak modu (yan panelleri gizle)'],
   ['Ctrl / ⌘ + H', 'Not içinde bul ve değiştir'],
   ['Ctrl / ⌘ + B', 'Kalın'],
   ['Ctrl / ⌘ + I', 'İtalik'],
@@ -592,6 +593,7 @@ function Rail({
   open,
   a11yHidden,
   onClose,
+  onCollapse,
 }: {
   user: AuthUser
   notes: Note[]
@@ -621,6 +623,8 @@ function Rail({
   open: boolean
   a11yHidden: boolean
   onClose: () => void
+  /** Closes the desktop rail in place; narrow screens use the drawer instead. */
+  onCollapse: () => void
 }) {
   const initials = (user.name || user.email)
     .split(/\s+/)
@@ -659,6 +663,15 @@ function Rail({
           aria-label="Menüyü kapat"
         >
           ×
+        </button>
+        <button
+          type="button"
+          className="icon-btn rail__collapse"
+          onClick={onCollapse}
+          title="Kenar menüsünü gizle"
+          aria-label="Kenar menüsünü gizle"
+        >
+          ‹
         </button>
       </div>
 
@@ -1851,6 +1864,10 @@ function Workspace({
       return null
     }
   })
+  // The selected id can outlive its note (deleted on another device, or a
+  // stale ?open= link). Focus mode may only exist around a real editor.
+  const activeNote = activeId ? (store.notes[activeId] ?? null) : null
+  const hasOpenNote = Boolean(activeNote)
   /** A reminder notification opens the shell with ?open=<note id>. */
   const [pendingOpen] = useState<string | null>(() => {
     const id = new URLSearchParams(window.location.search).get('open')
@@ -1861,6 +1878,9 @@ function Workspace({
   )
   const [financeOpen, setFinanceOpen] = useState(false)
   const [railOpen, setRailOpen] = useState(false)
+  const [railHidden, setRailHidden] = useState(false)
+  const [listHidden, setListHidden] = useState(false)
+  const [focusMode, setFocusMode] = useState(false)
   const railButtonRef = useRef<HTMLButtonElement>(null)
 
   // Closing the drawer returns focus to the control that opened it instead of
@@ -1904,6 +1924,43 @@ function Workspace({
   // editor toolbar and a 68ch line fit side by side.
   const classicThreePane = width >= (prefs.layout === 'wide' ? 1024 : 1180)
   const classicTwoPane = width >= 760
+  /** 3 = docked desk, 2 = index + page, 1 = one pane at a time. */
+  const paneMode = classicThreePane ? 3 : classicTwoPane ? 2 : 1
+
+  // Every change of pane mode starts from the layout's own controls. A rail
+  // hidden on the docked desk must not keep the narrow drawer inert, and a
+  // hidden list would take the only menu button with it; the 2→1 step has the
+  // same stale-state risk even though the rail is already a drawer.
+  useEffect(() => {
+    if (paneMode === 3) {
+      setRailOpen(false)
+      return
+    }
+    setRailHidden(false)
+    setListHidden(false)
+    setFocusMode(false)
+  }, [paneMode])
+
+  // A note that closes must not leave the shell without its panels.
+  useEffect(() => {
+    if (!hasOpenNote) setFocusMode(false)
+  }, [hasOpenNote])
+
+  useEffect(() => {
+    if (!libraryOpen || !hasOpenNote) return
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.shiftKey &&
+        (event.key === 'e' || event.key === 'E')
+      ) {
+        event.preventDefault()
+        setFocusMode((current) => !current)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [libraryOpen, hasOpenNote])
 
   const toast = (text: string) => {
     const id = Date.now() + Math.random()
@@ -2368,7 +2425,6 @@ function Workspace({
   }
 
   const all = useMemo(() => Object.values(store.notes), [store.notes])
-  const activeNote = activeId ? (store.notes[activeId] ?? null) : null
 
   // The notification payload carries only the note id; select it once the
   // shell has handed it over, then drop the parameter so a reload is normal.
@@ -3382,9 +3438,12 @@ function Workspace({
     ? `app app--classic ${
         classicThreePane ? 'app--3' : classicTwoPane ? 'app--2' : 'app--1'
       } ${activeNote ? 'app--editing' : ''} ${offline ? 'app--offline' : ''} ${
-        captureStandalone ? 'app--capture' : ''
-      } ${stickyStandalone ? 'app--sticky' : ''} ${
-        widgetStandalone ? 'app--widget' : ''}`
+        railHidden || focusMode ? 'app--no-rail' : ''
+      } ${listHidden || focusMode ? 'app--no-list' : ''} ${
+        focusMode ? 'app--focus' : ''
+      } ${captureStandalone ? 'app--capture' : ''} ${
+        stickyStandalone ? 'app--sticky' : ''
+      } ${widgetStandalone ? 'app--widget' : ''}`
     : `app app--hud ${financeOpen ? 'app--finance' : ''} ${activeNote ? 'app--editing' : ''} ${
         offline ? 'app--offline' : ''
       } ${captureStandalone ? 'app--capture' : ''} ${
@@ -3449,8 +3508,9 @@ function Workspace({
             status={store.status}
             pending={store.pending}
             open={railOpen}
-            a11yHidden={!classicThreePane && !railOpen}
+            a11yHidden={paneMode === 3 ? railHidden || focusMode : !railOpen}
             onClose={closeRail}
+            onCollapse={() => setRailHidden(true)}
           />
           {railOpen && !classicThreePane && (
             <button
@@ -3498,14 +3558,19 @@ function Workspace({
         aria-label="Notlar"
       >
         <header className="list-pane__head">
-          {libraryOpen && !classicThreePane && (
+          {libraryOpen && (!classicThreePane || railHidden) && (
             <button
               type="button"
               className="icon-btn"
               ref={railButtonRef}
-              onClick={() => setRailOpen(true)}
-              aria-label="Menü"
-              aria-expanded={railOpen}
+              onClick={() => {
+                if (classicThreePane) setRailHidden(false)
+                else setRailOpen(true)
+              }}
+              aria-label={
+                classicThreePane ? 'Kenar menüsünü göster' : 'Menü'
+              }
+              aria-expanded={classicThreePane ? undefined : railOpen}
               aria-controls="murekkep-rail"
             >
               ☰
@@ -4223,9 +4288,28 @@ function Workspace({
             </div>
           </>
         )}
+        <button
+          type="button"
+          className="list-pane__collapse"
+          onClick={() => setListHidden(true)}
+          title="Not listesini gizle"
+          aria-label="Not listesini gizle"
+        >
+          ‹
+        </button>
       </section>
 
       <main className="pane">
+        {libraryOpen && listHidden && !activeNote && (
+          <button
+            type="button"
+            className="pane__show-list"
+            onClick={() => setListHidden(false)}
+            title="Not listesini göster"
+          >
+            <span aria-hidden="true">☰</span> Notları göster
+          </button>
+        )}
         {activeNote ? (
           <motion.div
             key={`stage-${activeNote.id}`}
@@ -4254,6 +4338,17 @@ function Workspace({
               setFindSeed(null)
               setActiveId(id)
             }}
+            zen={focusMode}
+            onZenChange={(value) => {
+              setFocusMode(value)
+              if (value) {
+                setRailHidden(false)
+                setListHidden(false)
+              }
+            }}
+            onShowList={
+              listHidden && !focusMode ? () => setListHidden(false) : undefined
+            }
             onOpenLink={(title) => {
               const needle = fold(title.trim())
               const match = all.find(

@@ -93,6 +93,8 @@ type ToolIconName =
   | 'image'
   | 'pdf'
   | 'voice'
+  | 'sidebar'
+  | 'focus'
   | 'more'
 
 /** The compact, Word-style icon set used by the note toolbar. */
@@ -132,6 +134,22 @@ function ToolIcon({ name }: { name: ToolIconName }) {
   )
 
   switch (name) {
+    case 'sidebar':
+      return (
+        <svg {...line}>
+          <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+          <path d="M9.5 4.5v15" />
+        </svg>
+      )
+    case 'focus':
+      return (
+        <svg {...line}>
+          <path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9" />
+          <path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9" />
+          <path d="M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15" />
+          <path d="M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" />
+        </svg>
+      )
     case 'undo':
       return (
         <svg {...line}>
@@ -381,6 +399,11 @@ type Props = {
   onOpenNote: (id: string) => void
   /** Opens the note named in a [[link]], creating it when it does not exist. */
   onOpenLink: (title: string) => void
+  /** Focus mode hides the shell's side panels as well as the editor bar. */
+  zen: boolean
+  onZenChange: (value: boolean) => void
+  /** Shown only while the note list is hidden, to bring it back. */
+  onShowList?: () => void
 }
 
 function Popover({
@@ -556,6 +579,9 @@ export function NoteEditor({
   notes,
   onOpenNote,
   onOpenLink,
+  zen,
+  onZenChange,
+  onShowList,
 }: Props) {
   const [view, setView] = useState<ViewId>(
     note.ink.length && !note.body ? 'ink' : 'note',
@@ -645,7 +671,6 @@ export function NoteEditor({
   const [voiceOpen, setVoiceOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [reminderOpen, setReminderOpen] = useState(false)
-  const [zen, setZen] = useState(false)
   const [sourceMode, setSourceMode] = useState(() => {
     try {
       return window.localStorage.getItem('murekkep.source-mode') === '1'
@@ -760,7 +785,7 @@ export function NoteEditor({
   }
 
   const toggleZen = (next: boolean) => {
-    setZen(next)
+    onZenChange(next)
     try {
       if (next) void document.documentElement.requestFullscreen?.()
       else if (document.fullscreenElement) void document.exitFullscreen()
@@ -771,11 +796,17 @@ export function NoteEditor({
 
   useEffect(() => {
     const onChange = () => {
-      if (!document.fullscreenElement) setZen(false)
+      if (!document.fullscreenElement) onZenChange(false)
     }
     document.addEventListener('fullscreenchange', onChange)
     return () => document.removeEventListener('fullscreenchange', onChange)
-  }, [])
+  }, [onZenChange])
+
+  // The parent can end focus mode too (closing the note, the shell shortcut),
+  // and the browser window must not stay fullscreen behind the panels.
+  useEffect(() => {
+    if (!zen && document.fullscreenElement) void document.exitFullscreen()
+  }, [zen])
 
   useEffect(() => {
     if (!note.title && !note.body && !note.ink.length) titleRef.current?.focus()
@@ -1731,6 +1762,17 @@ export function NoteEditor({
   return (
     <div className={zen ? 'editor editor--zen' : 'editor'}>
       <div className="editor__bar">
+        {onShowList && (
+          <button
+            type="button"
+            className="icon-btn editor__show-list"
+            onClick={onShowList}
+            title="Not listesini göster"
+            aria-label="Not listesini göster"
+          >
+            <ToolIcon name="sidebar" />
+          </button>
+        )}
         <button
           type="button"
           className="icon-btn editor__back"
@@ -1786,6 +1828,21 @@ export function NoteEditor({
             onClick={() => void exportPdf()}
           >
             {pdfBusy ? 'PDF…' : 'PDF'}
+          </button>
+
+          <button
+            type="button"
+            className={zen ? 'icon-btn icon-btn--on' : 'icon-btn'}
+            title={
+              zen
+                ? 'Odaktan çık (Ctrl/⌘+Shift+E)'
+                : 'Odak modu — yan panelleri gizle (Ctrl/⌘+Shift+E)'
+            }
+            aria-label={zen ? 'Odaktan çık' : 'Odak modu'}
+            aria-pressed={zen}
+            onClick={() => toggleZen(!zen)}
+          >
+            <ToolIcon name="focus" />
           </button>
 
           </div>
@@ -2028,7 +2085,7 @@ export function NoteEditor({
                     toggleZen(!zen)
                   }}
                 >
-                  {zen ? 'Tam ekrandan çık' : 'Tam ekran'}
+                  {zen ? 'Odaktan çık' : 'Odak modu'}
                 </button>
                 <button
                   type="button"
@@ -2847,7 +2904,7 @@ export function NoteEditor({
           className="zen-exit ghost"
           onClick={() => toggleZen(false)}
         >
-          Tam ekrandan çık
+          Odaktan çık
         </button>
       )}
 

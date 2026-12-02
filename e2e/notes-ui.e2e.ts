@@ -329,6 +329,77 @@ test.describe('dokunmatik telefon', () => {
   })
 })
 
+test('not açık değilken gizlenen liste ana panelden geri getirilebilir', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signIn(page, undefined, '/?app=notes')
+
+  const list = page.locator('.list-pane')
+  await page.getByRole('button', { name: 'Not listesini gizle' }).click()
+  await expect(list).toBeHidden()
+  await page.getByRole('button', { name: 'Notları göster' }).click()
+  await expect(list).toBeVisible()
+})
+
+test('geçersiz açık not kimliğiyle odak kısayolu panelleri gizlemez', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // activeId is set but the note cannot load, so there is no editor and no
+  // in-editor exit control; focus mode must stay dormant.
+  await signIn(page, undefined, '/?app=notes&open=nonexistentid123')
+
+  await page.keyboard.press('Control+Shift+E')
+  await expect(page.locator('.app')).not.toHaveClass(/app--focus/)
+  await expect(page.locator('.rail')).toBeVisible()
+  await expect(page.locator('.list-pane')).toBeVisible()
+})
+
+test('daralan pencerede gizlenen kenar menüsü açılır ve kullanılabilir', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signIn(page, undefined, '/?app=notes')
+  await newNote(page)
+
+  await page.getByRole('button', { name: 'Kenar menüsünü gizle' }).click()
+  await expect(page.locator('.rail')).toBeHidden()
+
+  // Crossing the three-pane threshold must forget the dock's hidden state:
+  // the drawer now owns the rail, and an inert drawer looks open but is dead.
+  await page.setViewportSize({ width: 1000, height: 900 })
+  await expect(page.locator('.app')).toHaveClass(/app--2/)
+  await page.getByRole('button', { name: 'Menü', exact: true }).click()
+
+  const rail = page.locator('.rail')
+  await expect(rail).toBeVisible()
+  await expect(rail).not.toHaveAttribute('inert')
+  await expect(rail).not.toHaveAttribute('aria-hidden')
+
+  await rail.getByRole('button', { name: /^Yapılacaklar/ }).click()
+  await expect(rail).not.toHaveClass(/rail--open/)
+  await expect(rail).toHaveAttribute('inert')
+  await expect(rail).toHaveAttribute('aria-hidden', 'true')
+  await expect(page.locator('.list-pane__head h2')).toHaveText('Yapılacaklar')
+
+  // Back on the wide desk the rail is docked again, out of the drawer state.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.locator('.app')).toHaveClass(/app--3/)
+  await expect(rail).toBeVisible()
+  await expect(rail).not.toHaveAttribute('inert')
+  await expect(rail).not.toHaveAttribute('aria-hidden')
+
+  // A list hidden in the two-pane layout must not reappear hidden after the
+  // single-pane step: every pane-mode change owns a fresh panel state.
+  await page.setViewportSize({ width: 1000, height: 900 })
+  await page.getByRole('button', { name: 'Not listesini gizle' }).click()
+  await expect(page.locator('.list-pane')).toBeHidden()
+  await page.setViewportSize({ width: 700, height: 900 })
+  await page.setViewportSize({ width: 1000, height: 900 })
+  await expect(page.locator('.list-pane')).toBeVisible()
+})
+
 test.describe('430px telefon', () => {
   test.use({ viewport: { width: 430, height: 900 }, hasTouch: true, isMobile: true })
 
