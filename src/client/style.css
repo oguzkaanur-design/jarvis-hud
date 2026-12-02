@@ -8283,6 +8283,12 @@ mark {
   justify-self: end;
 }
 
+/* Focus mode is the page and nothing else. The phone grid below would
+   otherwise out-rank the older zen rule and leave the bar on screen. */
+.app--classic .editor--zen .editor__bar {
+  display: none;
+}
+
 @media (max-width: 640px) {
   .app--classic .editor__bar {
     display: grid;
