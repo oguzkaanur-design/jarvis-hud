@@ -29,6 +29,7 @@ import { FONT_FAMILIES, renderMarkdown, wikiLinks } from './markdown'
 import { noteSpacingStyle } from './noteSpacing'
 import { RichBody } from './RichBody'
 import type { AiProvider, NoteSpacing } from './prefs'
+import type { NotesDesign } from '../shared/design'
 import { fold, wordHits, type SearchLetters } from './search'
 import { PageColorModal, SheetStyleModal } from './SheetStyle'
 import type { SyncStatus } from './useNotes'
@@ -111,12 +112,25 @@ type ToolIconName =
   | 'note'
   | 'find'
   | 'color'
+  | 'pen'
+  | 'marker'
+  | 'eraser'
   | 'image'
   | 'pdf'
   | 'voice'
   | 'sidebar'
   | 'focus'
   | 'more'
+
+/** The format sheet's four sections; every action belongs to exactly one. */
+type FormatTab = 'text' | 'insert' | 'edit' | 'draw'
+
+const FORMAT_TABS: { id: FormatTab; label: string }[] = [
+  { id: 'text', label: 'Metin' },
+  { id: 'insert', label: 'Ekle' },
+  { id: 'edit', label: 'Düzenle' },
+  { id: 'draw', label: 'Çizim' },
+]
 
 /** The compact, Word-style icon set used by the note toolbar. */
 function ToolIcon({ name }: { name: ToolIconName }) {
@@ -341,6 +355,27 @@ function ToolIcon({ name }: { name: ToolIconName }) {
           <path d="M5 21h14" strokeWidth="2.4" />
         </svg>
       )
+    case 'pen':
+      return (
+        <svg {...line}>
+          <path d="m4 20 1-4.5L15.5 5l3.5 3.5L8.5 19z" />
+          <path d="m13.5 7 3.5 3.5" />
+        </svg>
+      )
+    case 'marker':
+      return (
+        <svg {...line}>
+          <path d="m7 16.5 6.5-6.5 4 4-6.5 6.5H8z" />
+          <path d="M11 20.5h9" strokeWidth="2.4" />
+        </svg>
+      )
+    case 'eraser':
+      return (
+        <svg {...line}>
+          <path d="M14 4.5 4.8 13.7a2 2 0 0 0 0 2.8l2.7 2.7a2 2 0 0 0 2.8 0L19.5 10z" />
+          <path d="m9.5 9 5.5 5.5" />
+        </svg>
+      )
     case 'image':
       return (
         <svg {...line}>
@@ -392,6 +427,8 @@ const LINE_SPACINGS: { id: NoteSpacing; label: string; hint: string }[] = [
 ]
 
 type Props = {
+  /** Classic keeps the editorial bar; Modern lays out the grouped tool desk. */
+  design?: NotesDesign
   note: Note
   /** A query handed over from the all-notes search panel. */
   initialFind?: string
@@ -425,6 +462,8 @@ type Props = {
   onZenChange: (value: boolean) => void
   /** Shown only while the note list is hidden, to bring it back. */
   onShowList?: () => void
+  /** Modern phone shell: opens the notebook shelf over the page. */
+  onOpenLibrary?: () => void
 }
 
 function Popover({
@@ -581,6 +620,7 @@ function LinkPicker({
 }
 
 export function NoteEditor({
+  design = 'classic',
   note,
   initialFind = '',
   status,
@@ -603,7 +643,9 @@ export function NoteEditor({
   zen,
   onZenChange,
   onShowList,
+  onOpenLibrary,
 }: Props) {
+  const modern = design === 'modern'
   const [view, setView] = useState<ViewId>(
     note.ink.length && !note.body ? 'ink' : 'note',
   )
@@ -622,6 +664,11 @@ export function NoteEditor({
   const [findAt, setFindAt] = useState(0)
   const [colorOpen, setColorOpen] = useState(false)
   const [formatOpen, setFormatOpen] = useState(false)
+  const [formatTab, setFormatTab] = useState<FormatTab>('text')
+  // The phone keeps one primary rail; page/export actions live behind this
+  // menu instead of taking a permanent second row.
+  const [barMenuOpen, setBarMenuOpen] = useState(false)
+  const [zoomOpen, setZoomOpen] = useState(false)
   const [textSize, setTextSize] = useState(16)
   const [fontChoice, setFontChoice] = useState('inter')
   /** Text offsets survive the editor's blur repaint (native colour picker). */
@@ -1662,6 +1709,7 @@ export function NoteEditor({
     label: string
     hint: string
     icon: ToolIconName
+    tab: FormatTab
     run: () => void
   }
   const toolGroups: EditorTool[][] = [
@@ -1670,32 +1718,49 @@ export function NoteEditor({
         label: 'Başlık',
         hint: 'Başlık',
         icon: 'heading',
+        tab: 'text',
         run: () => command('formatBlock', 'h2'),
       },
-      { label: 'Kalın', hint: 'Kalın (Ctrl/⌘+B)', icon: 'bold', run: () => command('bold') },
+      {
+        label: 'Kalın',
+        hint: 'Kalın (Ctrl/⌘+B)',
+        icon: 'bold',
+        tab: 'text',
+        run: () => command('bold'),
+      },
       {
         label: 'İtalik',
         hint: 'İtalik (Ctrl/⌘+I)',
         icon: 'italic',
+        tab: 'text',
         run: () => command('italic'),
       },
       {
         label: 'Altı çizili',
         hint: 'Altı çizili (Ctrl/⌘+U)',
         icon: 'underline',
+        tab: 'text',
         run: () => command('underline'),
       },
-      { label: 'Vurgu', hint: 'Vurgu', icon: 'highlight', run: () => surround('mark') },
+      {
+        label: 'Vurgu',
+        hint: 'Vurgu',
+        icon: 'highlight',
+        tab: 'text',
+        run: () => surround('mark'),
+      },
       {
         label: 'Üstü çizili',
         hint: 'Üstü çizili',
         icon: 'strike',
+        tab: 'text',
         run: () => surround('del'),
       },
       {
         label: 'Temizle',
         hint: 'Seçili metnin kalın/italik/renk biçimini temizle',
         icon: 'clear',
+        tab: 'text',
         run: clearFormatting,
       },
     ],
@@ -1704,18 +1769,21 @@ export function NoteEditor({
         label: 'Madde',
         hint: 'Madde listesi',
         icon: 'bullet',
+        tab: 'text',
         run: () => command('insertUnorderedList'),
       },
       {
         label: 'Numaralı',
         hint: 'Numaralı liste',
         icon: 'numbered',
+        tab: 'text',
         run: () => command('insertOrderedList'),
       },
       {
         label: 'Görev',
         hint: 'Yapılacaklar',
         icon: 'task',
+        tab: 'text',
         run: () =>
           insertHtml('<ul><li><input type="checkbox"> görev</li></ul><p><br></p>'),
       },
@@ -1723,18 +1791,21 @@ export function NoteEditor({
         label: 'Alıntı',
         hint: 'Alıntı',
         icon: 'quote',
+        tab: 'text',
         run: () => command('formatBlock', 'blockquote'),
       },
       {
         label: 'Kod',
         hint: 'Kod bloğu',
         icon: 'code',
+        tab: 'text',
         run: () => command('formatBlock', 'pre'),
       },
       {
         label: 'Tablo',
         hint: 'Tablo ekle',
         icon: 'table',
+        tab: 'text',
         run: () =>
           insertHtml(
             '<table><thead><tr><th>Başlık</th><th>Başlık</th></tr></thead><tbody><tr><td>Hücre</td><td>Hücre</td></tr></tbody></table><p><br></p>',
@@ -1742,14 +1813,27 @@ export function NoteEditor({
       },
     ],
     [
-      { label: 'Bağlantı', hint: 'Bağlantı', icon: 'link', run: linkNow },
+      {
+        label: 'Bağlantı',
+        hint: 'Bağlantı',
+        icon: 'link',
+        tab: 'insert',
+        run: linkNow,
+      },
       {
         label: 'Not bağlantısı',
         hint: 'Başka bir nota bağlan: [[not adı]]',
         icon: 'note',
+        tab: 'insert',
         run: wikiNow,
       },
-      { label: 'Bul', hint: 'Bul ve değiştir (Ctrl/⌘+F)', icon: 'find', run: openFind },
+      {
+        label: 'Bul',
+        hint: 'Bul ve değiştir (Ctrl/⌘+F)',
+        icon: 'find',
+        tab: 'edit',
+        run: openFind,
+      },
     ],
   ]
   const tools = toolGroups.flat()
@@ -1886,8 +1970,12 @@ export function NoteEditor({
     </div>
   )
 
-  const zoomControls = () => (
-    <div className="editor__zoom" role="group" aria-label="Sayfa yakınlaştırma">
+  const zoomControls = (extraClass = '') => (
+    <div
+      className={extraClass ? `editor__zoom ${extraClass}` : 'editor__zoom'}
+      role="group"
+      aria-label="Sayfa yakınlaştırma"
+    >
       <button
         type="button"
         className="icon-btn"
@@ -1922,7 +2010,15 @@ export function NoteEditor({
   )
 
   return (
-    <div className={zen ? 'editor editor--zen' : 'editor'}>
+    <div
+      className={[
+        'editor',
+        modern ? 'editor--modern' : '',
+        zen ? 'editor--zen' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
       <div className="editor__bar">
         {onShowList && (
           <button
@@ -1931,6 +2027,17 @@ export function NoteEditor({
             onClick={onShowList}
             title="Not listesini göster"
             aria-label="Not listesini göster"
+          >
+            <ToolIcon name="sidebar" />
+          </button>
+        )}
+        {modern && onOpenLibrary && (
+          <button
+            type="button"
+            className="icon-btn editor__library"
+            onClick={onOpenLibrary}
+            aria-label="Kitaplık"
+            title="Kitaplık"
           >
             <ToolIcon name="sidebar" />
           </button>
@@ -1958,8 +2065,54 @@ export function NoteEditor({
           />
         </label>
 
-        <div className="editor__actions editor__strip">
+        {modern && (
+          <button
+            type="button"
+            className={barMenuOpen ? 'm-bar__menu-toggle is-on' : 'm-bar__menu-toggle'}
+            aria-expanded={barMenuOpen}
+            aria-controls="m-bar-secondary"
+            aria-label="Sayfa ve dışa aktarma araçları"
+            title="Sayfa ve dışa aktarma"
+            onClick={() => setBarMenuOpen((value) => !value)}
+          >
+            <ToolIcon name="more" />
+          </button>
+        )}
+
+        <div
+          className={
+            modern
+              ? 'editor__actions editor__strip m-bar'
+              : 'editor__actions editor__strip'
+          }
+        >
           <div className="editor__primary">
+          <span className="m-deck__label" aria-hidden="true">
+            {modern && view === 'ink' ? 'Çizim' : 'Metin'}
+          </span>
+          {modern && view === 'note' && (
+            <button
+              type="button"
+              className={formatOpen ? 'icon-btn m-format-btn is-on' : 'icon-btn m-format-btn'}
+              title="Biçimlendirme paneli"
+              aria-label="Biçimlendirme paneli"
+              aria-expanded={formatOpen}
+              onPointerDown={(event) => {
+                event.preventDefault()
+                rememberSelection()
+              }}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setFormatTab('text')
+                setFormatOpen(true)
+              }}
+            >
+              Aa
+            </button>
+          )}
+          {modern && view === 'ink' && <div className="m-bar__ink">{inkActions}</div>}
+          {(!modern || view === 'note') && (
+          <>
           <button
             type="button"
             className="icon-btn"
@@ -2007,11 +2160,69 @@ export function NoteEditor({
             <ToolIcon name="focus" />
           </button>
 
-          {zoomControls()}
+          {zoomControls('editor__zoom--full')}
+
+          {modern && (
+            <div className="editor__zoom editor__zoom--compact">
+              <button
+                type="button"
+                className={zoomOpen ? 'icon-btn editor__zoom-chip is-on' : 'icon-btn editor__zoom-chip'}
+                aria-expanded={zoomOpen}
+                aria-label={`Yakınlaştırma, sayfa ölçeği %${Math.round(zoom * 100)}`}
+                title="Yakınlaştırma"
+                onClick={() => setZoomOpen((value) => !value)}
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              {zoomOpen && (
+                <div className="editor__zoom-pop" role="group" aria-label="Sayfa yakınlaştırma">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    disabled={zoom <= ZOOM_MIN}
+                    onClick={() => changeZoom(zoom - ZOOM_STEP)}
+                    aria-label="Uzaklaştır"
+                    title="Uzaklaştır (en az %50)"
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    className="editor__zoom-value"
+                    onClick={() => changeZoom(1)}
+                    aria-label={`Sayfa ölçeği %${Math.round(zoom * 100)}; sıfırla`}
+                    title="Yakınlaştırmayı sıfırla"
+                  >
+                    {Math.round(zoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    disabled={zoom >= ZOOM_MAX}
+                    onClick={() => changeZoom(zoom + ZOOM_STEP)}
+                    aria-label="Yakınlaştır"
+                    title="Yakınlaştır (en fazla %150)"
+                  >
+                    ＋
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+            </>
+          )}
 
           </div>
 
-          <div className="editor__secondary">
+          <div
+            id={modern ? 'm-bar-secondary' : undefined}
+            className="editor__secondary"
+            data-open={modern ? barMenuOpen : undefined}
+          >
+          <span className="m-deck__label" aria-hidden="true">
+            {modern ? 'Sayfa' : 'Sayfa · Dışa aktar'}
+          </span>
           <Popover
             className="editor__color"
             label={
@@ -2041,6 +2252,22 @@ export function NoteEditor({
               </div>
             )}
           </Popover>
+
+          {modern && (
+            <button
+              type="button"
+              className="icon-btn icon-btn--text m-bar__style"
+              title="Sayfa stili"
+              aria-label="Sayfa stili"
+              disabled={locked}
+              onClick={() => {
+                setBarMenuOpen(false)
+                setPanel('style')
+              }}
+            >
+              Stil
+            </button>
+          )}
 
           <Popover
             wide
@@ -2139,6 +2366,21 @@ export function NoteEditor({
               </div>
             )}
           </Popover>
+
+          {modern && (
+            <button
+              type="button"
+              className="icon-btn icon-btn--text m-bar__print"
+              title="Yazdır"
+              aria-label="Yazdır"
+              onClick={() => {
+                setBarMenuOpen(false)
+                startPrint()
+              }}
+            >
+              Yazdır
+            </button>
+          )}
 
           <Popover
             label={<ToolIcon name="more" />}
@@ -2351,7 +2593,9 @@ export function NoteEditor({
           .join(' ')}
       >
                   <div
-            className={styled ? 'sheet sheet--styled' : 'sheet'}
+            className={`${styled ? 'sheet sheet--styled' : 'sheet'}${
+              modern ? ' m-sheet' : ''
+            }`}
             data-template={note.template}
             data-page={note.pageColor}
             data-contrast={
@@ -2488,6 +2732,7 @@ export function NoteEditor({
                   }
                 }}
               >
+                {!modern && (
                 <div className="note-tools" role="toolbar" aria-label="Yazı biçimi">
                   <div className="note-tools__group">
                   <label className="note-tools__field">
@@ -2555,13 +2800,17 @@ export function NoteEditor({
                       rememberSelection()
                     }}
                     onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => setFormatOpen(true)}
+                    onClick={() => {
+                      setFormatTab('text')
+                      setFormatOpen(true)
+                    }}
                   >
                     <ToolIcon name="more" />
                     Biçim
                   </button>
                   </div>
                 </div>
+                )}
 
                 {formatOpen &&
                   createPortal(
@@ -2574,7 +2823,10 @@ export function NoteEditor({
                         if (event.target === event.currentTarget) setFormatOpen(false)
                       }}
                     >
-                      <div className="format-drawer__panel">
+                      <div
+                        className="format-drawer__panel"
+                        data-format-tab={formatTab}
+                      >
                         <header className="format-drawer__head">
                           <div>
                             <span>Mürekkep · biçim</span>
@@ -2589,11 +2841,80 @@ export function NoteEditor({
                             ×
                           </button>
                         </header>
+                        <div
+                          className="format-drawer__tabs"
+                          role="group"
+                          aria-label="Biçim bölümleri"
+                        >
+                          {FORMAT_TABS.map((tab) => (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              className={formatTab === tab.id ? 'on' : ''}
+                              aria-pressed={formatTab === tab.id}
+                              onClick={() => setFormatTab(tab.id)}
+                            >
+                              {tab.label}
+                            </button>
+                          ))}
+                        </div>
+                        {modern && (
+                          <div className="m-format__text" data-format-tab="text">
+                            <label className="m-format__field">
+                              <span>Yazı tipi</span>
+                              <select
+                                value={fontChoice}
+                                disabled={locked}
+                                onChange={(event) => {
+                                  setFontChoice(event.target.value)
+                                  applyFontFamily(event.target.value)
+                                }}
+                              >
+                                {FONT_FAMILIES.map((family) => (
+                                  <option key={family.id} value={family.id}>
+                                    {family.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="m-format__field m-format__field--size">
+                              <span>Punto</span>
+                              <select
+                                value={String(textSize)}
+                                disabled={locked}
+                                onChange={(event) => {
+                                  const next = Number(event.target.value)
+                                  setTextSize(next)
+                                  applyTextSize(next)
+                                }}
+                              >
+                                {TEXT_SIZES.map((size) => (
+                                  <option key={size} value={size}>
+                                    {size}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <button
+                              type="button"
+                              className="m-format__color"
+                              disabled={locked}
+                              onClick={() => {
+                                setFormatOpen(false)
+                                setColorOpen(true)
+                              }}
+                            >
+                              <span className="note-tools__swatch" aria-hidden="true" />
+                              Yazı rengi
+                            </button>
+                          </div>
+                        )}
                         <div className="format-drawer__grid">
                           {tools.map((tool) => (
                             <button
                               key={tool.label}
                               type="button"
+                              data-format-tab={tool.tab}
                               disabled={locked}
                               title={tool.hint}
                               onPointerDown={(event) => {
@@ -2619,6 +2940,7 @@ export function NoteEditor({
                           */}
                           <label
                             className="format-drawer__pick"
+                            data-format-tab="insert"
                             title={uploading ? 'Yükleniyor…' : 'Fotoğraf ekle'}
                             onPointerDown={() => rememberSelection()}
                           >
@@ -2639,6 +2961,7 @@ export function NoteEditor({
                           </label>
                           <label
                             className="format-drawer__pick"
+                            data-format-tab="insert"
                             title="PDF ekle"
                             onPointerDown={() => rememberSelection()}
                           >
@@ -2659,6 +2982,7 @@ export function NoteEditor({
                           </label>
                           <button
                             type="button"
+                            data-format-tab="insert"
                             disabled={locked}
                             title="Sesle yaz"
                             onClick={() => {
@@ -2671,6 +2995,7 @@ export function NoteEditor({
                           </button>
                           <button
                             type="button"
+                            data-format-tab="edit"
                             disabled={locked || !canUndo}
                             title="Geri al (Ctrl/⌘+Z)"
                             onClick={undoBody}
@@ -2680,6 +3005,7 @@ export function NoteEditor({
                           </button>
                           <button
                             type="button"
+                            data-format-tab="edit"
                             disabled={locked || !canRedo}
                             title="İleri al (Ctrl/⌘+Shift+Z)"
                             onClick={redoBody}
@@ -2687,9 +3013,31 @@ export function NoteEditor({
                             <ToolIcon name="redo" />
                             <span>İleri al</span>
                           </button>
+                          {(
+                            [
+                              ['pen', 'Kalem', 'Kalemle çiz'],
+                              ['marker', 'Fosforlu', 'Fosforlu kalem'],
+                              ['eraser', 'Silgi', 'Silgi'],
+                            ] as const
+                          ).map(([tool, label, hint]) => (
+                              <button
+                                key={tool}
+                                type="button"
+                                data-format-tab="draw"
+                                title={hint}
+                                onClick={() => {
+                                  setView('ink')
+                                  setInkTool(tool)
+                                  setFormatOpen(false)
+                                }}
+                              >
+                                <ToolIcon name={tool} />
+                                <span>{label}</span>
+                              </button>
+                            ))}
                         </div>
 
-                        <div className="format-drawer__spacing">
+                        <div className="format-drawer__spacing" data-format-tab="text">
                           <span>Satır aralığı</span>
                           <div
                             className="segmented"
@@ -2942,7 +3290,7 @@ export function NoteEditor({
 
             {view === 'ink' && (
               <div className="ink">
-                {inkActions}
+                {!modern && inkActions}
                 <div className="ink-surface">
                   <InkCanvas
                     strokes={note.ink}

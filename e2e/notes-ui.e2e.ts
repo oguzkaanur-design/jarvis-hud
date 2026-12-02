@@ -56,6 +56,63 @@ test('arama, defterler ve mobil genişlik çalışır', async ({ page }) => {
   expect(await page.locator('.rail__tab').count()).toBeGreaterThan(0)
 })
 
+test('classic biçim paneli dört bölüme ayrılır', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page, undefined, '/?app=notes')
+
+  await newNote(page)
+  const body = 'Classic biçim paneli bölümlere ayrıldı, metin yerinde kalmalı.'
+  await page.getByPlaceholder('Başlıksız not').fill('Hafta planı')
+  await typeBody(page, body)
+
+  const open = page.getByRole('button', { name: 'Biçimlendirme araçları' })
+  await open.click()
+  const dialog = page.getByRole('dialog', { name: 'Biçimlendirme' })
+  await expect(dialog).toBeVisible()
+
+  const sections = dialog.getByRole('group', { name: 'Biçim bölümleri' })
+  for (const name of ['Metin', 'Ekle', 'Düzenle', 'Çizim']) {
+    await expect(
+      sections.getByRole('button', { name, exact: true }),
+    ).toBeVisible()
+  }
+  for (const name of ['Başlık', 'Kalın', 'Tablo']) {
+    await expect(dialog.getByRole('button', { name, exact: true })).toBeVisible()
+  }
+  await expect(
+    dialog.getByRole('button', { name: 'Sesle yaz', exact: true }),
+  ).toBeHidden()
+
+  await sections.getByRole('button', { name: 'Ekle', exact: true }).click()
+  for (const name of ['Bağlantı', 'Not bağlantısı', 'Sesle yaz']) {
+    await expect(dialog.getByRole('button', { name, exact: true })).toBeVisible()
+  }
+  await expect(
+    dialog.getByRole('button', { name: 'Kalın', exact: true }),
+  ).toBeHidden()
+
+  await sections.getByRole('button', { name: 'Düzenle', exact: true }).click()
+  for (const name of ['Geri al', 'İleri al', 'Bul']) {
+    await expect(dialog.getByRole('button', { name, exact: true })).toBeVisible()
+  }
+
+  await sections.getByRole('button', { name: 'Çizim', exact: true }).click()
+  await expect(
+    dialog.getByRole('button', { name: 'Kalem', exact: true }),
+  ).toBeVisible()
+  await dialog.getByRole('button', { name: 'Kalem', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await page.getByRole('button', { name: 'Not', exact: true }).click()
+
+  await expect(page.locator('.rich-input')).toContainText(body)
+  await expectSaved(page)
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0)
+})
+
 test('notes-only giriş ekranı editoryal kapağı kullanır', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/?app=notes')

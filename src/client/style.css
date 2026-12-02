@@ -690,6 +690,143 @@ a {
   border-color: var(--accent);
 }
 
+/* -------------------- settings: notebook design -------------------- */
+
+.design-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.design-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  text-align: left;
+}
+
+.design-card:hover {
+  border-color: var(--line-strong);
+}
+
+.design-card--on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+
+.design-card__preview {
+  position: relative;
+  display: block;
+  height: 62px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--ink) 6%, var(--card));
+}
+
+/* Classic: rail, index and paper page side by side. */
+.design-card__rail,
+.design-card__index,
+.design-card__page {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  border-radius: 2px;
+}
+
+.design-card__rail {
+  left: 7px;
+  width: 26%;
+  background: color-mix(in srgb, var(--ink) 13%, var(--card));
+}
+
+.design-card__index {
+  left: 37%;
+  width: 24%;
+  background: color-mix(in srgb, var(--ink) 7%, var(--card));
+  box-shadow: 0 1px 0 var(--line);
+}
+
+.design-card__page {
+  left: 65%;
+  right: 7px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line), 0 3px 6px -4px rgba(0, 0, 0, 0.5);
+}
+
+.design-card__page::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  background: var(--ink);
+  opacity: 0.55;
+}
+
+/* Modern: a shelf of covers above a writing sheet. */
+.design-card__books {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  display: block;
+  width: 26px;
+  height: 18px;
+  border-radius: 1px 3px 3px 1px;
+  background: #a4634a;
+  box-shadow: 30px 0 0 #67795f, 60px 0 0 #a8814f;
+}
+
+.design-card__shelf {
+  position: absolute;
+  top: 31px;
+  left: 7px;
+  right: 7px;
+  height: 1px;
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.design-card__sheet {
+  position: absolute;
+  top: 37px;
+  bottom: 7px;
+  left: 16px;
+  right: 16px;
+  border-radius: 2px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line), 0 3px 6px -4px rgba(0, 0, 0, 0.45);
+}
+
+.design-card__sheet::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 7px;
+  width: 1px;
+  background: #b4644a;
+  opacity: 0.6;
+}
+
+.design-card__name {
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.design-card__hint {
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
 /* ============================== shell ============================== */
 
 .app {
@@ -5759,6 +5896,46 @@ mark {
 .format-drawer__grid svg {
   width: 20px;
   height: 20px;
+}
+
+/* Four short sections instead of one long wall of buttons. */
+.format-drawer__tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 10px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.format-drawer__tabs button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.format-drawer__tabs button.on {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Only the chosen section is on screen; the others keep their state. */
+.format-drawer__panel[data-format-tab='text']
+  [data-format-tab]:not([data-format-tab='text']),
+.format-drawer__panel[data-format-tab='insert']
+  [data-format-tab]:not([data-format-tab='insert']),
+.format-drawer__panel[data-format-tab='edit']
+  [data-format-tab]:not([data-format-tab='edit']),
+.format-drawer__panel[data-format-tab='draw']
+  [data-format-tab]:not([data-format-tab='draw']) {
+  display: none;
 }
 
 /*

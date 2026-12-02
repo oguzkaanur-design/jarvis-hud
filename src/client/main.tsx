@@ -21,6 +21,8 @@ import type {
 } from '../shared/types'
 import { api, postJson, setSessionToken, type LegacyExport } from './api'
 import { NoteEditor } from './Editor'
+import { ModernLibrary, ModernNoteCard, ModernShelf } from './ModernNotes'
+import { NOTES_DESIGNS, type NotesDesign } from '../shared/design'
 import {
   copyText,
   downloadJson,
@@ -80,6 +82,7 @@ import { CalendarReminderRuntime } from './CalendarReminderRuntime'
 import './style.css'
 import './notes-classic.css'
 import './editorial.css'
+import './modern.css'
 import './editorialAuth.css'
 import { SpotlightTiltCard } from './jarvis/effects'
 import { HudDock, HudHome } from './jarvis/HudHome'
@@ -594,7 +597,9 @@ function Rail({
   a11yHidden,
   onClose,
   onCollapse,
+  design,
 }: {
+  design: NotesDesign
   user: AuthUser
   notes: Note[]
   filter: Filter
@@ -639,6 +644,37 @@ function Rail({
   useEffect(() => {
     if (open && !a11yHidden) closeRef.current?.focus()
   }, [open, a11yHidden])
+
+  if (design === 'modern')
+    return (
+      <ModernLibrary
+        user={user}
+        notes={notes}
+        filter={filter}
+        onFilter={onFilter}
+        counts={counts}
+        notebooks={notebooks}
+        tags={tags}
+        nav={NAV}
+        showJarvis={!NOTES_ONLY_APP}
+        onNewMenu={onNewMenu}
+        onCapture={onCapture}
+        onNewNotebook={onNewNotebook}
+        onManageNotebook={onManageNotebook}
+        onCommands={onCommands}
+        onVault={onVault}
+        onHome={onHome}
+        onSettings={onSettings}
+        onSyncInfo={onSyncInfo}
+        onSignOut={onSignOut}
+        status={status}
+        pending={pending}
+        open={open}
+        a11yHidden={a11yHidden}
+        onClose={onClose}
+        onCollapse={onCollapse}
+      />
+    )
 
   return (
     <aside
@@ -932,6 +968,51 @@ function SettingsModal({
         <p className="setting__hint">
           HUD için önerilen: <strong>Gece</strong>. Gündüz buz mavisi, Gizli /
           Ajan ise siyah-zümrüt paleti kullanır.
+        </p>
+      </section>
+
+      <section className="setting">
+        <h3>Not defteri tasarımı</h3>
+        <div className="design-grid">
+          {NOTES_DESIGNS.map((design) => (
+            <button
+              key={design.id}
+              type="button"
+              data-design-option={design.id}
+              className={`design-card ${
+                prefs.notesDesign === design.id ? 'design-card--on' : ''
+              }`}
+              aria-pressed={prefs.notesDesign === design.id}
+              onClick={() => onPrefs({ notesDesign: design.id })}
+            >
+              <span
+                className={`design-card__preview design-card__preview--${design.id}`}
+                aria-hidden="true"
+              >
+                {design.id === 'classic' ? (
+                  <>
+                    <i className="design-card__rail" />
+                    <i className="design-card__index" />
+                    <i className="design-card__page" />
+                  </>
+                ) : (
+                  <>
+                    <i className="design-card__books" />
+                    <i className="design-card__shelf" />
+                    <i className="design-card__sheet" />
+                  </>
+                )}
+              </span>
+              <span className="design-card__name">{design.name}</span>
+              <span className="design-card__hint">{design.hint}</span>
+            </button>
+          ))}
+        </div>
+        <p className="setting__hint">
+          Tasarım anında değişir ve hesabınla birlikte diğer cihazlarına
+          eşitlenir. Renk teması ayrı kalır: modern defteri de Kâğıt, Gece veya
+          diğer temalarla kullanabilirsin. Notlar, defterler ve kayıt düzeni
+          iki tasarımda da aynıdır.
         </p>
       </section>
 
@@ -1926,6 +2007,8 @@ function Workspace({
   const classicTwoPane = width >= 760
   /** 3 = docked desk, 2 = index + page, 1 = one pane at a time. */
   const paneMode = classicThreePane ? 3 : classicTwoPane ? 2 : 1
+  /** The Modern notebook draws its own panels over the same note store. */
+  const modernNotes = prefs.notesDesign === 'modern'
 
   // Every change of pane mode starts from the layout's own controls. A rail
   // hidden on the docked desk must not keep the narrow drawer inert, and a
@@ -3435,7 +3518,7 @@ function Workspace({
   }
 
   const appClass = libraryOpen
-    ? `app app--classic ${
+    ? `app ${modernNotes ? 'app--modern' : 'app--classic'} ${
         classicThreePane ? 'app--3' : classicTwoPane ? 'app--2' : 'app--1'
       } ${activeNote ? 'app--editing' : ''} ${offline ? 'app--offline' : ''} ${
         railHidden || focusMode ? 'app--no-rail' : ''
@@ -3478,6 +3561,7 @@ function Workspace({
       {libraryOpen ? (
         <>
           <Rail
+            design={prefs.notesDesign}
             user={user}
             notes={all}
             filter={filter}
@@ -3553,7 +3637,11 @@ function Workspace({
       )}
 
       <section
-        className={libraryOpen ? 'list-pane' : 'list-pane hud-library'}
+        className={
+          libraryOpen
+            ? `list-pane${modernNotes ? ' list-pane--modern' : ''}`
+            : 'list-pane hud-library'
+        }
         aria-hidden={!libraryOpen}
         aria-label="Notlar"
       >
@@ -3744,6 +3832,16 @@ function Workspace({
           </div>
         </header>
 
+        {modernNotes && paneMode < 3 && (
+          <ModernShelf
+            notebooks={notebooks}
+            filter={filter}
+            onFilter={(next) => setFilter(next)}
+            onNewNotebook={openNewNotebook}
+            onManageNotebook={openNotebook}
+          />
+        )}
+
         <div className="list-pane__tools">
           <input
             ref={searchRef}
@@ -3823,6 +3921,45 @@ function Workspace({
                   const found = deferredQuery.trim()
                     ? searchResults.get(note.id)
                     : undefined
+                  if (modernNotes)
+                    return (
+                      <ModernNoteCard
+                        key={note.id}
+                        note={note}
+                        index={index}
+                        active={note.id === activeId && !selecting}
+                        picked={selected.has(note.id)}
+                        selecting={selecting}
+                        title={
+                          found
+                            ? markRanges(
+                                note.title.trim() || 'Başlıksız not',
+                                found.titleRanges,
+                              )
+                            : note.title.trim() || 'Başlıksız not'
+                        }
+                        excerpt={
+                          found
+                            ? markRanges(
+                                found.snippet || snippet(note),
+                                found.snippet ? found.snippetRanges : [],
+                              )
+                            : snippet(note)
+                        }
+                        meta={relative(note.updatedAt)}
+                        onOpen={() => {
+                          if (Date.now() - suppressClick.current < 500) return
+                          setActiveId(note.id)
+                        }}
+                        onToggle={() => {
+                          if (Date.now() - suppressClick.current < 500) return
+                          toggleSelected(note.id)
+                        }}
+                        onMenu={(x, y) => openCardMenu(note, x, y)}
+                        onPressStart={(event) => startPress(note, event)}
+                        onPressEnd={cancelPress}
+                      />
+                    )
                   return (
                   <button
                     key={note.id}
@@ -4320,6 +4457,7 @@ function Workspace({
           >
           <NoteEditor
             key={activeNote.id}
+            design={prefs.notesDesign}
             note={activeNote}
             initialFind={
               findSeed?.noteId === activeNote.id ? findSeed.query : ''
@@ -4349,6 +4487,7 @@ function Workspace({
             onShowList={
               listHidden && !focusMode ? () => setListHidden(false) : undefined
             }
+            onOpenLibrary={() => setRailOpen(true)}
             onOpenLink={(title) => {
               const needle = fold(title.trim())
               const match = all.find(

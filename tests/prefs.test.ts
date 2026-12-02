@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { normalizePinnedCommands } from '../src/shared/commandPins'
 import {
+  DEFAULT_NOTES_DESIGN,
+  NOTES_DESIGNS,
+  normalizeNotesDesign,
+} from '../src/shared/design'
+import {
   DEFAULT_THEME,
   migrateThemePreference,
   type ThemeId,
@@ -42,6 +47,29 @@ describe('theme preference migration', () => {
     expect(migrateThemePreference({ ...marked, theme: 'paper' }).theme).toBe(
       'paper',
     )
+  })
+})
+
+describe('notes design preference', () => {
+  test('defaults to the existing Classic design', () => {
+    expect(DEFAULT_NOTES_DESIGN).toBe('classic')
+    expect(normalizeNotesDesign(undefined)).toBe('classic')
+  })
+
+  test('keeps the Modern choice exactly', () => {
+    expect(normalizeNotesDesign('modern')).toBe('modern')
+  })
+
+  test('treats an unknown or malformed save as Classic', () => {
+    expect(normalizeNotesDesign(null)).toBe('classic')
+    expect(normalizeNotesDesign('Modern')).toBe('classic')
+    expect(normalizeNotesDesign('notebook')).toBe('classic')
+    expect(normalizeNotesDesign(1)).toBe('classic')
+    expect(normalizeNotesDesign({ design: 'modern' })).toBe('classic')
+  })
+
+  test('offers exactly the two designs, Classic first', () => {
+    expect(NOTES_DESIGNS.map((item) => item.id)).toEqual(['classic', 'modern'])
   })
 })
 

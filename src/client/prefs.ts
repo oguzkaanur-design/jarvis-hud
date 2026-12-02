@@ -5,6 +5,11 @@ import {
   migrateThemePreference,
   type ThemeId,
 } from '../shared/theme'
+import {
+  DEFAULT_NOTES_DESIGN,
+  normalizeNotesDesign,
+  type NotesDesign,
+} from '../shared/design'
 import { api } from './api'
 import { normalizeNoteSpacing, type NoteSpacing } from './noteSpacing'
 import type { SearchLetters } from './search'
@@ -15,6 +20,7 @@ import {
 } from './jarvis/widgets/layout'
 
 export type { ThemeId } from '../shared/theme'
+export type { NotesDesign } from '../shared/design'
 export type FontFamily = 'serif' | 'sans'
 export type FontSize = 'sm' | 'md' | 'lg'
 /** Word-like line spacing for the note body; `normal` is the default. */
@@ -24,6 +30,8 @@ export type AiProvider = 'auto' | 'gemini' | 'groq'
 
 export type Prefs = {
   theme: ThemeId
+  /** Which notes shell to draw: the editorial Classic or the Modern notebook. */
+  notesDesign: NotesDesign
   /** One-time theme migration version; absent on pre-migration saves. */
   themeMigration?: number
   fontFamily: FontFamily
@@ -67,6 +75,7 @@ export const THEMES: {
 
 const DEFAULTS: Prefs = {
   theme: DEFAULT_THEME,
+  notesDesign: DEFAULT_NOTES_DESIGN,
   fontFamily: 'serif',
   fontSize: 'md',
   lineSpacing: 'normal',
@@ -91,6 +100,7 @@ function read(): Prefs {
     return migrateThemePreference({
       ...DEFAULTS,
       ...stored,
+      notesDesign: normalizeNotesDesign(stored.notesDesign),
       lineSpacing: normalizeNoteSpacing(stored.lineSpacing),
       pinnedCommands: normalizePinnedCommands(stored.pinnedCommands),
       hud: normalizeLayout(stored.hud) ?? undefined,
@@ -125,6 +135,7 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
         const stored = {
           ...DEFAULTS,
           ...data.prefs,
+          notesDesign: normalizeNotesDesign(data.prefs.notesDesign),
           lineSpacing: normalizeNoteSpacing(data.prefs.lineSpacing),
           pinnedCommands: normalizePinnedCommands(data.prefs.pinnedCommands),
         }
@@ -147,6 +158,7 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
         setPrefs({
           ...merged,
           pinnedCommands: stored.pinnedCommands,
+          notesDesign: stored.notesDesign,
           hud,
         })
         window.setTimeout(
@@ -178,6 +190,7 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = prefs.theme
+    root.dataset.design = prefs.notesDesign
     root.dataset.font = prefs.fontFamily
     root.dataset.size = prefs.fontSize
     root.dataset.spacing = prefs.lineSpacing

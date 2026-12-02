@@ -1,0 +1,1873 @@
+/* ========================= Mürekkep — Modern defter =========================
+   The second notes interface: a shelf of book covers, notes that read as
+   numbered pages and a grouped tool desk around the same editor.
+
+   Styles are scoped to `.app--modern`, so Classic (`.app--classic`) keeps its
+   editorial stylesheet untouched; the palette tokens sit on the document
+   (`html[data-design='modern']`) because body portals such as the format sheet
+   must inherit them too. Surfaces are derived from the shared theme tokens,
+   with explicit Paper, Night and Graphite palettes, so all eight themes work.
+   ========================================================================== */
+
+/* Tokens live on the document, not just the app shell: the format sheet is a
+   body portal, so it must inherit the same palette as the page behind it. */
+html[data-design='modern'] {
+  --m-serif: 'Newsreader', 'Lora', Georgia, 'Times New Roman', serif;
+  --m-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --m-desk: color-mix(in srgb, var(--bg) 62%, var(--panel-2));
+  --m-page: var(--card);
+  --m-ink: var(--ink);
+  --m-ink-2: var(--muted);
+  --m-line: color-mix(in srgb, var(--ink) 10%, transparent);
+  --m-line-soft: color-mix(in srgb, var(--ink) 6%, transparent);
+  --m-accent: #b56a4c;
+  --m-accent-soft: color-mix(in srgb, var(--m-accent) 16%, var(--card));
+  --m-sage: #6f8a76;
+  --m-paper-shadow: 0 1px 2px rgba(28, 24, 18, 0.05),
+    0 22px 48px -38px rgba(28, 24, 18, 0.6);
+  --m-cover-1: #a4634a;
+  --m-cover-2: #67795f;
+  --m-cover-3: #a8814f;
+  --m-cover-4: #5d6b78;
+  --m-cover-5: #7d5a68;
+  --m-cover-6: #58705f;
+  --m-spine-ink: #f6efe4;
+  /* Shared components (welcome, buttons, links) follow the Modern palette so
+     the new shell does not keep a Classic green accent. */
+  --display: var(--m-serif);
+  --accent: var(--m-accent);
+  --accent-soft: var(--m-accent-soft);
+  --accent-ink: color-mix(in srgb, var(--m-accent) 62%, var(--m-ink));
+}
+
+.app--modern {
+  background: var(--m-desk);
+  color: var(--m-ink);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* ---------------------------- surfaces ---------------------------- */
+
+:root[data-theme='paper'][data-design='modern'] {
+  --m-desk: #efe6d6;
+  --m-page: #fdfaf4;
+  --m-ink: #2a251f;
+  --m-ink-2: #6d6255;
+  --m-line: rgba(58, 46, 34, 0.12);
+  --m-line-soft: rgba(58, 46, 34, 0.07);
+  --m-accent: #b4644a;
+  --m-sage: #6d8a76;
+  --m-paper-shadow: 0 1px 2px rgba(76, 55, 32, 0.07),
+    0 26px 50px -40px rgba(76, 55, 32, 0.62);
+}
+
+:root[data-theme='night'][data-design='modern'] {
+  --m-desk: #0f1218;
+  --m-page: #1a1f27;
+  --m-ink: #e9ecf3;
+  --m-ink-2: #a8b0c0;
+  --m-line: rgba(233, 236, 243, 0.12);
+  --m-line-soft: rgba(233, 236, 243, 0.07);
+  --m-accent: #d59a72;
+  --m-accent-soft: rgba(213, 154, 114, 0.16);
+  --m-sage: #8fae99;
+  --m-paper-shadow: 0 0 0 1px rgba(255, 255, 255, 0.03),
+    0 30px 60px -46px rgba(0, 0, 0, 0.9);
+  --m-cover-1: #6b4939;
+  --m-cover-2: #465a4c;
+  --m-cover-3: #6f5a37;
+  --m-cover-4: #414d5c;
+  --m-cover-5: #5c4350;
+  --m-cover-6: #3f5449;
+  --m-spine-ink: #efe6da;
+}
+
+:root[data-theme='graphite'][data-design='modern'] {
+  --m-desk: #141312;
+  --m-page: #201e1c;
+  --m-ink: #ece7de;
+  --m-ink-2: #b3aa9d;
+  --m-line: rgba(236, 231, 222, 0.12);
+  --m-line-soft: rgba(236, 231, 222, 0.06);
+  --m-accent: #c9a86a;
+  --m-accent-soft: rgba(201, 168, 106, 0.15);
+  --m-sage: #9db3a0;
+  --m-paper-shadow: 0 0 0 1px rgba(255, 255, 255, 0.03),
+    0 30px 56px -44px rgba(0, 0, 0, 0.85);
+}
+
+/* ---------------------------- desk grid ---------------------------- */
+
+.app--modern.app--3 {
+  grid-template-columns: clamp(228px, 19vw, 268px) clamp(300px, 25vw, 356px) minmax(
+      0,
+      1fr
+    );
+}
+
+.app--modern.app--2 {
+  grid-template-columns: clamp(300px, 42vw, 380px) minmax(0, 1fr);
+}
+
+/* ---------------------------- library ---------------------------- */
+
+.app--modern .m-library {
+  gap: 0;
+  padding: 20px 14px calc(14px + env(safe-area-inset-bottom));
+  overflow: hidden auto;
+  background: var(--m-desk);
+  border-right: 1px solid var(--m-line);
+  color: var(--m-ink);
+}
+
+.app--modern.app--1 .m-library,
+.app--modern.app--2 .m-library {
+  width: min(calc(90vw - env(safe-area-inset-left)), 340px);
+  padding-top: calc(18px + env(safe-area-inset-top));
+  background: var(--m-page);
+}
+
+.m-library__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px 14px;
+}
+
+.m-library__mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 44px;
+  border-radius: 3px 6px 6px 3px;
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--m-cover-1) 82%, #000) 0 6px,
+    var(--m-cover-1) 6px
+  );
+  color: var(--m-spine-ink);
+  font-family: var(--m-serif);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.m-library__title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.m-library__title strong {
+  font-family: var(--m-serif);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.m-library__title small {
+  margin-top: 2px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--m-ink-2);
+}
+
+.m-library__close,
+.m-library__collapse {
+  margin-left: auto;
+  flex: none;
+}
+
+.m-library__close {
+  display: none;
+  font-size: 20px;
+}
+
+.m-library__collapse {
+  display: none;
+  font-size: 17px;
+}
+
+.app--modern.app--3 .m-library__collapse {
+  display: inline-flex;
+}
+
+.app--modern.app--1 .m-library__close,
+.app--modern.app--2 .m-library__close {
+  display: inline-flex;
+}
+
+.m-library__new {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  margin-bottom: 16px;
+  border-radius: 9px;
+  background: var(--m-ink);
+  color: var(--m-page);
+  font-family: var(--m-ui);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.m-library__new:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 18px -12px rgba(0, 0, 0, 0.7);
+}
+
+.m-library__new span {
+  font-size: 16px;
+}
+
+.m-library__nav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+.m-library__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.m-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--m-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--m-page) 55%, transparent);
+  color: var(--m-ink-2);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.m-chip em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.6;
+}
+
+.m-chip:hover {
+  border-color: color-mix(in srgb, var(--m-ink) 22%, transparent);
+  color: var(--m-ink);
+}
+
+.m-chip--on {
+  border-color: transparent;
+  background: var(--m-ink);
+  color: var(--m-page);
+}
+
+.m-chip--on em {
+  opacity: 0.75;
+}
+
+.m-library__section {
+  min-width: 0;
+}
+
+.m-library__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--m-line-soft);
+  font-family: var(--m-ui);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--m-ink-2);
+}
+
+.m-library__label button {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--m-ink-2);
+  font-size: 15px;
+}
+
+.m-library__label button:hover {
+  background: var(--m-accent-soft);
+  color: var(--m-ink);
+}
+
+.m-library__empty {
+  margin: 0;
+  padding: 8px 2px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--m-ink-2);
+}
+
+/* Book covers: a cloth spine, a page block and the note count on the cover. */
+.m-shelf {
+  display: grid;
+  min-width: 0;
+}
+
+.m-shelf--desk {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 12px;
+}
+
+.m-book {
+  position: relative;
+  min-width: 0;
+}
+
+.m-book__open {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.m-book__cover {
+  position: relative;
+  display: flex;
+  height: 104px;
+  overflow: hidden;
+  border-radius: 3px 7px 7px 3px;
+  background: var(--cover);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.14) inset,
+    0 10px 20px -16px rgba(0, 0, 0, 0.85);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.m-book--clay {
+  --cover: var(--m-cover-1);
+}
+.m-book--sage {
+  --cover: var(--m-cover-2);
+}
+.m-book--ochre {
+  --cover: var(--m-cover-3);
+}
+.m-book--slate {
+  --cover: var(--m-cover-4);
+}
+.m-book--plum {
+  --cover: var(--m-cover-5);
+}
+.m-book--moss {
+  --cover: var(--m-cover-6);
+}
+
+.m-book__open:hover .m-book__cover {
+  transform: translateY(-2px) rotate(-0.6deg);
+  box-shadow: 0 16px 26px -18px rgba(0, 0, 0, 0.85);
+}
+
+.m-book__open--on .m-book__cover {
+  box-shadow: 0 0 0 2px var(--m-accent),
+    0 16px 26px -18px rgba(0, 0, 0, 0.85);
+}
+
+.m-book__spine {
+  display: flex;
+  width: 22px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.22);
+  box-shadow: 1px 0 0 rgba(255, 255, 255, 0.08) inset;
+}
+
+.m-book__spine span {
+  max-height: 88px;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  color: var(--m-spine-ink);
+  font-family: var(--m-serif);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-book__page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 1px;
+  padding: 10px;
+  /* The fore-edge of the page block, not a flat colour swatch. */
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.12),
+    rgba(255, 255, 255, 0) 42%
+  );
+  color: var(--m-spine-ink);
+}
+
+.m-book__count {
+  font-family: var(--m-serif);
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.m-book__unit {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.m-book__name {
+  overflow: hidden;
+  padding: 0 2px;
+  color: var(--m-ink);
+  font-family: var(--m-serif);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-book__more {
+  position: absolute;
+  top: 2px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--m-page) 88%, transparent);
+  color: var(--m-ink-2);
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.m-book:hover .m-book__more,
+.m-book__more:focus-visible {
+  opacity: 1;
+}
+
+/* Touch has no hover: the edit control stays visible on the phone shelf. */
+.app--modern.app--1 .m-book__more,
+.app--modern.app--2 .m-book__more {
+  opacity: 1;
+}
+
+.m-library__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.m-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--m-page) 55%, transparent);
+  color: var(--m-ink-2);
+  font-size: 11px;
+}
+
+.m-tag em {
+  font-style: normal;
+  opacity: 0.6;
+}
+
+.m-tag--on {
+  background: var(--m-accent-soft);
+  color: var(--m-ink);
+}
+
+.m-library__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--m-line-soft);
+}
+
+.m-library__tools button {
+  padding: 4px 0;
+  color: var(--m-ink-2);
+  font-size: 11.5px;
+}
+
+.m-library__tools button:hover {
+  color: var(--m-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.m-library__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--m-line-soft);
+}
+
+.app--modern .m-library__foot .sync-line {
+  color: var(--m-ink-2);
+  font-size: 10.5px;
+}
+
+.m-library__account {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.m-library__account > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.m-library__account strong {
+  overflow: hidden;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-library__account small {
+  overflow: hidden;
+  font-size: 10px;
+  color: var(--m-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-library__account .link {
+  margin-left: auto;
+  color: var(--m-ink-2);
+  font-size: 10.5px;
+}
+
+.m-library__signout {
+  align-self: flex-start;
+  color: var(--m-ink-2);
+  font-size: 10.5px;
+}
+
+.app--modern .m-library__account .avatar {
+  background: var(--m-accent-soft);
+  color: var(--m-ink);
+}
+
+/* ------------------------- phone shelf ------------------------- */
+
+.m-shelf-scroll {
+  display: none;
+}
+
+.app--modern.app--1 .m-shelf-scroll,
+.app--modern.app--2 .m-shelf-scroll {
+  display: block;
+  flex: none;
+  padding: 2px 0 0;
+  border-bottom: 1px solid var(--m-line-soft);
+}
+
+.m-shelf--phone {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.m-shelf--phone::-webkit-scrollbar {
+  display: none;
+}
+
+.m-spine {
+  display: flex;
+  min-width: 104px;
+  min-height: 56px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 3px 7px 7px 3px;
+  background: var(--cover);
+  color: var(--m-spine-ink);
+  scroll-snap-align: start;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.12) inset,
+    0 8px 16px -14px rgba(0, 0, 0, 0.8);
+}
+
+.m-spine--clay {
+  --cover: var(--m-cover-1);
+}
+.m-spine--sage {
+  --cover: var(--m-cover-2);
+}
+.m-spine--ochre {
+  --cover: var(--m-cover-3);
+}
+.m-spine--slate {
+  --cover: var(--m-cover-4);
+}
+.m-spine--plum {
+  --cover: var(--m-cover-5);
+}
+.m-spine--moss {
+  --cover: var(--m-cover-6);
+}
+
+.m-spine--on {
+  box-shadow: 0 0 0 2px var(--m-accent),
+    0 8px 16px -14px rgba(0, 0, 0, 0.8);
+}
+
+.m-spine__cap {
+  width: 3px;
+  height: 28px;
+  flex: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.m-spine__name {
+  overflow: hidden;
+  max-width: 96px;
+  font-family: var(--m-serif);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-spine__count {
+  margin-left: auto;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.m-spine--add {
+  min-width: 56px;
+  justify-content: center;
+  background: transparent;
+  border: 1px dashed color-mix(in srgb, var(--m-ink) 24%, transparent);
+  color: var(--m-ink-2);
+  font-size: 18px;
+  box-shadow: none;
+}
+
+/* ---------------------------- note index ---------------------------- */
+
+.app--modern .list-pane {
+  background: var(--m-desk);
+  border-right: 1px solid var(--m-line);
+}
+
+/* The index header puts its controls on one line and gives the title the
+   next one: a 356px column cannot fit both without cutting the name. */
+.app--modern .list-pane__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 18px 16px 8px;
+  background: transparent;
+}
+
+.app--modern .list-pane__head > .icon-btn {
+  order: 1;
+}
+
+.app--modern .list-pane__actions {
+  order: 1;
+  margin-left: auto;
+}
+
+.app--modern .list-pane__head .new-host {
+  order: 1;
+}
+
+.app--modern .list-pane__heading {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 100%;
+  order: 2;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 2px;
+}
+
+.app--modern .list-pane__eyebrow {
+  order: -1;
+  font-family: var(--m-ui);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--m-ink-2);
+}
+
+.app--modern .list-pane__head h2 {
+  overflow: hidden;
+  font-family: var(--m-serif);
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app--modern .list-pane__head small {
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--m-ink-2);
+}
+
+.app--modern .list-pane__actions {
+  display: flex;
+  gap: 2px;
+}
+
+.app--modern .list-pane__actions .icon-btn,
+.app--modern .list-pane__new {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 8px;
+}
+
+.app--modern .list-pane__new {
+  background: var(--m-ink);
+  color: var(--m-page);
+  font-size: 17px;
+}
+
+/* Classic's floating “+” has no Modern styling and duplicates the header and
+   shelf buttons; the new-note action stays in both of those. */
+.app--modern .note-fab {
+  display: none;
+}
+
+.app--modern .list-pane__tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 16px 12px;
+}
+
+.app--modern .list-pane__collapse {
+  border-color: var(--m-line);
+  background: var(--m-desk);
+  color: var(--m-ink-2);
+}
+
+.app--modern .search {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--m-line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--m-page) 70%, transparent);
+  font-size: 12.5px;
+}
+
+.app--modern .search:focus {
+  border-color: var(--m-accent);
+  background: var(--m-page);
+  outline: none;
+}
+
+.app--modern .sort--chips {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  /* The base `.sort` caps the old select at 108px; the chip row owns the
+     column instead. */
+  max-width: none;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.app--modern .sort-chip {
+  min-height: 30px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--m-ink-2);
+  font-size: 10.5px;
+}
+
+.app--modern .sort-chip--on {
+  border-color: var(--m-line);
+  background: color-mix(in srgb, var(--m-page) 75%, transparent);
+  color: var(--m-ink);
+}
+
+.app--modern .note-list {
+  padding: 4px 16px 48px;
+}
+
+.app--modern .note-group {
+  margin-bottom: 18px;
+}
+
+.app--modern .note-group__title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--m-line);
+  font-family: var(--m-serif);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--m-ink);
+}
+
+.app--modern .note-group__title em {
+  font-family: var(--m-ui);
+  font-size: 9.5px;
+  font-style: normal;
+  letter-spacing: 0.08em;
+  color: var(--m-ink-2);
+}
+
+.app--modern .note-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* A note is a page torn from a notebook: bound edge, number, serif title. */
+.app--modern .m-note {
+  position: relative;
+  overflow: hidden;
+  border-radius: 2px 7px 7px 2px;
+  background: var(--m-page);
+  box-shadow: 0 1px 0 var(--m-line-soft),
+    0 10px 22px -22px rgba(20, 16, 12, 0.75);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.app--modern .m-note:hover {
+  transform: translateX(2px);
+  box-shadow: 0 1px 0 var(--m-line),
+    0 14px 26px -22px rgba(20, 16, 12, 0.8);
+}
+
+.app--modern .m-note--on {
+  box-shadow: inset 3px 0 0 var(--m-accent), 0 1px 0 var(--m-line),
+    0 14px 26px -22px rgba(20, 16, 12, 0.8);
+}
+
+.app--modern .m-note--pinned {
+  background: color-mix(in srgb, var(--m-accent-soft) 45%, var(--m-page));
+}
+
+.app--modern .m-note--picked {
+  box-shadow: inset 0 0 0 2px var(--m-accent);
+}
+
+.app--modern .m-note__open {
+  display: flex;
+  width: 100%;
+  min-height: 84px;
+  gap: 10px;
+  padding: 12px 12px 11px 0;
+  text-align: left;
+}
+
+.app--modern .m-note__rail {
+  display: grid;
+  width: 30px;
+  flex: none;
+  place-items: start center;
+  padding-top: 2px;
+  border-right: 1px solid var(--m-line-soft);
+  color: var(--m-ink-2);
+  font-family: var(--m-serif);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.app--modern .m-note__body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.app--modern .m-note__head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.app--modern .m-note__index {
+  flex: none;
+  color: var(--m-ink-2);
+  font-family: var(--m-ui);
+  font-size: 8.5px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+}
+
+.app--modern .m-note__title {
+  overflow: hidden;
+  flex: 1;
+  color: var(--m-ink);
+  font-family: var(--m-serif);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app--modern .m-note__pin {
+  flex: none;
+  color: var(--m-accent);
+  font-size: 11px;
+}
+
+.app--modern .m-note__snippet {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--m-ink-2);
+  font-family: var(--m-ui);
+  font-size: 12px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.app--modern .m-note__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+  color: var(--m-ink-2);
+  font-family: var(--m-ui);
+  font-size: 9.5px;
+  letter-spacing: 0.01em;
+  opacity: 0.85;
+}
+
+.app--modern .m-note__folder {
+  padding: 1px 6px;
+  border: 1px solid var(--m-line);
+  border-radius: 999px;
+  font-size: 9px;
+}
+
+.app--modern .m-note__check {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--m-ink) 28%, transparent);
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1;
+}
+
+/* ---------------------------- editor ---------------------------- */
+
+.app--modern .pane {
+  background: var(--m-desk);
+}
+
+.app--modern .hud-editor {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.editor--modern {
+  background: var(--m-desk);
+  color: var(--m-ink);
+}
+
+.editor--modern .editor__bar {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 10px;
+  padding: 12px clamp(14px, 2.4vw, 28px) 10px;
+  border-bottom: 1px solid var(--m-line);
+  background: color-mix(in srgb, var(--m-desk) 92%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+.editor--modern .editor__library {
+  display: none;
+}
+
+.editor--modern .editor__notebook {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  justify-self: end;
+}
+
+.editor--modern .editor__notebook-label {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--m-ink-2);
+}
+
+.editor--modern .folder-input {
+  width: min(34vw, 168px);
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--m-line);
+  border-radius: 999px;
+  background: var(--m-page);
+  color: var(--m-ink);
+  font-size: 11.5px;
+}
+
+.editor--modern .folder-input:focus {
+  border-color: var(--m-accent);
+}
+
+/* One primary rail per mode; page/export actions live behind a menu. */
+.editor--modern .editor__actions {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 100%;
+  margin-left: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--m-line-soft);
+}
+
+.editor--modern .editor__primary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-height: 40px;
+  padding: 2px 0;
+  position: relative;
+}
+
+.editor--modern .editor__secondary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--m-line-soft);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--m-page) 52%, var(--m-desk));
+}
+
+.editor--modern .editor__action-text {
+  white-space: nowrap;
+}
+
+/* Desktop keeps the actions on screen, so it needs no menu button. */
+.m-bar__menu-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  border: 1px solid var(--m-line);
+  border-radius: 9px;
+  background: var(--m-page);
+  color: var(--m-ink-2);
+}
+
+.m-deck__label {
+  display: none;
+}
+
+.editor--modern .m-deck__label {
+  display: block;
+  flex: none;
+  padding: 0 8px 0 2px;
+  color: var(--m-ink-2);
+  font-family: var(--m-ui);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.editor--modern .editor__bar .icon-btn {
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 7px;
+  color: var(--m-ink-2);
+}
+
+.editor--modern .m-format-btn {
+  font-family: var(--m-serif);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* The phone keeps the page-scale control compact behind one chip. */
+.editor--modern .editor__zoom--compact {
+  display: none;
+  position: relative;
+  margin-left: 0;
+  padding-left: 0;
+  border-left: 0;
+}
+
+.editor--modern .editor__zoom-chip {
+  min-width: 54px;
+  padding: 0 10px;
+  border: 1px solid var(--m-line);
+  border-radius: 999px;
+  font-family: var(--m-ui);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.editor--modern .editor__zoom-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--m-line);
+  border-radius: 10px;
+  background: var(--m-page);
+  box-shadow: var(--m-paper-shadow);
+}
+
+/* Drawing turns the text rail into the ink rail; no second toolbar. */
+.editor--modern .m-bar__ink {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.editor--modern .m-bar__ink .ink-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.editor--modern .editor__bar .icon-btn:hover {
+  background: var(--m-accent-soft);
+  color: var(--m-ink);
+}
+
+.editor--modern .editor__bar .icon-btn--on {
+  background: var(--m-accent-soft);
+  color: var(--m-ink);
+}
+
+.editor--modern .editor__zoom {
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--m-line);
+}
+
+.editor--modern .editor__zoom .icon-btn {
+  min-width: 34px;
+  min-height: 34px;
+}
+
+.editor--modern .editor__zoom-value {
+  min-width: 52px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--m-ink-2);
+}
+
+/* The writing page: a sheet on the desk with a bound margin, not a card. */
+.editor--modern .editor__scroll {
+  background: var(--m-desk);
+  padding: 0;
+}
+
+.editor--modern .sheet {
+  position: relative;
+  /* A sheet on a desk, not the desk itself: the zoom width stays inline, so
+     the cap leaves a visible margin on both sides. */
+  max-width: min(940px, calc(100% - clamp(24px, 4vw, 56px)));
+  margin: clamp(14px, 2.4vw, 30px) auto clamp(28px, 5vw, 64px);
+  padding: clamp(26px, 3.4vw, 46px) clamp(24px, 5vw, 78px)
+    clamp(32px, 4vw, 56px) clamp(34px, 6vw, 92px);
+  border: 1px solid var(--m-line-soft);
+  border-radius: 3px;
+  background: var(--m-page);
+  box-shadow: var(--m-paper-shadow);
+}
+
+.editor--modern .sheet::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: clamp(18px, 3.2vw, 52px);
+  width: 1px;
+  background: color-mix(in srgb, var(--m-accent) 34%, transparent);
+  pointer-events: none;
+}
+
+.editor--modern .title-input {
+  padding: 2px 0 6px;
+  font-family: var(--m-serif);
+  font-size: clamp(29px, 3.1vw, 42px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+}
+
+.editor--modern .meta-line {
+  margin: 4px 0 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--m-line-soft);
+  font-family: var(--m-ui);
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+  color: var(--m-ink-2);
+}
+
+.editor--modern .note-subhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.editor--modern .tag-chip {
+  border-radius: 999px;
+  background: var(--m-accent-soft);
+  color: var(--m-ink);
+  font-size: 10.5px;
+}
+
+.editor--modern .tag-input {
+  min-height: 32px;
+}
+
+.editor--modern .note-view button {
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: var(--m-ink-2);
+}
+
+.editor--modern .note-view button.on {
+  background: var(--m-ink);
+  color: var(--m-page);
+}
+
+/* Formatting is a sheet of its own, opened on demand. */
+html[data-design='modern'] .format-drawer {
+  align-items: flex-end;
+  padding: 10px;
+  background: color-mix(in srgb, #1b1612 52%, transparent);
+  backdrop-filter: blur(3px);
+}
+
+html[data-design='modern'] .format-drawer__panel {
+  width: min(520px, 100%);
+  max-height: max(52dvh, min(78dvh, 640px));
+  padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
+  border: 1px solid var(--m-line);
+  border-radius: 16px;
+  background: var(--m-page);
+  color: var(--m-ink);
+  box-shadow: 0 -18px 60px -24px rgb(0 0 0 / 0.5);
+}
+
+html[data-design='modern'] .format-drawer__head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-color: var(--m-line-soft);
+  background: var(--m-page);
+}
+
+html[data-design='modern'] .format-drawer__head span {
+  color: var(--m-ink-2);
+  font-family: var(--m-ui);
+}
+
+html[data-design='modern'] .format-drawer__head strong {
+  color: var(--m-ink);
+  font-family: var(--m-serif);
+  font-size: 17px;
+}
+
+html[data-design='modern'] .format-drawer__close {
+  width: 44px;
+  height: 44px;
+  color: var(--m-ink-2);
+}
+
+html[data-design='modern'] .format-drawer__grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 8px;
+}
+
+html[data-design='modern'] .format-drawer__grid button,
+html[data-design='modern'] .format-drawer__pick {
+  min-height: 58px;
+  border: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--m-ink) 4%, transparent);
+  color: var(--m-ink-2);
+  font-family: var(--m-ui);
+  font-size: 10.5px;
+}
+
+html[data-design='modern'] .format-drawer__grid button:hover:not(:disabled),
+html[data-design='modern'] .format-drawer__pick:hover {
+  background: var(--m-accent-soft);
+  color: var(--m-ink);
+}
+
+html[data-design='modern'] .format-drawer__spacing {
+  margin-top: 8px;
+  color: var(--m-ink-2);
+  font-family: var(--m-ui);
+}
+
+html[data-design='modern'] .format-drawer__spacing .segmented button {
+  min-height: 40px;
+}
+
+/* Four short sections instead of one long wall of buttons. */
+html[data-design='modern'] .format-drawer__tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  margin: 10px 0 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--m-ink) 5%, transparent);
+}
+
+html[data-design='modern'] .format-drawer__tabs button {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--m-ink-2);
+  font-family: var(--m-ui);
+  font-size: 11.5px;
+}
+
+html[data-design='modern'] .format-drawer__tabs button.on {
+  background: var(--m-page);
+  color: var(--m-ink);
+  box-shadow: 0 0 0 1px var(--m-line-soft);
+  font-weight: 600;
+}
+
+/* On a desk the sheet floats in the middle instead of hugging the bottom. */
+@media (min-width: 761px) {
+  html[data-design='modern'] .format-drawer {
+    align-items: center;
+  }
+
+  html[data-design='modern'] .format-drawer__panel {
+    width: min(560px, 100%);
+    max-height: 82vh;
+    border-radius: 18px;
+  }
+}
+
+/* The text-colour strip opened from the format sheet. */
+.app--modern .colorbar {
+  margin: 8px 0 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  background: var(--m-page);
+  box-shadow: 0 10px 24px -18px rgb(0 0 0 / 0.4);
+}
+
+.app--modern .colorbar .dot {
+  width: 44px;
+  height: 44px;
+  padding: 6px;
+  background-clip: content-box;
+}
+
+.app--modern .colorbar__label,
+.app--modern .colorbar__custom {
+  color: var(--m-ink-2);
+  font-family: var(--m-ui);
+}
+
+.app--modern .colorbar__default,
+.app--modern .colorbar__close {
+  min-height: 44px;
+  border-color: var(--m-line);
+  background: var(--m-desk);
+  color: var(--m-ink);
+}
+
+.m-format__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 0 2px;
+}
+
+.m-format__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--m-ink-2);
+  font-family: var(--m-ui);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.m-format__field select {
+  height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--m-line);
+  border-radius: 8px;
+  background: var(--m-desk);
+  color: var(--m-ink);
+  font-family: var(--m-ui);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.m-format__field--size select {
+  width: 70px;
+}
+
+.m-format__color {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--m-line);
+  border-radius: 8px;
+  color: var(--m-ink);
+  font-family: var(--m-ui);
+  font-size: 11.5px;
+}
+
+.editor--modern .rich-input {
+  font-family: var(--m-ui);
+  font-size: 15.5px;
+  line-height: 1.85;
+  color: var(--m-ink);
+  caret-color: var(--m-accent);
+}
+
+.editor--modern .rich-input p,
+.editor--modern .rich-input div {
+  margin: 0 0 0.85em;
+}
+
+.editor--modern .rich-input h1,
+.editor--modern .rich-input h2,
+.editor--modern .rich-input h3,
+.editor--modern .rich-input h4 {
+  font-family: var(--m-serif);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.editor--modern .rich-input blockquote {
+  margin: 1em 0;
+  padding: 2px 0 2px 16px;
+  border-left: 2px solid var(--m-accent);
+  color: var(--m-ink-2);
+  font-family: var(--m-serif);
+  font-size: 1.05em;
+}
+
+.editor--modern .editor__foot {
+  border-top: 1px solid var(--m-line-soft);
+  color: var(--m-ink-2);
+  font-family: var(--m-ui);
+  font-size: 10.5px;
+}
+
+.editor--modern .editor__voice {
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 999px;
+}
+
+/* Focus mode: the page, its shelf controls and nothing else. */
+.app--modern.app--focus .editor__bar {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.app--modern.app--focus .editor__actions {
+  grid-column: 1 / -1;
+}
+
+/* Phone: the page fills the screen and keeps the keyboard/safe area honest. */
+@media (max-width: 760px) {
+  .app--modern .list-pane__actions .icon-btn,
+  .app--modern .list-pane__new {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .app--modern .search {
+    min-height: 44px;
+  }
+
+  .app--modern.app--1 .pane,
+  .app--modern.app--2 .pane {
+    min-height: 0;
+  }
+
+  .editor--modern .editor__bar {
+    padding: calc(8px + env(safe-area-inset-top)) 10px 8px;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+
+  .editor--modern .editor__library {
+    display: inline-flex;
+  }
+
+  .editor--modern .editor__notebook {
+    justify-self: stretch;
+  }
+
+  .editor--modern .folder-input {
+    width: 100%;
+    min-height: 40px;
+  }
+
+  .editor--modern .m-bar__menu-toggle {
+    display: inline-flex;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* Only the primary rail is visible until the page menu is opened. */
+  .editor--modern .editor__primary {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    min-height: 0;
+    padding: 2px 0;
+  }
+
+  .editor--modern .editor__secondary {
+    display: none;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .editor--modern .editor__secondary[data-open='true'] {
+    display: flex;
+  }
+
+  .editor--modern .m-deck__label {
+    display: none;
+  }
+
+  .editor--modern .editor__action-text,
+  .editor--modern .editor__notebook-label {
+    display: none;
+  }
+
+  /* The colour control is a word on the phone too: an icon-only dot is too
+     easy to miss in the page tools. */
+  .editor--modern .editor__color .editor__action-text {
+    display: inline;
+  }
+
+  .editor--modern .editor__bar .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+    flex: none;
+  }
+
+  .editor--modern .editor__zoom {
+    justify-content: center;
+    border-left: 0;
+    padding-left: 0;
+    flex: none;
+  }
+
+  .editor--modern .editor__zoom--full {
+    display: none;
+  }
+
+  .editor--modern .editor__zoom--compact {
+    display: flex;
+    align-items: center;
+  }
+
+  .editor--modern .m-bar__ink .ink-tools {
+    gap: 4px;
+  }
+
+  .editor--modern .m-bar__ink .segmented button,
+  .editor--modern .m-bar__ink .ink-actions button,
+  .editor--modern .m-bar__ink .toggle {
+    min-height: 44px;
+  }
+
+  /* A 44px target around a smaller ink dot. */
+  .editor--modern .m-bar__ink .ink-colors {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+
+  /* A 44px target around a smaller ink dot. */
+  .editor--modern .m-bar__ink .ink-colors .dot {
+    width: 44px;
+    height: 44px;
+    padding: 5px;
+    background-clip: content-box;
+  }
+
+  .editor--modern .folder-input {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .editor--modern .sheet {
+    max-width: none;
+    margin: 0;
+    padding: 20px 18px calc(28px + env(safe-area-inset-bottom))
+      clamp(26px, 8vw, 34px);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .editor--modern .sheet::before {
+    left: 16px;
+  }
+
+  .editor--modern .title-input {
+    font-size: clamp(23px, 7vw, 31px);
+  }
+
+  .editor--modern .rich-input {
+    font-size: 15px;
+    line-height: 1.8;
+  }
+
+  /* The status bar stays put above the keyboard, voice button included. */
+  .editor--modern .editor__foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    margin-top: 18px;
+    padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+    background: var(--m-page);
+  }
+
+  .editor--modern .editor__voice {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .editor--modern .sheet {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+
+  html[data-design='modern'] .format-drawer {
+    padding: 0;
+  }
+
+  html[data-design='modern'] .format-drawer__panel {
+    width: 100%;
+    max-height: 76dvh;
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 16px 16px 0 0;
+    padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  html[data-design='modern'] .format-drawer__grid {
+    gap: 4px;
+  }
+
+  html[data-design='modern'] .format-drawer__grid button,
+  html[data-design='modern'] .format-drawer__pick {
+    min-height: 60px;
+  }
+
+  .m-format__text {
+    gap: 6px;
+  }
+
+  .m-format__field select {
+    height: 44px;
+  }
+}
+
+/* Short laptops: the deck collapses before the page loses its margins. */
+@media (max-height: 640px) and (min-width: 761px) {
+  .editor--modern .editor__actions {
+    max-height: 96px;
+    overflow-y: auto;
+  }
+
+  .editor--modern .sheet {
+    margin-top: 10px;
+    padding-top: 22px;
+  }
+}
+
+/* ---------------------------- touch targets ---------------------------- */
+
+.app--modern .m-note__open,
+.app--modern .m-chip,
+.app--modern .m-tag,
+.app--modern .m-library__label button,
+.app--modern .m-library__tools button {
+  min-height: 44px;
+}
+
+.app--modern .m-library__tools button {
+  padding: 8px 0;
+}
+
+  .app--modern .m-book__more {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+/* Very narrow phones: the formatting grid drops to three columns. */
+@media (max-width: 360px) {
+  html[data-design='modern'] .format-drawer__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* ------------------------- writing page polish ------------------------- */
+
+/* Body copy stays in a readable measure on wide sheets. */
+.editor--modern .rich-input {
+  max-width: 68ch;
+  letter-spacing: 0.002em;
+}
+
+.editor--modern .rich-input > :first-child {
+  margin-top: 0;
+}
+
+.editor--modern .sheet {
+  box-shadow:
+    0 1px 0 color-mix(in srgb, #fff 55%, transparent) inset,
+    var(--m-paper-shadow);
+}
+
+/* The heading sits on the page rather than in a card of its own. */
+.editor--modern .title-input {
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.editor--modern .meta-line {
+  letter-spacing: 0.03em;
+  text-transform: none;
+}
+
+/* Compact rail at 320px: no second row, no horizontal overflow. */
+@media (max-width: 360px) {
+  .editor--modern .editor__bar {
+    padding: calc(6px + env(safe-area-inset-top)) 8px 6px;
+    gap: 4px;
+  }
+
+  .editor--modern .editor__primary {
+    gap: 0;
+  }
+
+  /* Touch targets stay at 44px; the rail fits because the label is gone. */
+  .editor--modern .editor__zoom-chip {
+    min-width: 46px;
+    padding: 0 6px;
+  }
+}
+
+@media (min-width: 761px) {
+  .editor--modern .rich-input {
+    max-width: 70ch;
+  }
+}
