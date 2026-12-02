@@ -388,6 +388,7 @@ function Popover({
   title,
   wide = false,
   ariaLabel,
+  className,
   children,
 }: {
   label: React.ReactNode
@@ -395,6 +396,8 @@ function Popover({
   wide?: boolean
   /** Icon-only triggers still need a stable accessible name. */
   ariaLabel?: string
+  /** Lets the editor strip place one trigger (the colour dot) first. */
+  className?: string
   children: (close: () => void) => React.ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -417,7 +420,10 @@ function Popover({
   }, [open])
 
   return (
-    <div className="popover-host" ref={host}>
+    <div
+      className={['popover-host', className].filter(Boolean).join(' ')}
+      ref={host}
+    >
       <button
         type="button"
         className={wide ? 'icon-btn icon-btn--wide' : 'icon-btn'}
@@ -786,6 +792,8 @@ export function NoteEditor({
   }, [printInk])
 
   const words = note.body.trim() ? note.body.trim().split(/\s+/).length : 0
+  /** A quiet reading estimate for the status line; 200 words a minute. */
+  const readMinutes = Math.max(1, Math.round(words / 200))
 
   const matches = useMemo(() => {
     if (!findQuery) return [] as number[]
@@ -1746,7 +1754,7 @@ export function NoteEditor({
           />
         </label>
 
-        <div className="editor__actions">
+        <div className="editor__actions editor__strip">
           <div className="editor__primary">
           <button
             type="button"
@@ -1784,7 +1792,7 @@ export function NoteEditor({
 
           <div className="editor__secondary">
           <Popover
-            wide
+            className="editor__color"
             label={
               <>
                 <span className="editor__color-dot" aria-hidden="true" />
@@ -1927,16 +1935,6 @@ export function NoteEditor({
                   }}
                 >
                   Not stili
-                </button>
-                <button
-                  type="button"
-                  disabled={locked}
-                  onClick={() => {
-                    close()
-                    setPanel('color')
-                  }}
-                >
-                  Sayfa rengi
                 </button>
                 <button
                   type="button"
@@ -2163,9 +2161,7 @@ export function NoteEditor({
               })}
             </span>
             <span aria-hidden="true">·</span>
-            <span>{words} kelime</span>
-            <span aria-hidden="true">·</span>
-            <span>{note.body.length.toLocaleString('tr-TR')} karakter</span>
+            <span>{note.updatedAt === note.createdAt ? 'oluşturuldu' : 'güncellendi'}</span>
             {note.ink.length > 0 && (
               <>
                 <span aria-hidden="true">·</span>
@@ -2823,11 +2819,12 @@ export function NoteEditor({
                 ? 'Kaydediliyor…'
                 : status === 'offline'
                   ? 'Çevrimdışısın. Yazdıkların bu cihazda duruyor, bağlantı gelince gönderilecek.'
-                  : 'Otomatik kaydedildi · değişiklikler cihazlarına eşitleniyor'}
+                  : 'Otomatik kaydedildi'}
             </span>
             <span className="editor__foot-side">
-              <span className="editor__format-label">
-                {note.ink.length ? `${note.ink.length} çizim · ` : ''}Markdown
+              <span className="editor__meter">
+                {words} kelime
+                <span aria-hidden="true"> · </span>~{readMinutes} dk
               </span>
               <button
                 type="button"

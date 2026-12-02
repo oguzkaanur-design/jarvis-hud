@@ -20,6 +20,27 @@
   --mk-sage-ink: color-mix(in srgb, var(--mk-sage) 48%, var(--ink));
   --mk-ochre: #b18452;
   --mk-slate: #7b8590;
+  /* 2.1 token layer: one name per job. A new surface reads these instead of
+     hard-coding a hex, so the palette can move without a second stylesheet. */
+  --mk-surface: var(--panel);
+  --mk-raised: var(--card);
+  --mk-line: var(--mk-rule);
+  --mk-ink: var(--ink);
+  --mk-ink-2: var(--muted);
+  --mk-accent: var(--mk-terra);
+  --mk-accent-soft: var(--mk-terra-soft);
+  --mk-ok: var(--mk-sage-ink);
+  --mk-warn: var(--mk-ochre);
+  --mk-danger: var(--danger);
+  --mk-radius-sm: 4px;
+  --mk-radius-md: 8px;
+  --mk-radius-lg: 14px;
+  --mk-pill: 999px;
+  --mk-space-1: 4px;
+  --mk-space-2: 8px;
+  --mk-space-3: 12px;
+  --mk-space-4: 16px;
+  --mk-space-5: 24px;
   --display: 'Newsreader', 'Lora', Georgia, 'Times New Roman', serif;
   /* One inset for the whole notes shell: status bar, cutouts and landscape
      notches. The fixed rail below gets its own inset instead. */
@@ -2017,4 +2038,408 @@
   .app--classic .tag-row .tag-input {
     min-height: 44px;
 }
+}
+
+/* ===================== 2.1 — quiet controls =============================
+   The list keeps a visible sort row and a single floating action instead of
+   hiding both behind a select and a header icon. Everything reads the token
+   layer above.
+   ======================================================================= */
+
+.app--classic .list-pane__tools {
+  /* Search owns the row; the sort chips sit under it like a photo's filter
+     row, so three labels never squeeze into one half-width strip. */
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--mk-space-1);
+}
+
+.app--classic .sort.sort--chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  /* The select this replaced was 108px wide; the chip row owns the column. */
+  max-width: none;
+  height: auto;
+  min-height: 44px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.app--classic .sort.sort--chips::-webkit-scrollbar {
+  display: none;
+}
+
+.app--classic .sort-chip {
+  flex: none;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--mk-pill);
+  background: transparent;
+  color: var(--mk-ink-2);
+  font-family: var(--ui);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.app--classic .sort-chip:hover {
+  color: var(--mk-ink);
+}
+
+.app--classic .sort-chip--on {
+  border-color: color-mix(in srgb, var(--mk-accent) 30%, transparent);
+  background: var(--mk-accent-soft);
+  color: var(--mk-terra-ink);
+  font-weight: 600;
+}
+
+.app--classic .note-fab {
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mk-accent);
+  color: #fff;
+  font-size: 26px;
+  line-height: 1;
+  box-shadow:
+    0 12px 26px color-mix(in srgb, var(--mk-accent) 34%, transparent),
+    0 2px 6px rgb(0 0 0 / 14%);
+  transition: transform 0.15s ease;
+}
+
+.app--classic .note-fab:hover {
+  transform: translateY(-1px);
+}
+
+.app--classic .note-fab:active {
+  transform: scale(0.97);
+}
+
+/* --------------------------- editor strip ------------------------------- */
+
+.app--classic .editor__actions.editor__strip {
+  align-items: center;
+  gap: 2px;
+}
+
+.app--classic .editor__strip .editor__primary,
+.app--classic .editor__strip .editor__secondary {
+  display: contents;
+}
+
+/* Colour is the note's identity, so it leads the strip like a page tab. */
+.app--classic .editor__strip .editor__color {
+  order: -1;
+}
+
+.app--classic .editor__strip .popover-host {
+  flex: none;
+}
+
+/* Icons only: the label lives in the accessible name and the tooltip. */
+.app--classic .editor__strip .editor__action-text {
+  display: none;
+}
+
+.app--classic .editor__strip .icon-btn--wide,
+.app--classic .editor__strip .icon-btn--text {
+  width: 44px;
+  height: 36px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+}
+
+.app--classic .editor__strip .icon-btn--text {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.app--classic .editor__meter {
+  font-family: var(--ui);
+  font-size: 9.5px;
+  letter-spacing: 0.03em;
+  color: var(--mk-ink-2);
+  white-space: nowrap;
+}
+
+/* ===================== 2.1 — template gallery ===========================
+   Portaled to <body>, so these rules are global: the paper tokens of the
+   notes shell do not reach a body-level layer.
+   ======================================================================= */
+
+.modal__card.gallery__card {
+  --display: 'Newsreader', 'Lora', Georgia, 'Times New Roman', serif;
+  display: flex;
+  flex-direction: column;
+  width: min(980px, 96vw);
+  max-height: min(88vh, 900px);
+  padding: 0;
+  overflow: hidden;
+}
+
+.gallery__head {
+  align-items: flex-start;
+  padding: 18px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.gallery__head .icon-btn {
+  width: 36px;
+  height: 36px;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.gallery__head h2 {
+  margin: 2px 0 0;
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.gallery__eyebrow {
+  margin: 0;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.gallery__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 22px;
+  padding: 16px 20px 12px;
+  overflow-y: auto;
+}
+
+.gallery__body h3 {
+  margin: 0 0 10px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.gallery__patterns h3 + .gallery__pattern-grid + h3 {
+  margin-top: 14px;
+}
+
+.gallery__starter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.gallery__starter {
+  display: grid;
+  gap: 6px;
+  padding: 8px 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  text-align: left;
+  transition: border-color 0.12s ease, transform 0.12s ease;
+}
+
+.gallery__starter:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.gallery__starter-page {
+  width: 100%;
+  height: 104px;
+  border-radius: 4px;
+}
+
+/* A tinted page keeps dark rules; the shell's ink is cream on paper. */
+.gallery .tpl[data-page]:not([data-page='default']) {
+  --rule: color-mix(in srgb, #221f1b 45%, transparent);
+}
+
+.gallery__starter-name {
+  font-family: var(--display);
+  font-size: 15px;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.gallery__starter-hint {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--ink) 62%, transparent);
+}
+
+.gallery__pattern-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 8px 6px;
+}
+
+.gallery__pattern {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 6px 4px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 10px;
+  line-height: 1.25;
+  color: color-mix(in srgb, var(--ink) 62%, transparent);
+  text-align: center;
+}
+
+.gallery__pattern .tpl {
+  width: 100%;
+  height: 78px;
+}
+
+.gallery__pattern:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.gallery__pattern--on {
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.gallery__pattern--on .tpl {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.gallery__tints {
+  display: flex;
+  gap: 6px;
+}
+
+.gallery__tints .tint {
+  flex: 1;
+  height: 44px;
+  border-radius: 6px;
+}
+
+.gallery__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--panel, var(--card));
+}
+
+.gallery__selection {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  min-width: 0;
+}
+
+.gallery__selection-page {
+  flex: none;
+  width: 34px;
+  height: 44px;
+}
+
+.gallery__selection strong {
+  display: block;
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.gallery__selection small {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.gallery__create {
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--mk-pill, 999px);
+  background: var(--accent);
+  color: var(--card);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+:root[data-theme='night'] .gallery__create,
+:root[data-theme='graphite'] .gallery__create,
+:root[data-theme='forest'] .gallery__create,
+:root[data-theme='ocean'] .gallery__create,
+:root[data-theme='agent'] .gallery__create {
+  color: #14181c;
+}
+
+@media (max-width: 820px) {
+  /* The modal already insets its card by 10px; 100vw would overhang by that. */
+  .modal__card.gallery__card {
+    width: calc(100vw - 20px);
+    max-height: 92vh;
+    border-radius: 0;
+  }
+
+  .gallery__starter-page {
+    height: 84px;
+  }
+
+  /* Five columns fit a phone once the body's scrollbar is subtracted. */
+  .gallery__pattern-grid {
+    grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+  }
+
+  .gallery__pattern .tpl {
+    height: 62px;
+  }
+
+  .gallery__body {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px 16px 18px;
+  }
+
+  .gallery__starter-grid {
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  }
+
+  .gallery__foot {
+    flex-wrap: wrap;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+
+  .gallery__create {
+    width: 100%;
+  }
+
+  /* Match the phone's 34px icon buttons so PDF/export share their baseline. */
+  .app--classic .editor__strip .icon-btn--wide,
+  .app--classic .editor__strip .icon-btn--text {
+    height: 34px;
+  }
 }

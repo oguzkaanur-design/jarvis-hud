@@ -69,6 +69,7 @@ import { AccountDelete, SecuritySettings } from './Security'
 import { installErrorReporting } from './errors'
 import { TaskBoard } from './Tasks'
 import { InstallLinks } from './InstallLinks'
+import { TemplateGallery, type GalleryStarter } from './TemplateGallery'
 import { CalendarFeed } from './CalendarFeed'
 import { countOpenTasks, setTaskDue, toggleTaskAt } from './taskList'
 import { useNotes, type Filter, type SyncStatus } from './useNotes'
@@ -105,6 +106,17 @@ const SYNC_COPY: Record<SyncStatus, string> = {
   offline: 'Çevrimdışı — sırada bekliyor',
   error: 'Bağlantı kurulamadı',
 }
+
+/** The visible sort chips; the same three orders the old select offered. */
+const SORTS: {
+  id: 'updated' | 'created' | 'title'
+  label: string
+  short: string
+}[] = [
+  { id: 'updated', label: 'Son değişen', short: 'Tarih ↓' },
+  { id: 'created', label: 'Oluşturulma', short: 'Yeni' },
+  { id: 'title', label: 'Başlık', short: 'Ad ↓' },
+]
 
 const NAV: { id: Filter; label: string }[] = [
   { id: 'all', label: 'Tüm notlar' },
@@ -203,6 +215,18 @@ const NOTE_TEMPLATES: NoteTemplate[] = [
     }),
   },
 ]
+
+/** The same seven starters, as page thumbnails for the gallery. */
+const GALLERY_STARTERS: GalleryStarter[] = NOTE_TEMPLATES.map((template) => {
+  const draft = template.build()
+  return {
+    id: template.id,
+    label: template.label,
+    hint: template.hint,
+    template: draft.template ?? 'lined',
+    pageColor: draft.pageColor ?? 'default',
+  }
+})
 
 /** The second line gives a saved block a short, readable hint in the menu. */
 const blockPreview = (text: string) => {
@@ -1968,6 +1992,7 @@ function Workspace({
     title: string
   } | null>(null)
   const [newMenu, setNewMenu] = useState(false)
+  const [galleryOpen, setGalleryOpen] = useState(false)
   const blockLibrary = useBlocks(user.id)
   const blocks = blockLibrary.blocks
   // Small status line under "Bloklarım". Losing the connection is not a
@@ -2134,6 +2159,10 @@ function Workspace({
         setBookModal(null)
         return true
       }
+      if (galleryOpen) {
+        setGalleryOpen(false)
+        return true
+      }
       if (newMenu) {
         setNewMenu(false)
         return true
@@ -2163,6 +2192,7 @@ function Workspace({
       batchPrint,
       bookModal,
       newMenu,
+      galleryOpen,
     libraryOpen,
     activeId,
     hudCalendarOpen,
@@ -2186,6 +2216,7 @@ function Workspace({
       batchPrint ||
       bookModal ||
       newMenu ||
+      galleryOpen ||
       libraryOpen ||
       activeId,
   )
@@ -2807,6 +2838,24 @@ function Workspace({
     setActiveId(note.id)
     setQuery('')
     setFilter('all')
+  }
+
+  /** The gallery's "start blank" button: pattern and tint chosen up front. */
+  const startGalleryNote = (template: PageTemplate, pageColor: PageColor) => {
+    const target = filter.startsWith('folder:') ? filter.slice(7) : ''
+    const note = store.createNote({ folder: target, template, pageColor })
+    setGalleryOpen(false)
+    setActiveId(note.id)
+    setQuery('')
+    setFilter('all')
+  }
+
+  /** A starter card in the gallery opens the same note its menu entry would. */
+  const startGalleryStarter = (id: string) => {
+    const template = NOTE_TEMPLATES.find((item) => item.id === id)
+    if (!template) return
+    setGalleryOpen(false)
+    startTemplate(template)
   }
 
   const startBlock = (block: SavedBlock) => {
@@ -3562,6 +3611,20 @@ function Workspace({
                       Hemen yazmaya başla · Ctrl / ⌘ + N
                     </span>
                   </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="new-menu__blank new-menu__gallery"
+                    onClick={() => {
+                      setNewMenu(false)
+                      setGalleryOpen(true)
+                    }}
+                  >
+                    <span className="new-menu__name">Şablon galerisi</span>
+                    <span className="new-menu__hint">
+                      Desen, renk ve hazır sayfa birlikte
+                    </span>
+                  </button>
                   <div className="new-menu__section">
                     <p className="new-menu__label">Şablonla başla</p>
                     {NOTE_TEMPLATES.map((template) => (
@@ -3635,18 +3698,22 @@ function Workspace({
             }}
           />
           {filter !== 'tasks' && (
-            <select
-              className="sort"
-              value={sort}
-              aria-label="Sıralama"
-              onChange={(event) =>
-                setSort(event.target.value as 'updated' | 'created' | 'title')
-              }
-            >
-              <option value="updated">Son değişen</option>
-              <option value="created">Oluşturulma</option>
-              <option value="title">Başlık</option>
-            </select>
+            <div className="sort sort--chips" role="group" aria-label="Sıralama">
+              {SORTS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={
+                    sort === option.id ? 'sort-chip sort-chip--on' : 'sort-chip'
+                  }
+                  aria-pressed={sort === option.id}
+                  aria-label={option.label}
+                  onClick={() => setSort(option.id)}
+                >
+                  {option.short}
+                </button>
+              ))}
+            </div>
           )}
         </div>
 
@@ -3778,6 +3845,24 @@ function Workspace({
             </>
           )}
         </div>
+
+        {!classicThreePane &&
+          !selecting &&
+          !activeNote &&
+          filter !== 'tasks' && (
+            <button
+              type="button"
+              className="note-fab"
+              aria-label="Yeni not"
+              title="Yeni not · Şablon galerisi"
+              onClick={() => {
+                void blockLibrary.syncNow()
+                setGalleryOpen(true)
+              }}
+            >
+              <span aria-hidden="true">＋</span>
+            </button>
+          )}
 
         {selecting && filter !== 'tasks' && (
           <div className="bulk-bar" role="region" aria-label="Toplu işlemler">
@@ -4452,6 +4537,17 @@ function Workspace({
           standalone={captureStandalone}
           onSave={saveCapture}
           onClose={() => setCapture(null)}
+        />
+      )}
+
+      {galleryOpen && (
+        <TemplateGallery
+          starters={GALLERY_STARTERS}
+          onStarter={startGalleryStarter}
+          onCreate={({ template, pageColor }) =>
+            startGalleryNote(template, pageColor)
+          }
+          onClose={() => setGalleryOpen(false)}
         />
       )}
 
