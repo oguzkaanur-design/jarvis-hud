@@ -5,6 +5,11 @@ metin, el yazısı, fotoğraf, PDF, defterler, etiketler, renkli notlar ve yedi
 tema. Telefon, tablet ve bilgisayarda aynı hesaba girince notlar otomatik
 eşitlenir.
 
+## İndir
+
+- **Android APK:** [Mürekkep 2.0.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.0.0) — imzalı; 1.9.0 kuruluysa üzerine güncellenir.
+- **Web:** [murekkep-2lpe3f-preview.freebuff.page/?app=notes](https://murekkep-2lpe3f-preview.freebuff.page/?app=notes)
+
 ## Neler var
 
 - **Hesaplar:** Supabase Auth ile e-posta + şifre. Oturum Supabase istemcisi

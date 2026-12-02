@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react'
  */
 const NOTES_APK_FALLBACK = '/Murekkep-2.0.0.apk'
 const KORB_APK_FALLBACK =
-  'https://github.com/oguzkaanur-design/shoppingappdeneme/releases/download/v3.10/Korb-3.10-v26.apk'
+  'https://github.com/oguzkaanur-design/shoppingappdeneme/releases/download/v3.11/Korb-3.11-v27.apk'
 const KORB_LATEST_API =
   'https://api.github.com/repos/oguzkaanur-design/shoppingappdeneme/releases/latest'
 

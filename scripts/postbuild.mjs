@@ -38,7 +38,7 @@ function stripSourceMapComments(dir) {
 // relative path and prefixes with the drive again.
 /**
  * Sideload APKs ship with the site so a phone installs one with a single tap
- * (`/Murekkep-1.9.0.apk`). They are build output, not source: `artifacts/` is
+ * (`/Murekkep-<sürüm>.apk`). They are build output, not source: `artifacts/` is
  * git-ignored, nothing is committed, and a checkout without artifacts simply
  * publishes without them.
  */

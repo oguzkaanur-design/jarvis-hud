@@ -60,7 +60,7 @@ function contentSecurityPolicy(dev: boolean): string {
     "frame-src 'self' blob:",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
-    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://fonts.googleapis.com https://fonts.gstatic.com https://cloudflareinsights.com" +
+    "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://fonts.googleapis.com https://fonts.gstatic.com https://cloudflareinsights.com https://api.github.com" +
       (dev ? ' http://localhost:* http://127.0.0.1:* ws: wss:' : ''),
     "form-action 'self'",
     framing,

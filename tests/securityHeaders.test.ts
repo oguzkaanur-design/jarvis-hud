@@ -15,6 +15,10 @@ describe('security headers', () => {
     expect(response.headers.get('content-security-policy')).toContain(
       "default-src 'self'",
     )
+    // The install links fetch the newest Korb APK from GitHub's public API.
+    expect(response.headers.get('content-security-policy')).toContain(
+      'https://api.github.com',
+    )
     // The voice modal needs getUserMedia; a blanket microphone=() blocks it
     // before the browser can ever show a permission prompt.
     expect(response.headers.get('permissions-policy')).toContain(
