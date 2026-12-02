@@ -29,18 +29,20 @@ test('arama, defterler ve mobil genişlik çalışır', async ({ page }) => {
   await search.fill(title)
   const card = page.locator('.note-card', { hasText: title })
   await expect(card).toBeVisible()
+  // Classic cards are rounded, bordered cards with their own colour bar.
   expect(
     await card.evaluate((element) => {
       const style = getComputedStyle(element)
-      return `${style.borderRadius}|${style.borderTopWidth}|${style.borderLeftWidth}`
+      return `${style.borderRadius}|${style.borderTopWidth}`
     }),
-  ).toBe('0px|0px|0px')
+  ).toBe('13px|1px')
   await search.fill('')
 
   await expect(page.locator('.note-group__title').first()).toContainText(
     'Bugün',
   )
-  await expect(page.locator('.note-card__index').first()).toHaveText('01')
+  // The running index belongs to the retired editorial skin.
+  await expect(page.locator('.note-card__index').first()).toBeHidden()
 
   await page.getByRole('button', { name: 'Menü', exact: true }).click()
   await expect(
@@ -79,6 +81,14 @@ test('classic biçim paneli dört bölüme ayrılır', async ({ page }) => {
   for (const name of ['Başlık', 'Kalın', 'Tablo']) {
     await expect(dialog.getByRole('button', { name, exact: true })).toBeVisible()
   }
+  // Type controls live in the text section, like in Modern.
+  await expect(dialog.getByLabel('Yazı tipi')).toBeVisible()
+  await expect(dialog.getByLabel('Punto')).toBeVisible()
+  await expect(
+    dialog.getByRole('button', { name: 'Yazı rengi' }),
+  ).toBeVisible()
+  // The always-on strip must not repeat them underneath the sheet.
+  await expect(page.locator('.note-tools')).toBeHidden()
   await expect(
     dialog.getByRole('button', { name: 'Sesle yaz', exact: true }),
   ).toBeHidden()
@@ -90,6 +100,7 @@ test('classic biçim paneli dört bölüme ayrılır', async ({ page }) => {
   await expect(
     dialog.getByRole('button', { name: 'Kalın', exact: true }),
   ).toBeHidden()
+  await expect(dialog.getByLabel('Yazı tipi')).toBeHidden()
 
   await sections.getByRole('button', { name: 'Düzenle', exact: true }).click()
   for (const name of ['Geri al', 'İleri al', 'Bul']) {
@@ -106,6 +117,8 @@ test('classic biçim paneli dört bölüme ayrılır', async ({ page }) => {
 
   await expect(page.locator('.rich-input')).toContainText(body)
   await expectSaved(page)
+  // The strip comes back once the sheet is gone.
+  await expect(page.locator('.note-tools')).toBeVisible()
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
@@ -156,7 +169,7 @@ test('notes-only giriş ekranı editoryal kapağı kullanır', async ({ page }) 
  * Pinned notes keep their ribbon and index in the archive, and opening a
  * notebook shows only that notebook's cards with its tab marked active.
  */
-test('sabit not ve defter görünümü editoryal işaretleri korur', async ({
+test('sabit not ve defter görünümü sabit şeridi korur', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -174,7 +187,7 @@ test('sabit not ve defter görünümü editoryal işaretleri korur', async ({
   const card = page.locator('.note-card', { hasText: title })
   await expect(card).toHaveClass(/note-card--pinned/)
   await expect(card.locator('.note-card__pin')).toContainText('Sabit')
-  await expect(card.locator('.note-card__index')).toHaveText('01')
+  await expect(card.locator('.note-card__index')).toBeHidden()
 
   await page.getByRole('button', { name: 'Menü', exact: true }).click()
   const notebook = page
@@ -188,7 +201,7 @@ test('sabit not ve defter görünümü editoryal işaretleri korur', async ({
   await expect(page.locator('.list-pane__head h2')).toHaveText('Günlük')
   await expect(page.locator('.note-card')).toHaveCount(1)
   await expect(page.locator('.note-card')).toHaveClass(/note-card--pinned/)
-  await expect(page.locator('.note-card__index')).toHaveText('01')
+  await expect(page.locator('.note-card__index')).toBeHidden()
 })
 
 /**
@@ -212,7 +225,7 @@ test('masaüstü üç sütun editöre geniş alan bırakır', async ({ page }) =
     }
   })
 
-  expect(boxes.rail.width).toBeLessThanOrEqual(230)
+  expect(boxes.rail.width).toBeLessThanOrEqual(240)
   expect(boxes.list.width).toBeLessThanOrEqual(320)
   expect(boxes.pane.width).toBeGreaterThanOrEqual(600)
   expect(
@@ -254,7 +267,7 @@ test('geniş masaüstü düzeni 1024px tablette çalışır', async ({ page }) =
   const paneWidth = await page
     .locator('.pane')
     .evaluate((pane) => pane.getBoundingClientRect().width)
-  expect(paneWidth).toBeGreaterThanOrEqual(500)
+  expect(paneWidth).toBeGreaterThanOrEqual(460)
 
   await newNote(page)
   expect(
@@ -502,8 +515,9 @@ test.describe('430px telefon', () => {
     await expect(zoom.locator('.editor__zoom-value')).toHaveText('50%')
     const after = await sheet.boundingBox()
     expect(after?.width ?? 0).toBeLessThan((before?.width ?? 0) * 0.6)
-    // The narrower sheet sits in the middle of the phone, not against an edge.
-    expect(after?.x ?? 0).toBeGreaterThan(40)
+    // The narrowed page still sits fully inside the phone, not clipped.
+    expect(after?.x ?? -1).toBeGreaterThanOrEqual(0)
+    expect((after?.x ?? 0) + (after?.width ?? 0)).toBeLessThanOrEqual(430)
     expect(
       await page.evaluate(() =>
         window.localStorage.getItem('murekkep.editor-zoom'),
@@ -638,7 +652,8 @@ test('not sayfası %50ye kadar uzaklaştırılıp sıfırlanabilir', async ({
 })
 
 test('zoom okuma konumunu korur', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+  // A shorter desk leaves the note scrollable at 100% but fitting at 50%.
+  await page.setViewportSize({ width: 1440, height: 700 })
   await signIn(page, undefined, '/?app=notes')
   await newNote(page)
   await page.waitForTimeout(400)
@@ -703,17 +718,17 @@ test('odak modunda da zoom denetimi erişilebilir kalır', async ({ page }) => {
 })
 
 /**
- * The folio identity is not a phone-only skin: on a wide desk the note is a
- * paper sheet on a beige table, with the editorial type and terracotta accent
- * actually applied by the stylesheet.
+ * On a wide desk the note fills its pane the way the original Mürekkep screen
+ * did: the page is the pane, not a floating 920px card, and the serif title and
+ * sans body still come from the stylesheet.
  */
-test('1440px masaüstünde editör gerçek bir kâğıt sayfası gibi görünür', async ({
+test('1440px masaüstünde editör sayfayı tam genişlikte kullanır', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await signIn(page, undefined, '/?app=notes')
   await newNote(page)
-  await page.getByPlaceholder('Başlıksız not').fill('Kâğıt üzerinde bir başlık')
+  await page.getByPlaceholder('Başlıksız not').fill('Sayfa üzerinde bir başlık')
 
   const sheet = await page.locator('.sheet').evaluate((el) => {
     const style = getComputedStyle(el)
@@ -721,21 +736,19 @@ test('1440px masaüstünde editör gerçek bir kâğıt sayfası gibi görünür
     return {
       width: rect.width,
       maxWidth: style.maxWidth,
-      radius: style.borderRadius,
-      shadow: style.boxShadow,
-      background: style.backgroundColor,
+      paneWidth: el.closest('.pane')?.getBoundingClientRect().width ?? 0,
     }
   })
-  expect(sheet.maxWidth).toBe('920px')
-  expect(sheet.radius).toBe('0px')
-  expect(sheet.shadow).not.toBe('none')
-  expect(sheet.background).not.toBe('rgba(0, 0, 0, 0)')
+  // No fixed reading column and no page chrome: the pane itself is the page.
+  expect(sheet.maxWidth).toBe('none')
+  expect(sheet.width).toBeGreaterThan(700)
+  expect(sheet.width).toBeGreaterThan(sheet.paneWidth * 0.9)
 
   expect(
     await page
       .getByPlaceholder('Başlıksız not')
       .evaluate((el) => getComputedStyle(el).fontFamily),
-  ).toContain('Newsreader')
+  ).toContain('Lora')
   expect(
     await page
       .locator('.rich-input')

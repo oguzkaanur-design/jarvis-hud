@@ -81,7 +81,7 @@ import { syncNativeReminders } from './reminders'
 import { CalendarReminderRuntime } from './CalendarReminderRuntime'
 import './style.css'
 import './notes-classic.css'
-import './editorial.css'
+import './gallery.css'
 import './modern.css'
 import './editorialAuth.css'
 import { SpotlightTiltCard } from './jarvis/effects'
@@ -689,7 +689,7 @@ function Rail({
         </span>
         <div>
           <strong>Mürekkep</strong>
-          <small>Editoryal defter</small>
+          <small>Her cihazda aynı defter</small>
         </div>
         <button
           type="button"

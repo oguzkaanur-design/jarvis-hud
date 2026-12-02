@@ -2018,6 +2018,7 @@ export function NoteEditor({
       ]
         .filter(Boolean)
         .join(' ')}
+      data-format-open={formatOpen ? 'true' : undefined}
     >
       <div className="editor__bar">
         {onShowList && (
@@ -2858,57 +2859,55 @@ export function NoteEditor({
                             </button>
                           ))}
                         </div>
-                        {modern && (
-                          <div className="m-format__text" data-format-tab="text">
-                            <label className="m-format__field">
-                              <span>Yazı tipi</span>
-                              <select
-                                value={fontChoice}
-                                disabled={locked}
-                                onChange={(event) => {
-                                  setFontChoice(event.target.value)
-                                  applyFontFamily(event.target.value)
-                                }}
-                              >
-                                {FONT_FAMILIES.map((family) => (
-                                  <option key={family.id} value={family.id}>
-                                    {family.label}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <label className="m-format__field m-format__field--size">
-                              <span>Punto</span>
-                              <select
-                                value={String(textSize)}
-                                disabled={locked}
-                                onChange={(event) => {
-                                  const next = Number(event.target.value)
-                                  setTextSize(next)
-                                  applyTextSize(next)
-                                }}
-                              >
-                                {TEXT_SIZES.map((size) => (
-                                  <option key={size} value={size}>
-                                    {size}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <button
-                              type="button"
-                              className="m-format__color"
+                        <div className="format-drawer__text" data-format-tab="text">
+                          <label className="format-drawer__field">
+                            <span>Yazı tipi</span>
+                            <select
+                              value={fontChoice}
                               disabled={locked}
-                              onClick={() => {
-                                setFormatOpen(false)
-                                setColorOpen(true)
+                              onChange={(event) => {
+                                setFontChoice(event.target.value)
+                                applyFontFamily(event.target.value)
                               }}
                             >
-                              <span className="note-tools__swatch" aria-hidden="true" />
-                              Yazı rengi
-                            </button>
-                          </div>
-                        )}
+                              {FONT_FAMILIES.map((family) => (
+                                <option key={family.id} value={family.id}>
+                                  {family.label}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="format-drawer__field format-drawer__field--size">
+                            <span>Punto</span>
+                            <select
+                              value={String(textSize)}
+                              disabled={locked}
+                              onChange={(event) => {
+                                const next = Number(event.target.value)
+                                setTextSize(next)
+                                applyTextSize(next)
+                              }}
+                            >
+                              {TEXT_SIZES.map((size) => (
+                                <option key={size} value={size}>
+                                  {size}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <button
+                            type="button"
+                            className="format-drawer__color"
+                            disabled={locked}
+                            onClick={() => {
+                              setFormatOpen(false)
+                              setColorOpen(true)
+                            }}
+                          >
+                            <span className="note-tools__swatch" aria-hidden="true" />
+                            Yazı rengi
+                          </button>
+                        </div>
                         <div className="format-drawer__grid">
                           {tools.map((tool) => (
                             <button

@@ -1286,7 +1286,7 @@ a {
 }
 
 .app--classic .list-pane__collapse {
-  border-color: var(--mk-rule);
+  border-color: var(--line);
   background: color-mix(in srgb, var(--panel-2) 52%, var(--panel));
 }
 
@@ -1314,9 +1314,104 @@ a {
   color: var(--accent);
 }
 
+/* ===================== classic shell ===================================
+   Small structural rules the classic screen needs now that the 2.0 skin is
+   retired: icon boxes, the sort row under the search field and the numbered
+   index marker that only the editorial skin drew. Colours and type stay on
+   the original palette.
+   ====================================================================== */
+
+.new-note svg,
+.quick-capture svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.editor__bar .icon-btn > svg,
+.list-pane__glyph {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.editor__voice svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Search owns its row; the sort chips sit under it instead of squeezing into
+   a half-width strip. */
+.sort.sort--chips {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: none;
+  font-size: 9.5px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* The eyebrow and the running index are editorial-skin markers. */
+.app--classic .list-pane__eyebrow,
+.app--classic .note-card__index {
+  display: none;
+}
+
+/* A flex item is blockified, so `-webkit-box` never clamps inside the card;
+   a fixed three-line box cuts the preview where the card expects it. */
+.app--classic .note-card__snippet {
+  display: block;
+  max-height: calc(3 * 1.45em);
+  overflow: hidden;
+}
+
+.note-group__title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.note-group__title em {
+  font-style: normal;
+  font-size: 9.5px;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+/* The save line stays reachable above a phone keyboard. */
+.editor__foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--bg);
+}
+
+/* The phone index keeps a round action instead of a bare glyph. */
+.note-fab {
+  position: fixed;
+  right: 18px;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--bg);
+  box-shadow: var(--shadow);
+  font-size: 22px;
+  line-height: 1;
+}
+
 .list-pane__tools {
   display: flex;
-  gap: 6px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
   padding: 4px 12px 10px;
 }
 
@@ -1705,7 +1800,7 @@ a {
 }
 
 .app--classic .editor__bar .editor__zoom-value:hover:not(:disabled) {
-  background: var(--mk-quiet);
+  background: var(--panel-2);
   color: var(--ink);
 }
 
@@ -5926,6 +6021,59 @@ mark {
   font-weight: 600;
 }
 
+/* Type controls of the text section: the font takes the free column, the
+   size keeps a fixed one, and the colour action owns the full second row so
+   nothing is squeezed on a 320 px screen. */
+.format-drawer__text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 78px;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.format-drawer__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.format-drawer__field select {
+  height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.format-drawer__color {
+  display: inline-flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+/* The always-on strip would show the same three controls twice, so it steps
+   out of the way while the sheet is open. Layout space is kept, no reflow. */
+.editor[data-format-open='true'] .note-tools {
+  visibility: hidden;
+}
+
 /* Only the chosen section is on screen; the others keep their state. */
 .format-drawer__panel[data-format-tab='text']
   [data-format-tab]:not([data-format-tab='text']),
@@ -7873,5 +8021,141 @@ mark {
     margin-left: 3px;
     padding-left: 7px;
     border-left: 1px solid var(--line);
+  }
+}
+
+/* Android WebView reports a coarse pointer: keep every control a comfortable
+   finger target. This block is last so it wins over the compact phone sizes. */
+@media (pointer: coarse) {
+  .list-pane__head > .icon-btn,
+  .list-pane__new,
+  .rail__close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .search,
+  .sort {
+    min-height: 44px;
+  }
+
+  .list-pane__actions .icon-btn,
+  .editor__bar .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .note-view button {
+    min-height: 44px;
+    padding-inline: 13px;
+  }
+
+  .rail__tags {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+
+  .rail__tags::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tag {
+    min-height: 44px;
+    min-width: 44px;
+    flex: none;
+    padding-inline: 7px;
+  }
+
+  .rail__tags .tag {
+    min-width: 44px;
+  }
+
+  .rail__more,
+  .rail__label button {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .rail__more {
+    opacity: 1;
+  }
+
+  .rail__label button {
+    margin: -14px -8px -14px 0;
+  }
+
+  .tag-chip {
+    min-height: 44px;
+  }
+
+  .tag-chip button {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .note-tools__field select,
+  .note-tools__btn,
+  .note-tools__group {
+    min-height: 44px;
+  }
+
+  .swatch {
+    width: 44px;
+    height: 44px;
+  }
+
+  .swatches {
+    grid-template-columns: repeat(2, 44px);
+    justify-content: start;
+  }
+
+  .editor__bar .icon-btn--text {
+    min-width: 44px;
+  }
+
+  .menu button {
+    min-height: 44px;
+  }
+
+  .rail__link,
+  .quick-capture {
+    min-height: 44px;
+  }
+
+  .editor__voice {
+    width: 44px;
+    height: 44px;
+  }
+
+  .folder-input,
+  .tag-input,
+  .tag-row .tag-input {
+    min-height: 44px;
+  }
+}
+
+/* On a 320px phone the title needs its own line: four 44px actions and the
+   menu otherwise squeeze the heading to a few pixels. */
+@media (max-width: 380px) {
+  .list-pane__head {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .list-pane__heading {
+    flex: 1 1 120px;
+    min-width: 120px;
+  }
+
+  .list-pane__actions {
+    margin-left: auto;
   }
 }

@@ -1473,7 +1473,7 @@ html[data-design='modern'] .format-drawer__tabs button.on {
   color: var(--m-ink);
 }
 
-.m-format__text {
+html[data-design='modern'] .format-drawer__text {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -1481,7 +1481,7 @@ html[data-design='modern'] .format-drawer__tabs button.on {
   padding: 10px 0 2px;
 }
 
-.m-format__field {
+html[data-design='modern'] .format-drawer__field {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1494,7 +1494,7 @@ html[data-design='modern'] .format-drawer__tabs button.on {
   text-transform: uppercase;
 }
 
-.m-format__field select {
+html[data-design='modern'] .format-drawer__field select {
   height: 44px;
   padding: 0 8px;
   border: 1px solid var(--m-line);
@@ -1507,11 +1507,11 @@ html[data-design='modern'] .format-drawer__tabs button.on {
   text-transform: none;
 }
 
-.m-format__field--size select {
+html[data-design='modern'] .format-drawer__field--size select {
   width: 70px;
 }
 
-.m-format__color {
+html[data-design='modern'] .format-drawer__color {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1771,11 +1771,11 @@ html[data-design='modern'] .format-drawer__tabs button.on {
     min-height: 60px;
   }
 
-  .m-format__text {
+  html[data-design='modern'] .format-drawer__text {
     gap: 6px;
   }
 
-  .m-format__field select {
+  html[data-design='modern'] .format-drawer__field select {
     height: 44px;
   }
 }
