@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { normalizePinnedCommands } from '../src/shared/commandPins'
 import {
+  DEFAULT_THEME,
   migrateThemePreference,
   type ThemeId,
 } from '../src/shared/theme'
@@ -14,25 +15,30 @@ function prefs(theme: ThemeId, themeMigration?: number) {
 }
 
 describe('theme preference migration', () => {
-  test('moves the old paper default to night once and records the version', () => {
-    const migrated = migrateThemePreference(prefs('paper'))
-    expect(migrated.theme).toBe('night')
-    expect(migrated.themeMigration).toBe(1)
+  test('ships the warm paper direction as the default', () => {
+    expect(DEFAULT_THEME).toBe('paper')
   })
 
-  test('keeps paper after the migration marker exists', () => {
-    const migrated = migrateThemePreference(prefs('paper', 1))
+  test('keeps the warm paper direction for a fresh install', () => {
+    const migrated = migrateThemePreference(prefs('paper'))
     expect(migrated.theme).toBe('paper')
+    expect(migrated.themeMigration).toBe(2)
+  })
+
+  test('keeps a saved Night choice from the previous migration', () => {
+    const migrated = migrateThemePreference(prefs('night', 1))
+    expect(migrated.theme).toBe('night')
+    expect(migrated.themeMigration).toBe(2)
   })
 
   test('does not change other saved themes and marks them migrated', () => {
     const migrated = migrateThemePreference(prefs('rose'))
     expect(migrated.theme).toBe('rose')
-    expect(migrated.themeMigration).toBe(1)
+    expect(migrated.themeMigration).toBe(2)
   })
 
-  test('does not migrate a later deliberate paper selection', () => {
-    const marked = migrateThemePreference(prefs('rose'))
+  test('does not rewrite a later deliberate paper selection', () => {
+    const marked = migrateThemePreference(prefs('rose', 1))
     expect(migrateThemePreference({ ...marked, theme: 'paper' }).theme).toBe(
       'paper',
     )

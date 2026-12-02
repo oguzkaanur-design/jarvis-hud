@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react'
  * shopping app's newest APK is read from its GitHub release. Both are plain
  * anchors, so a phone downloads the file and opens the installer.
  */
-const NOTES_APK_FALLBACK = '/Murekkep-1.9.0.apk'
+const NOTES_APK_FALLBACK = '/Murekkep-2.0.0.apk'
 const KORB_APK_FALLBACK =
   'https://github.com/oguzkaanur-design/shoppingappdeneme/releases/download/v3.10/Korb-3.10-v26.apk'
 const KORB_LATEST_API =

@@ -8,18 +8,23 @@ export type ThemeId =
   | 'ocean'
   | 'agent'
 
+/** Warm paper is the product default; a saved theme always wins. */
+export const DEFAULT_THEME: ThemeId = 'paper'
+
 type ThemePreference = {
   theme: ThemeId
   /** One-time theme migration version; absent on pre-migration saves. */
   themeMigration?: number
 }
 
-const THEME_MIGRATION = 1
+const THEME_MIGRATION = 2
 
 /**
- * The first launch after Night became the default upgrades prefs that still
- * carry the old untouched `paper` default. The marker is written even when the
- * theme does not change, so a later deliberate Kâğıt selection is preserved.
+ * Version 1 upgraded the old untouched `paper` default to Night. Kâğıt is the
+ * default again, but a saved theme is never rewritten on this pass: existing
+ * Night users keep their choice, while new and still-unmarked prefs stay warm.
+ * The marker is written even when the theme does not change, so later choices
+ * are preserved forever.
  */
 export function migrateThemePreference<T extends ThemePreference>(
   prefs: T,
@@ -32,7 +37,6 @@ export function migrateThemePreference<T extends ThemePreference>(
   }
   return {
     ...prefs,
-    theme: prefs.theme === 'paper' ? 'night' : prefs.theme,
     themeMigration: THEME_MIGRATION,
   } as T
 }

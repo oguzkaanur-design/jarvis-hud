@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { FONT_FAMILIES, fontKind } from '../src/client/markdown'
 
 describe('note font families', () => {
@@ -16,5 +17,12 @@ describe('note font families', () => {
 
   test('an unknown id has no class instead of a wrong font', () => {
     expect(fontKind('comic-sans')).toBeNull()
+  })
+
+  test('the app loads every editorial and legacy display family it offers', () => {
+    const html = readFileSync('index.html', 'utf8')
+    expect(html).toContain('family=Lora')
+    expect(html).toContain('family=Newsreader')
+    expect(html).toContain('family=Inter')
   })
 })

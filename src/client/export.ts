@@ -139,7 +139,7 @@ export async function shareNote(
   note: Note,
   text: string,
 ): Promise<'shared' | 'copied' | 'failed'> {
-  const title = note.title.trim() || 'Jarvis notu'
+  const title = note.title.trim() || 'Mürekkep notu'
   if (typeof navigator.share === 'function') {
     try {
       await navigator.share({ title, text })

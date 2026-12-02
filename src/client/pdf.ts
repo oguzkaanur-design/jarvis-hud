@@ -660,8 +660,8 @@ export async function buildNotePdf(
 ): Promise<Blob> {
   const doc = await PDFDocument.create()
   doc.setTitle(note.title.trim() || 'Başlıksız not')
-  doc.setCreator('Jarvis')
-  doc.setProducer('Jarvis')
+  doc.setCreator('Mürekkep')
+  doc.setProducer('Mürekkep')
 
   const blocks = parseBlocks(note.body)
   const fonts = await embedMurekkepFonts(doc, kindsFor(blocks))
@@ -845,8 +845,11 @@ export async function buildNotePdf(
         font: chromeFace.regular,
         color: MUTED,
       })
-      page.drawText('Jarvis', {
-        x: PAGE.width - MARGIN - chromeFace.regular.widthOfTextAtSize('Jarvis', 8),
+      page.drawText('Mürekkep', {
+        x:
+          PAGE.width -
+          MARGIN -
+          chromeFace.regular.widthOfTextAtSize('Mürekkep', 8),
         y: 24,
         size: 8,
         font: chromeFace.regular,

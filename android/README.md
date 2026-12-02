@@ -3,7 +3,7 @@
 Uygulamanın Android kabuğu. İçinde ayrı bir kopya değil, yayındaki Mürekkep
 adresi açılıyor (`https://murekkep-2lpe3f-preview.freebuff.page/`).
 
-## Sadece notlar (1.9.0)
+## Sadece notlar (2.0.0)
 
 Bu kabuk **sadece notlar** uygulamasıdır: site `?app=notes` ile açılır ve web
 tarafı Jarvis HUD'ını (ana ekran, arama, takvim, finans, alışveriş, Drive)

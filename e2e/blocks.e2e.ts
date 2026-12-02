@@ -21,7 +21,7 @@ test('a block keeps its formatting and syncs to another device', async ({
 }) => {
   await signIn(page)
   await newNote(page)
-  await page.locator('input[placeholder="Başlıksız not"]').fill('Blok kaynağı')
+  await page.locator('[placeholder="Başlıksız not"]').fill('Blok kaynağı')
 
   // The raw Markdown view (in the ⋯ menu) is the deterministic way to format.
   const more = page.locator('button[title="Diğer işlemler"]').first()
@@ -63,7 +63,7 @@ test('a block keeps its formatting and syncs to another device', async ({
   await block.locator('.new-menu__pick').click()
   await expect(noteBody(page)).toBeVisible()
   // The first line of a block becomes the note title; the rest keeps its markup.
-  await expect(page.locator('input[placeholder="Başlıksız not"]')).toHaveValue(
+  await expect(page.locator('[placeholder="Başlıksız not"]')).toHaveValue(
     'Bölüm başlığı',
   )
   await expect(
@@ -96,7 +96,7 @@ test('a block built with the Başlık and Kalın buttons keeps its formatting', 
   await signIn(page)
   await newNote(page)
   await page
-    .locator('input[placeholder="Başlıksız not"]')
+    .locator('[placeholder="Başlıksız not"]')
     .fill('Araç çubuğu bloğu')
 
   const body = noteBody(page)
@@ -139,7 +139,7 @@ test('a block built with the Başlık and Kalın buttons keeps its formatting', 
     .first()
   await expect(block).toBeVisible()
   await block.locator('.new-menu__pick').click()
-  await expect(page.locator('input[placeholder="Başlıksız not"]')).toHaveValue(
+  await expect(page.locator('[placeholder="Başlıksız not"]')).toHaveValue(
     'Bölüm başlığı',
   )
   await expect(

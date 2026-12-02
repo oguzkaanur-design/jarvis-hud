@@ -32,7 +32,7 @@ test('bağlantıya düz tıklama açar, sürükleyerek seçmek açmaz', async ({
 
   await signIn(page)
   await newNote(page)
-  await page.locator('input[placeholder="Başlıksız not"]').fill('Bağlantı testi')
+  await page.locator('[placeholder="Başlıksız not"]').fill('Bağlantı testi')
 
   const body = noteBody(page)
   await body.click()

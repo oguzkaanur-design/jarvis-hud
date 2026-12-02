@@ -20,7 +20,7 @@ const board = (page: Page) => page.locator('.notes-widget')
 const cards = (page: Page) => page.locator('.note-widget')
 const cardTitles = (page: Page) => page.locator('.note-widget__title')
 const titleField = (page: Page) =>
-  page.locator('input[placeholder="Başlıksız not"]')
+  page.locator('[placeholder="Başlıksız not"]')
 
 /** The board is its own route, so it reads the account's device cache. */
 async function openBoard(page: Page): Promise<void> {

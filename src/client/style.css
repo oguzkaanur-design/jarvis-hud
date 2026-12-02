@@ -1,27 +1,27 @@
 /* ============================== tokens ============================== */
 
 :root {
-  --bg: #f2eee6;
-  --panel: #fbf8f2;
-  --panel-2: #f5f0e6;
-  --card: #fffdf9;
-  --ink: #1d1b18;
-  --ink-soft: #4f4a42;
-  --muted: #8d8779;
-  --line: #e4ded1;
-  --line-strong: #d5cdbc;
-  --accent: #2f5d50;
-  --accent-ink: #1f4038;
-  --accent-soft: #e5ede8;
-  --gold: #a8752a;
-  --danger: #9a3b31;
-  --shadow: 0 20px 44px -32px rgba(29, 27, 24, 0.75);
+  --bg: #f1eadf;
+  --panel: #fbf7ef;
+  --panel-2: #eee5d7;
+  --card: #fffcf6;
+  --ink: #231f19;
+  --ink-soft: #544d42;
+  --muted: #6f6557;
+  --line: #e2d8c8;
+  --line-strong: #cdbfab;
+  --accent: #315445;
+  --accent-ink: #203c31;
+  --accent-soft: #e5ece4;
+  --gold: #90602a;
+  --danger: #963f34;
+  --shadow: 0 22px 48px -36px rgba(45, 35, 22, 0.62);
   --ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --display: 'Lora', Georgia, 'Times New Roman', serif;
   --editor-size: 15.5px;
   /* Note body rhythm; the ¶ menu in the note toolbar picks a preset. */
-  --note-line: 1.35;
-  --note-para: 0.42em;
+  --note-line: 1.55;
+  --note-para: 0.55em;
   color-scheme: light;
   font-family: var(--ui);
   font-size: 15px;
@@ -1406,30 +1406,6 @@ a {
   margin-left: auto;
 }
 
-.viewport {
-  display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--panel-2);
-  margin-left: 6px;
-}
-
-.viewport button {
-  padding: 4px 10px;
-  border-radius: 7px;
-  font-size: 11.5px;
-  color: var(--ink-soft);
-  white-space: nowrap;
-}
-
-.viewport button.on {
-  background: var(--card);
-  color: var(--ink);
-  font-weight: 550;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
-}
-
 .popover-host {
   position: relative;
 }
@@ -2703,12 +2679,6 @@ dialog.modal::backdrop {
   .folder-input {
     width: 90px;
   }
-  .app--1 .viewport {
-    order: 5;
-    width: 100%;
-    justify-content: space-between;
-    margin-left: 0;
-  }
   .sheet__body--split {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2876,7 +2846,7 @@ dialog.modal::backdrop {
 .print-sheet .markdown {
   color: #1d1b18;
   font-size: var(--editor-size, 15.5px);
-  line-height: var(--note-line, 1.35);
+  line-height: var(--note-line, 1.55);
 }
 
 /* The sheet follows the note's own spacing preset; without these the printed
@@ -2887,11 +2857,11 @@ dialog.modal::backdrop {
 .print-sheet .markdown ol,
 .print-sheet .markdown pre,
 .print-sheet .markdown .table-wrap {
-  margin: 0 0 var(--note-para, 0.42em);
+  margin: 0 0 var(--note-para, 0.55em);
 }
 
 .print-sheet .markdown li {
-  margin-bottom: calc(var(--note-para, 0.42em) * 0.7);
+  margin-bottom: calc(var(--note-para, 0.55em) * 0.7);
 }
 
 .print-sheet .markdown h1,
@@ -2900,7 +2870,7 @@ dialog.modal::backdrop {
 .print-sheet .markdown h4,
 .print-sheet .markdown h5,
 .print-sheet .markdown h6 {
-  margin-bottom: var(--note-para, 0.42em);
+  margin-bottom: var(--note-para, 0.55em);
 }
 
 .print-sheet .markdown pre {
@@ -2925,7 +2895,7 @@ dialog.modal::backdrop {
 }
 
 .print-sheet .markdown blockquote {
-  margin: 0 0 var(--note-para, 0.42em);
+  margin: 0 0 var(--note-para, 0.55em);
   padding: 2px 0 2px 14px;
   border-left: 3px solid #d8cdb9;
   color: #5d554c;
@@ -3030,7 +3000,7 @@ dialog.modal::backdrop {
 
   .print-sheet .markdown {
     font-size: calc(var(--editor-size, 15.5px) * 0.75);
-    line-height: var(--note-line, 1.35);
+    line-height: var(--note-line, 1.55);
     color: #111111 !important;
   }
 
@@ -7470,11 +7440,6 @@ mark {
     width: 132px;
     min-height: 34px;
     padding: 0 11px;
-    font-size: 12.5px;
-  }
-
-  .viewport button {
-    padding: 6px 13px;
     font-size: 12.5px;
   }
 

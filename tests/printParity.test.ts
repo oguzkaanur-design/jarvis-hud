@@ -45,6 +45,7 @@ afterAll(() => {
  * the preview/PDF match fails here instead of on paper.
  */
 const css = readFileSync('src/client/style.css', 'utf8')
+const editorialCss = readFileSync('src/client/editorial.css', 'utf8')
 /** The print media block comes last, so everything after it is "on paper". */
 const printCss = css.slice(css.indexOf('@media print'))
 
@@ -197,9 +198,13 @@ describe('editor → print preview → PDF parity', () => {
     // Editor body, screen preview and the inline style #print-root receives.
     expect(editorBlock).toContain('font-size: var(--editor-size)')
     expect(editorBlock).toContain('line-height: var(--note-line)')
+    // The editorial skin must not silently scale the editor away from print.
+    expect(
+      declarations(editorialCss, '.app--classic .rich-input'),
+    ).toContain('font-size: var(--editor-size)')
     expect(previewBlock).toContain('font-size: var(--editor-size, 15.5px)')
-    expect(previewBlock).toContain('line-height: var(--note-line, 1.35)')
-    expect(previewPara).toContain('margin: 0 0 var(--note-para, 0.42em)')
+    expect(previewBlock).toContain('line-height: var(--note-line, 1.55)')
+    expect(previewPara).toContain('margin: 0 0 var(--note-para, 0.55em)')
 
     for (const id of NOTE_SPACING_IDS) {
       expect(noteSpacingStyle(id)).toEqual({

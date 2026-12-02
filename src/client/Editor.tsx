@@ -387,11 +387,14 @@ function Popover({
   label,
   title,
   wide = false,
+  ariaLabel,
   children,
 }: {
   label: React.ReactNode
   title: string
   wide?: boolean
+  /** Icon-only triggers still need a stable accessible name. */
+  ariaLabel?: string
   children: (close: () => void) => React.ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -419,6 +422,7 @@ function Popover({
         type="button"
         className={wide ? 'icon-btn icon-btn--wide' : 'icon-btn'}
         title={title}
+        aria-label={ariaLabel}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
@@ -576,8 +580,23 @@ export function NoteEditor({
   const [canUndo, setCanUndo] = useState(false)
   const [canRedo, setCanRedo] = useState(false)
 
-  const titleRef = useRef<HTMLInputElement>(null)
+  const titleRef = useRef<HTMLTextAreaElement>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
+
+  // The title wraps on phones and grows with its text instead of hiding the
+  // end behind a horizontal scroll. The browser field-sizing rule is the fast
+  // path; this keeps older Android WebViews in sync too.
+  useEffect(() => {
+    const field = titleRef.current
+    if (!field) return
+    const fit = () => {
+      field.style.height = 'auto'
+      field.style.height = `${field.scrollHeight}px`
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [note.id, note.title])
 
   // Keep the two selectors showing the run at the caret, like Word's ribbon.
   useEffect(() => {
@@ -1708,23 +1727,27 @@ export function NoteEditor({
           type="button"
           className="icon-btn editor__back"
           onClick={onBack}
-          aria-label="Panoya dön"
-          title="Panoya dön"
+          aria-label="Notlara dön"
+          title="Notlara dön"
         >
           ←
         </button>
 
-        <input
-          className="folder-input"
-          list="murekkep-folders"
-          value={note.folder}
-          placeholder="Defter"
-          maxLength={60}
-          disabled={locked}
-          onChange={(event) => onChange({ folder: event.target.value })}
-        />
+        <label className="editor__notebook">
+          <span className="editor__notebook-label">Defter</span>
+          <input
+            className="folder-input"
+            list="murekkep-folders"
+            value={note.folder}
+            placeholder="Defter seç"
+            maxLength={60}
+            disabled={locked}
+            onChange={(event) => onChange({ folder: event.target.value })}
+          />
+        </label>
 
         <div className="editor__actions">
+          <div className="editor__primary">
           <button
             type="button"
             className="icon-btn"
@@ -1732,13 +1755,15 @@ export function NoteEditor({
             aria-label="Notta ara"
             onClick={openFind}
           >
-            ⌕
+            <ToolIcon name="find" />
           </button>
 
           <button
             type="button"
             className={note.pinned ? 'icon-btn icon-btn--on' : 'icon-btn'}
             title={note.pinned ? 'Sabitlemeyi kaldır' : 'Sabitle'}
+            aria-label={note.pinned ? 'Sabitlemeyi kaldır' : 'Sabitle'}
+            aria-pressed={note.pinned}
             onClick={() => onChange({ pinned: !note.pinned })}
           >
             {note.pinned ? '★' : '☆'}
@@ -1748,13 +1773,27 @@ export function NoteEditor({
             type="button"
             className="icon-btn icon-btn--text"
             title="PDF olarak dışa aktar"
+            aria-label="PDF olarak dışa aktar"
             disabled={pdfBusy}
             onClick={() => void exportPdf()}
           >
             {pdfBusy ? 'PDF…' : 'PDF'}
           </button>
 
-          <Popover wide label="Renk" title="Not rengi">
+          </div>
+
+          <div className="editor__secondary">
+          <Popover
+            wide
+            label={
+              <>
+                <span className="editor__color-dot" aria-hidden="true" />
+                <span className="editor__action-text">Sayfa</span>
+              </>
+            }
+            title="Not rengi"
+            ariaLabel="Not rengi"
+          >
             {(close) => (
               <div className="swatches">
                 {COLORS.map((color) => (
@@ -1774,7 +1813,28 @@ export function NoteEditor({
             )}
           </Popover>
 
-          <Popover wide label="Dışa aktar" title="Dışa aktar ve paylaş">
+          <Popover
+            wide
+            label={
+              <>
+                <svg
+                  className="editor__action-glyph"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14" />
+                </svg>
+                <span className="editor__action-text">Dışa aktar</span>
+              </>
+            }
+            title="Dışa aktar ve paylaş"
+            ariaLabel="Dışa aktar ve paylaş"
+          >
             {(close) => (
               <div className="menu">
                 <button
@@ -1851,7 +1911,11 @@ export function NoteEditor({
             )}
           </Popover>
 
-          <Popover label="⋯" title="Diğer işlemler">
+          <Popover
+            label={<ToolIcon name="more" />}
+            title="Diğer işlemler"
+            ariaLabel="Diğer işlemler"
+          >
             {(close) => (
               <div className="menu">
                 <button
@@ -2053,19 +2117,7 @@ export function NoteEditor({
               </div>
             )}
           </Popover>
-        </div>
-
-        <div className="viewport">
-          {VIEWS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={view === item.id ? 'on' : ''}
-              onClick={() => setView(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
+          </div>
         </div>
       </div>
 
@@ -2078,14 +2130,27 @@ export function NoteEditor({
               autoContrast && note.pageColor !== 'default' ? 'on' : undefined
             }
           >
-          <input
+          <textarea
             ref={titleRef}
             className="title-input"
+            rows={1}
             value={note.title}
             placeholder="Başlıksız not"
             maxLength={300}
             disabled={locked}
-            onChange={(event) => onChange({ title: event.target.value })}
+            aria-label="Not başlığı"
+            onChange={(event) =>
+              onChange({
+                title: event.target.value.replace(/\s*\n+\s*/g, ' '),
+              })
+            }
+            onKeyDown={(event) => {
+              // A title is one line of meaning even when it wraps on a phone.
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                bodyRef.current?.focus()
+              }
+            }}
           />
 
           <div className="meta-line">
@@ -2111,7 +2176,8 @@ export function NoteEditor({
             {locked && <span className="pill pill--danger">Çöpte</span>}
           </div>
 
-          <div className="tag-row">
+          <div className="note-subhead">
+            <div className="tag-row">
             {note.tags.map((tag) => (
               <span className="tag-chip" key={tag}>
                 #{tag}
@@ -2144,6 +2210,20 @@ export function NoteEditor({
                 }}
               />
             )}
+            </div>
+
+            <div className="note-view" role="group" aria-label="Görünüm">
+              {VIEWS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={view === item.id ? 'on' : ''}
+                  onClick={() => setView(item.id)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="sheet__body">
@@ -2182,6 +2262,7 @@ export function NoteEditor({
                 }}
               >
                 <div className="note-tools" role="toolbar" aria-label="Yazı biçimi">
+                  <div className="note-tools__group">
                   <label className="note-tools__field">
                     <span className="sr-only">Yazı tipi</span>
                     <select
@@ -2217,6 +2298,8 @@ export function NoteEditor({
                       ))}
                     </select>
                   </label>
+                  </div>
+                  <div className="note-tools__group">
                   <button
                     type="button"
                     className={colorOpen ? 'note-tools__btn is-on' : 'note-tools__btn'}
@@ -2250,6 +2333,7 @@ export function NoteEditor({
                     <ToolIcon name="more" />
                     Biçim
                   </button>
+                  </div>
                 </div>
 
                 {formatOpen &&
@@ -2266,7 +2350,7 @@ export function NoteEditor({
                       <div className="format-drawer__panel">
                         <header className="format-drawer__head">
                           <div>
-                            <span>Jarvis · not</span>
+                            <span>Mürekkep · biçim</span>
                             <strong id="format-drawer-title">Biçimlendirme</strong>
                           </div>
                           <button
@@ -2723,14 +2807,40 @@ export function NoteEditor({
             }}
           />
 
-          <p className="editor__foot">
-            {status === 'saving'
-              ? 'Kaydediliyor…'
-              : status === 'offline'
-                ? 'Çevrimdışısın. Yazdıkların bu cihazda duruyor, bağlantı gelince gönderilecek.'
-                : 'Otomatik kaydedildi · değişiklikler cihazlarına eşitleniyor'}
-            <span>{note.ink.length ? `${note.ink.length} çizim · ` : ''}Markdown</span>
-          </p>
+          <div className="editor__foot">
+            <span className="editor__save" role="status" aria-live="polite">
+              <span
+                className={`sync-dot ${
+                  status === 'synced'
+                    ? 'sync-dot--ok'
+                    : status === 'offline' || status === 'error'
+                      ? 'sync-dot--bad'
+                      : 'sync-dot--busy'
+                }`}
+                aria-hidden="true"
+              />
+              {status === 'saving'
+                ? 'Kaydediliyor…'
+                : status === 'offline'
+                  ? 'Çevrimdışısın. Yazdıkların bu cihazda duruyor, bağlantı gelince gönderilecek.'
+                  : 'Otomatik kaydedildi · değişiklikler cihazlarına eşitleniyor'}
+            </span>
+            <span className="editor__foot-side">
+              <span className="editor__format-label">
+                {note.ink.length ? `${note.ink.length} çizim · ` : ''}Markdown
+              </span>
+              <button
+                type="button"
+                className="editor__voice"
+                onClick={() => setVoiceOpen(true)}
+                disabled={locked}
+                title="Sesle yaz"
+                aria-label="Sesle yaz"
+              >
+                <ToolIcon name="voice" />
+              </button>
+            </span>
+          </div>
         </div>
       </div>
 

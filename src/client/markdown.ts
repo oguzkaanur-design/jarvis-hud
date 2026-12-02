@@ -33,7 +33,7 @@ export const FONT_FAMILIES: {
 }[] = [
   {
     id: 'inter',
-    label: 'Inter (varsayılan)',
+    label: 'Inter',
     stack: "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif",
     kind: 'sans',
   },

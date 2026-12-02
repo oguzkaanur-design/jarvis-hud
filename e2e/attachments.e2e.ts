@@ -20,7 +20,7 @@ test.skip(
 test('an image uploads to the open note and is served back', async ({ page }) => {
   await signIn(page)
   await newNote(page)
-  await page.locator('input[placeholder="Başlıksız not"]').fill('Ekli not')
+  await page.locator('[placeholder="Başlıksız not"]').fill('Ekli not')
   await typeBody(page, 'Ek testi için gövde.')
   await expectSaved(page)
 

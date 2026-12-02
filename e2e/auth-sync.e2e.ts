@@ -27,7 +27,7 @@ test('a note reaches the other device of the same account', async ({
   await signIn(page)
   await newNote(page)
   await page
-    .locator('input[placeholder="Başlıksız not"]')
+    .locator('[placeholder="Başlıksız not"]')
     .fill('Birinci cihazın notu')
   await typeBody(page, 'Bu not aynı hesabın ikinci cihazında görünmeli.')
   await expectSaved(page)
@@ -55,7 +55,7 @@ test.describe('ikinci hesap', () => {
     await signIn(page)
   await newNote(page)
   await page
-    .locator('input[placeholder="Başlıksız not"]')
+    .locator('[placeholder="Başlıksız not"]')
     .fill('Sadece birinci hesap')
   await typeBody(page, 'İkinci hesap bu notu görmemeli.')
   await expectSaved(page)

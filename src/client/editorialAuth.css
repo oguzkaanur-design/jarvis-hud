@@ -1,0 +1,410 @@
+/* -------------------------------------------------------------------------
+   The notes-only front door. The app opens on the notebook, not the Jarvis
+   deck, so the signed-out screen uses the same paper, ink and Newsreader
+   voice. Scoped to ?app=notes: Jarvis keeps its own landing untouched.
+   ------------------------------------------------------------------------- */
+.auth.auth--murekkep {
+  --mk-auth-rule: color-mix(in srgb, #29251f 13%, transparent);
+  --mk-ink: #29251f;
+  --mk-page: #fcf9f3;
+  --mk-soft: #4e463c;
+  --mk-muted: #6f665c;
+  --mk-terra: #c77b59;
+  --mk-terra-ink: #8c4a30;
+  min-height: 100dvh;
+  overflow-y: auto;
+  background: #f7f2e9;
+  color: var(--mk-ink);
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+.auth.auth--murekkep::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(75% 62% at 12% 4%, #fffdf8 0, transparent 62%),
+    linear-gradient(
+      90deg,
+      transparent calc(63% - 1px),
+      color-mix(in srgb, #29251f 8%, transparent) 63%,
+      transparent calc(63% + 1px)
+    ),
+    #f7f2e9;
+  filter: none;
+  animation: none;
+}
+
+.auth.auth--murekkep :focus-visible {
+  outline: 2px solid var(--mk-terra-ink);
+  outline-offset: 3px;
+}
+
+.auth.auth--murekkep .landing {
+  max-width: 1280px;
+  width: 100%;
+  margin: 0 auto;
+  padding: clamp(22px, 3.6vw, 48px) clamp(22px, 5vw, 64px)
+    clamp(22px, 3.4vw, 38px);
+}
+
+.auth.auth--murekkep .landing__top {
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--mk-auth-rule);
+}
+
+.auth.auth--murekkep .landing__brand {
+  gap: 11px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--mk-ink);
+}
+
+.auth.auth--murekkep .jv-brand__orb {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--mk-ink);
+  border-radius: 0;
+  background: var(--mk-page);
+  color: var(--mk-ink);
+  font-family: 'Newsreader', 'Lora', Georgia, serif;
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  box-shadow: none;
+}
+
+.auth.auth--murekkep .landing__badge {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: var(--mk-muted);
+}
+
+.auth.auth--murekkep .landing__main {
+  max-width: 1160px;
+  padding: clamp(36px, 6vw, 84px) 0;
+  gap: clamp(38px, 7vw, 104px);
+}
+
+.auth.auth--murekkep .landing__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0 0 14px;
+  font-size: 9.5px;
+  letter-spacing: 0.24em;
+  color: var(--mk-terra-ink);
+}
+
+.auth.auth--murekkep .landing__eyebrow::before {
+  content: '';
+  width: 32px;
+  height: 1px;
+  background: var(--mk-terra-ink);
+}
+
+.auth.auth--murekkep .landing__title,
+.auth.auth--murekkep .landing__title[class] {
+  margin: 0;
+  background: none;
+  background-clip: border-box;
+  -webkit-background-clip: border-box;
+  color: var(--mk-ink);
+  -webkit-text-fill-color: var(--mk-ink);
+  filter: none;
+  font-family: 'Newsreader', 'Lora', Georgia, serif;
+  font-size: clamp(60px, 8vw, 108px);
+  font-weight: 500;
+  line-height: 0.9;
+  letter-spacing: -0.045em;
+  text-transform: none;
+}
+
+.auth.auth--murekkep .landing__lead {
+  max-width: 430px;
+  margin-top: 24px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--mk-soft);
+}
+
+.auth.auth--murekkep .landing__feats {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  max-width: 430px;
+  margin-top: 30px;
+  border-top: 1px solid var(--mk-auth-rule);
+  counter-reset: auth-feat;
+}
+
+.auth.auth--murekkep .landing__feats li {
+  display: flex;
+  align-items: baseline;
+  gap: 15px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--mk-auth-rule);
+  border-radius: 0;
+  background: none;
+  font-size: 11px;
+  letter-spacing: 0.015em;
+  color: var(--mk-muted);
+}
+
+.auth.auth--murekkep .landing__feats li::before {
+  counter-increment: auth-feat;
+  content: counter(auth-feat, decimal-leading-zero);
+  width: 20px;
+  flex: none;
+  font-family: 'Newsreader', Georgia, serif;
+  font-size: 12px;
+  color: var(--mk-terra-ink);
+}
+
+.auth.auth--murekkep .landing__card {
+  position: relative;
+  padding: clamp(24px, 3.2vw, 38px);
+  border: 1px solid var(--mk-auth-rule);
+  border-radius: 0;
+  background: var(--mk-page);
+  box-shadow: 0 30px 70px -54px rgba(41, 37, 31, 0.55);
+  backdrop-filter: none;
+}
+
+.auth.auth--murekkep .landing__card::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  width: 46px;
+  height: 2px;
+  background: var(--mk-terra);
+}
+
+.auth.auth--murekkep .landing__card .auth__form {
+  max-width: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  gap: 14px;
+}
+
+.auth.auth--murekkep .tabs {
+  display: flex;
+  align-self: stretch;
+  gap: 22px;
+  margin: 0 0 22px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--mk-auth-rule);
+  border-radius: 0;
+  background: none;
+}
+
+.auth.auth--murekkep .tabs button {
+  flex: 1;
+  min-height: 42px;
+  margin-bottom: -1px;
+  padding: 0 0 11px;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--mk-muted);
+}
+
+.auth.auth--murekkep .tabs button.on {
+  border-bottom-color: var(--mk-terra);
+  background: none;
+  box-shadow: none;
+  color: var(--mk-ink);
+  font-weight: 650;
+}
+
+.auth.auth--murekkep .auth__form h2,
+.auth.auth--murekkep .landing__card .auth__form h2 {
+  margin: 0 0 2px;
+  font-family: 'Newsreader', 'Lora', Georgia, serif;
+  font-size: 27px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+.auth.auth--murekkep .auth__form label {
+  gap: 6px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--mk-muted);
+}
+
+.auth.auth--murekkep .auth__form input {
+  min-height: 46px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1px solid var(--mk-auth-rule);
+  border-radius: 0;
+  background: transparent;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 14px;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--mk-ink);
+}
+
+.auth.auth--murekkep .auth__form input:focus {
+  border-bottom-color: var(--mk-terra);
+  box-shadow: none;
+}
+
+.auth.auth--murekkep .auth__form .primary {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 5px;
+  border-radius: 0;
+  background: var(--mk-ink);
+  box-shadow: none;
+  color: var(--mk-page);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.auth.auth--murekkep .auth__form .primary:hover {
+  background: var(--mk-terra-ink);
+  filter: none;
+}
+
+.auth.auth--murekkep .auth__hint {
+  margin-top: 2px;
+  font-size: 10.5px;
+  line-height: 1.65;
+  color: var(--mk-muted);
+}
+
+.auth.auth--murekkep .install {
+  justify-content: flex-start;
+  gap: 14px;
+  margin-top: 3px;
+  font-size: 10px;
+}
+
+.auth.auth--murekkep .install__link {
+  min-height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--mk-terra-ink);
+  font-size: 10px;
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth.auth--murekkep .install__link small {
+  font-size: 9px;
+  color: var(--mk-muted);
+}
+
+.auth.auth--murekkep .link {
+  align-self: flex-start;
+  padding: 3px 0;
+  color: var(--mk-muted);
+  font-size: 10px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth.auth--murekkep .landing__foot {
+  padding-top: 16px;
+  border-top: 1px solid var(--mk-auth-rule);
+  color: var(--mk-muted);
+  font-size: 9px;
+  letter-spacing: 0.18em;
+}
+
+@media (max-width: 860px) {
+  .auth.auth--murekkep::before {
+    background:
+      radial-gradient(90% 55% at 10% 0, #fffdf8 0, transparent 65%),
+      #f7f2e9;
+  }
+
+  .auth.auth--murekkep .landing__main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 30px;
+    padding: 32px 0;
+  }
+
+  .auth.auth--murekkep .landing__title {
+    font-size: clamp(52px, 15vw, 86px);
+  }
+
+  .auth.auth--murekkep .landing__card {
+    width: 100%;
+    max-width: 540px;
+  }
+}
+
+@media (max-width: 480px) {
+  .auth.auth--murekkep .landing {
+    padding: 18px 18px 26px;
+  }
+
+  .auth.auth--murekkep .landing__top {
+    padding-bottom: 12px;
+  }
+
+  .auth.auth--murekkep .landing__badge {
+    max-width: 120px;
+    text-align: right;
+    line-height: 1.5;
+  }
+
+  .auth.auth--murekkep .landing__main {
+    padding: 26px 0 30px;
+  }
+
+  .auth.auth--murekkep .landing__lead {
+    margin-top: 18px;
+    font-size: 13px;
+  }
+
+  .auth.auth--murekkep .landing__feats {
+    margin-top: 22px;
+  }
+
+  .auth.auth--murekkep .landing__card {
+    padding: 22px 18px;
+  }
+
+  .auth.auth--murekkep .landing__card .auth__form h2 {
+    font-size: 24px;
+  }
+
+  .auth.auth--murekkep .tabs button,
+  .auth.auth--murekkep .auth__form input,
+  .auth.auth--murekkep .install__link {
+    min-height: 44px;
+  }
+
+  .auth.auth--murekkep .landing__foot {
+    font-size: 9px;
+    letter-spacing: 0.12em;
+  }
+}

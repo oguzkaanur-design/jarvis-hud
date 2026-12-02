@@ -1,0 +1,413 @@
+import { expect, test } from '@playwright/test'
+import { expectSaved, newNote, signIn, typeBody } from './support'
+
+/**
+ * The redesigned notes list must keep the everyday flows that the editor tests
+ * do not touch: search, the notebook rail, and a phone-sized layout with no
+ * sideways scroll. Runs on the local Supabase stand-in, so it needs no account.
+ */
+test('arama, defterler ve mobil genişlik çalışır', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page, undefined, '/?app=notes')
+
+  await newNote(page)
+  const title = `Tasarım kontrolü ${Date.now()}`
+  await page.getByPlaceholder('Başlıksız not').fill(title)
+  await typeBody(page, 'Arama ve defter akışı için yazılmış bir not.')
+  await expect(page.locator('.editor__save')).toContainText(
+    'Otomatik kaydedildi',
+  )
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  )
+  expect(overflow).toBeLessThanOrEqual(0)
+
+  await page.locator('.editor__back').click()
+
+  const search = page.getByRole('searchbox', { name: 'Notlarda ara' })
+  await search.fill(title)
+  const card = page.locator('.note-card', { hasText: title })
+  await expect(card).toBeVisible()
+  expect(
+    await card.evaluate((element) => {
+      const style = getComputedStyle(element)
+      return `${style.borderRadius}|${style.borderTopWidth}|${style.borderLeftWidth}`
+    }),
+  ).toBe('0px|0px|0px')
+  await search.fill('')
+
+  await expect(page.locator('.note-group__title').first()).toContainText(
+    'Bugün',
+  )
+  await expect(page.locator('.note-card__index').first()).toHaveText('01')
+
+  await page.getByRole('button', { name: 'Menü', exact: true }).click()
+  await expect(
+    page.locator('.rail__label').filter({ hasText: 'Defterler' }),
+  ).toBeVisible()
+  await page.getByTitle('Yeni defter').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Yeni defter')
+  const notebook = `Ders defteri ${Date.now()}`
+  await dialog.getByLabel('Defter adı').fill(notebook)
+  await dialog.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(page.getByText(notebook, { exact: true })).toBeVisible()
+  expect(await page.locator('.rail__tab').count()).toBeGreaterThan(0)
+})
+
+test('notes-only giriş ekranı editoryal kapağı kullanır', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/?app=notes')
+  await page.locator('.auth__form').waitFor()
+
+  const auth = page.locator('.auth--murekkep')
+  await expect(auth).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Mürekkep' }),
+  ).toBeVisible()
+  expect(
+    await page
+      .locator('.landing__title')
+      .evaluate((title) => getComputedStyle(title).fontFamily),
+  ).toContain('Newsreader')
+  expect(
+    await page
+      .locator('.landing__card')
+      .evaluate((card) => getComputedStyle(card).borderRadius),
+  ).toBe('0px')
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0)
+
+  await page.setViewportSize({ width: 320, height: 735 })
+  await expect(page.locator('.landing__title')).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBeLessThanOrEqual(1)
+
+  await page.goto('/')
+  await page.locator('.auth__form').waitFor()
+  await expect(page.locator('.auth--murekkep')).toHaveCount(0)
+})
+
+/**
+ * Pinned notes keep their ribbon and index in the archive, and opening a
+ * notebook shows only that notebook's cards with its tab marked active.
+ */
+test('sabit not ve defter görünümü editoryal işaretleri korur', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page, undefined, '/?app=notes')
+
+  await newNote(page)
+  const title = `Defter kontrolü ${Date.now()}`
+  await page.getByPlaceholder('Başlıksız not').fill(title)
+  await page.locator('.folder-input').fill('Günlük')
+  await typeBody(page, 'Defter sekmesi ve sabit şeridi için yazılmış bir not.')
+  await page.getByRole('button', { name: 'Sabitle', exact: true }).click()
+  await expectSaved(page)
+  await page.locator('.editor__back').click()
+
+  const card = page.locator('.note-card', { hasText: title })
+  await expect(card).toHaveClass(/note-card--pinned/)
+  await expect(card.locator('.note-card__pin')).toContainText('Sabit')
+  await expect(card.locator('.note-card__index')).toHaveText('01')
+
+  await page.getByRole('button', { name: 'Menü', exact: true }).click()
+  const notebook = page
+    .locator('.rail__row')
+    .filter({ hasText: 'Günlük' })
+    .locator('.rail__link')
+  await expect(notebook).toBeVisible()
+  expect(await page.locator('.rail__tab').count()).toBeGreaterThan(0)
+  await notebook.click()
+
+  await expect(page.locator('.list-pane__head h2')).toHaveText('Günlük')
+  await expect(page.locator('.note-card')).toHaveCount(1)
+  await expect(page.locator('.note-card')).toHaveClass(/note-card--pinned/)
+  await expect(page.locator('.note-card__index')).toHaveText('01')
+})
+
+/**
+ * The three-pane desk must leave the page, not three narrow boxes, on a small
+ * laptop. The rail and index flex down before the editor loses its toolbar.
+ */
+test('masaüstü üç sütun editöre geniş alan bırakır', async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 800 })
+  await signIn(page, undefined, '/?app=notes')
+
+  await expect(page.locator('.app')).toHaveClass(/app--3/)
+  const boxes = await page.evaluate(() => {
+    const box = (selector: string) => {
+      const rect = document.querySelector(selector)!.getBoundingClientRect()
+      return { width: rect.width }
+    }
+    return {
+      rail: box('.rail'),
+      list: box('.list-pane'),
+      pane: box('.pane'),
+    }
+  })
+
+  expect(boxes.rail.width).toBeLessThanOrEqual(230)
+  expect(boxes.list.width).toBeLessThanOrEqual(320)
+  expect(boxes.pane.width).toBeGreaterThanOrEqual(600)
+  expect(
+    await page
+      .locator('.list-pane__head h2')
+      .evaluate((heading) => heading.scrollWidth <= heading.clientWidth),
+  ).toBe(true)
+  expect(
+    await page
+      .locator('.list-pane__head')
+      .evaluate((head) => head.scrollWidth <= head.clientWidth),
+  ).toBe(true)
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0)
+})
+
+/**
+ * The explicit "Masaüstü" preference opts into three panes on a 1024 tablet.
+ * The editor must still keep its toolbar on one line at that width.
+ */
+test('geniş masaüstü düzeni 1024px tablette çalışır', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await signIn(page, undefined, '/?app=notes')
+  await page.evaluate(() => {
+    const key = 'murekkep.prefs.v1'
+    const current = JSON.parse(localStorage.getItem(key) || '{}') as Record<
+      string,
+      unknown
+    >
+    localStorage.setItem(key, JSON.stringify({ ...current, layout: 'wide' }))
+  })
+  await page.reload()
+  await page.locator('.list-pane__new').first().waitFor()
+  await expect(page.locator('.app')).toHaveClass(/app--3/)
+
+  const paneWidth = await page
+    .locator('.pane')
+    .evaluate((pane) => pane.getBoundingClientRect().width)
+  expect(paneWidth).toBeGreaterThanOrEqual(500)
+
+  await newNote(page)
+  expect(
+    await page
+      .locator('.editor__bar')
+      .evaluate((bar) => bar.scrollWidth <= bar.clientWidth),
+  ).toBe(true)
+  expect(
+    await page
+      .locator('.list-pane__head h2')
+      .evaluate((heading) => heading.scrollWidth <= heading.clientWidth),
+  ).toBe(true)
+  expect(
+    await page
+      .locator('.list-pane__head')
+      .evaluate((head) => head.scrollWidth <= head.clientWidth),
+  ).toBe(true)
+})
+
+/**
+ * A keyboard shrinks the visual viewport; the editor's top bar must not spill
+ * sideways and its sticky footer must remain reachable above the keyboard.
+ */
+test('kısa ekranda editör üst ve alt çubuğu görünür kalır', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 })
+  await signIn(page, undefined, '/?app=notes')
+  await newNote(page)
+  expect(
+    await page
+      .locator('.editor__bar')
+      .evaluate((bar) => bar.scrollWidth <= bar.clientWidth),
+  ).toBe(true)
+  const foot = await page.locator('.editor__foot').boundingBox()
+  expect(foot).not.toBeNull()
+  expect(foot!.y + foot!.height).toBeLessThanOrEqual(501)
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0)
+})
+
+test.describe('dokunmatik telefon', () => {
+  test.use({ viewport: { width: 320, height: 735 }, hasTouch: true, isMobile: true })
+
+  test('ana kontroller dik dokunma hedefi ve taşma yok', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await signIn(page, undefined, '/?app=notes')
+
+    const size = async (selector: string) => {
+      const box = await page.locator(selector).first().boundingBox()
+      expect(box, selector).not.toBeNull()
+      return box!
+    }
+
+    expect((await size('.list-pane__head > .icon-btn')).width).toBeGreaterThanOrEqual(44)
+    expect((await size('.list-pane__new')).width).toBeGreaterThanOrEqual(44)
+    for (const button of await page
+      .locator('.list-pane__actions .icon-btn:visible')
+      .all()) {
+      const box = await button.boundingBox()
+      expect(box).not.toBeNull()
+      expect(box!.width).toBeGreaterThanOrEqual(44)
+      expect(box!.height).toBeGreaterThanOrEqual(44)
+    }
+    expect((await size('.search')).height).toBeGreaterThanOrEqual(44)
+    expect((await size('.sort')).height).toBeGreaterThanOrEqual(44)
+    expect(
+      await page
+        .locator('.list-pane__head h2')
+        .evaluate((heading) => heading.scrollWidth <= heading.clientWidth),
+    ).toBe(true)
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    )
+    expect(overflow).toBeLessThanOrEqual(0)
+
+    // A long title wraps inside the editor instead of hiding its end.
+    await newNote(page)
+    const longTitle = 'Eylül defteri — uzun başlık '.repeat(5).trim()
+    await page.getByPlaceholder('Başlıksız not').fill(longTitle)
+    const titleBox = await page.getByPlaceholder('Başlıksız not').boundingBox()
+    expect(titleBox!.height).toBeGreaterThan(50)
+    expect(
+      await page
+        .locator('.editor__bar')
+        .evaluate((bar) => bar.scrollWidth <= bar.clientWidth),
+    ).toBe(true)
+    for (const button of await page.locator('.editor__bar .icon-btn').all()) {
+      const box = await button.boundingBox()
+      expect(box).not.toBeNull()
+      expect(box!.height).toBeGreaterThanOrEqual(44)
+    }
+    expect((await size('.editor__bar .icon-btn--text')).width).toBeGreaterThanOrEqual(44)
+    await expect(page.getByRole('button', { name: 'Not rengi' })).toBeVisible()
+    await page.locator('.folder-input').fill('Mobil')
+    await page.locator('.tag-input').fill('mobil')
+    await page.locator('.tag-input').press('Enter')
+    const tagChip = page.locator('.tag-chip').filter({ hasText: '#mobil' })
+    await expect(tagChip).toBeVisible()
+    expect((await size('.folder-input')).height).toBeGreaterThanOrEqual(44)
+    expect((await size('.tag-input')).height).toBeGreaterThanOrEqual(44)
+    expect((await size('.tag-chip button')).height).toBeGreaterThanOrEqual(44)
+    expect((await size('.note-tools__field select')).height).toBeGreaterThanOrEqual(44)
+    expect((await size('.note-tools__btn')).height).toBeGreaterThanOrEqual(44)
+    await page.getByRole('button', { name: 'Not rengi' }).click()
+    expect((await size('.swatch')).height).toBeGreaterThanOrEqual(44)
+    await page.keyboard.press('Escape')
+    const foot = await size('.editor__foot')
+    expect(foot.y + foot.height).toBeLessThanOrEqual(736)
+    await page.locator('.editor__back').click()
+
+    await page.getByRole('button', { name: 'Menü', exact: true }).click()
+    await expect(page.locator('.rail')).toBeVisible()
+    expect((await size('.rail__close')).width).toBeGreaterThanOrEqual(44)
+    expect((await size('.rail__close')).height).toBeGreaterThanOrEqual(44)
+    expect((await size('.rail__more')).height).toBeGreaterThanOrEqual(44)
+    expect((await size('.rail__more')).width).toBeGreaterThanOrEqual(44)
+    expect((await size('.rail__label button')).height).toBeGreaterThanOrEqual(44)
+    const railTag = await size('.rail__tags .tag')
+    expect(railTag.height).toBeGreaterThanOrEqual(44)
+    expect(railTag.width).toBeGreaterThanOrEqual(44)
+
+    await page.locator('.rail__close').click()
+    await expect(
+      page.getByRole('button', { name: 'Menü', exact: true }),
+    ).toBeFocused()
+  })
+})
+
+test.describe('430px telefon', () => {
+  test.use({ viewport: { width: 430, height: 900 }, hasTouch: true, isMobile: true })
+
+  test('430px başlık, araç çubuğu ve dokunma hedefleri taşmaz', async ({
+    page,
+  }) => {
+    await signIn(page, undefined, '/?app=notes')
+    expect(
+      await page
+        .locator('.list-pane__head h2')
+        .evaluate((heading) => heading.scrollWidth <= heading.clientWidth),
+    ).toBe(true)
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      ),
+    ).toBeLessThanOrEqual(0)
+
+    await newNote(page)
+    await page
+      .getByPlaceholder('Başlıksız not')
+      .fill('430 pikselde editoryal başlık')
+    const bar = await page
+      .locator('.editor__bar')
+      .evaluate((el) => el.scrollWidth <= el.clientWidth)
+    expect(bar).toBe(true)
+    const foot = await page.locator('.editor__foot').boundingBox()
+    expect(foot).not.toBeNull()
+    expect(foot!.y + foot!.height).toBeLessThanOrEqual(901)
+  })
+})
+
+/**
+ * The folio identity is not a phone-only skin: on a wide desk the note is a
+ * paper sheet on a beige table, with the editorial type and terracotta accent
+ * actually applied by the stylesheet.
+ */
+test('1440px masaüstünde editör gerçek bir kâğıt sayfası gibi görünür', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signIn(page, undefined, '/?app=notes')
+  await newNote(page)
+  await page.getByPlaceholder('Başlıksız not').fill('Kâğıt üzerinde bir başlık')
+
+  const sheet = await page.locator('.sheet').evaluate((el) => {
+    const style = getComputedStyle(el)
+    const rect = el.getBoundingClientRect()
+    return {
+      width: rect.width,
+      maxWidth: style.maxWidth,
+      radius: style.borderRadius,
+      shadow: style.boxShadow,
+      background: style.backgroundColor,
+    }
+  })
+  expect(sheet.maxWidth).toBe('920px')
+  expect(sheet.radius).toBe('0px')
+  expect(sheet.shadow).not.toBe('none')
+  expect(sheet.background).not.toBe('rgba(0, 0, 0, 0)')
+
+  expect(
+    await page
+      .getByPlaceholder('Başlıksız not')
+      .evaluate((el) => getComputedStyle(el).fontFamily),
+  ).toContain('Newsreader')
+  expect(
+    await page
+      .locator('.rich-input')
+      .evaluate((el) => getComputedStyle(el).fontFamily),
+  ).toContain('Inter')
+  expect(
+    await page
+      .locator('.list-pane__head h2')
+      .evaluate((heading) => heading.scrollWidth <= heading.clientWidth),
+  ).toBe(true)
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBeLessThanOrEqual(0)
+})

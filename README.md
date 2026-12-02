@@ -429,7 +429,7 @@ kapatılması. Geliştirmede bağlantı yalnızca açıkça etkinleştirilirse l
 
 - **Android APK:** `android/` klasörü yayındaki adresi açan ince bir WebView
   kabuğu. JDK 17 + Android SDK 34 ile `bash android/build.sh`; çıktı
-  `artifacts/Murekkep-1.7.0.apk`. Ayrıntı: `android/README.md`.
+  `artifacts/Murekkep-2.0.0.apk`. Ayrıntı: `android/README.md`.
 - **Windows:** `desktop/` klasöründeki Electron kabuğu. `.exe` üretimi için
   `.github/workflows/build-apps.yml` (GitHub Actions) ya da Windows'ta
   `npm run dist`. Ayrıntı: `desktop/README.md`.

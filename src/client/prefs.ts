@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { normalizePinnedCommands } from '../shared/commandPins'
-import { migrateThemePreference, type ThemeId } from '../shared/theme'
+import {
+  DEFAULT_THEME,
+  migrateThemePreference,
+  type ThemeId,
+} from '../shared/theme'
 import { api } from './api'
 import { normalizeNoteSpacing, type NoteSpacing } from './noteSpacing'
 import type { SearchLetters } from './search'
@@ -51,18 +55,18 @@ export const THEMES: {
   color: string
   accent: string
 }[] = [
-  { id: 'night', name: 'Gece', tone: 'dark', color: '#070a12', accent: '#8fb4ff' },
+  { id: 'paper', name: 'Kâğıt', tone: 'light', color: '#f1eadf', accent: '#2f5245' },
   { id: 'snow', name: 'Gündüz', tone: 'light', color: '#eef4fb', accent: '#3f7fae' },
-  { id: 'agent', name: 'Gizli / Ajan', tone: 'dark', color: '#000000', accent: '#2ee6a0' },
-  { id: 'paper', name: 'Kâğıt', tone: 'light', color: '#f2eee6', accent: '#2f5d50' },
   { id: 'rose', name: 'Gül', tone: 'light', color: '#f8eef1', accent: '#a4485f' },
+  { id: 'night', name: 'Gece', tone: 'dark', color: '#070a12', accent: '#8fb4ff' },
   { id: 'graphite', name: 'Grafit', tone: 'dark', color: '#1b1a19', accent: '#c9a86a' },
   { id: 'forest', name: 'Orman', tone: 'dark', color: '#111917', accent: '#8fc0a9' },
   { id: 'ocean', name: 'Okyanus', tone: 'dark', color: '#0f1720', accent: '#7eb3d8' },
+  { id: 'agent', name: 'Gizli / Ajan', tone: 'dark', color: '#000000', accent: '#2ee6a0' },
 ]
 
 const DEFAULTS: Prefs = {
-  theme: 'night',
+  theme: DEFAULT_THEME,
   fontFamily: 'serif',
   fontSize: 'md',
   lineSpacing: 'normal',

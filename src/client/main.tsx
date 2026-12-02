@@ -78,6 +78,8 @@ import { syncNativeReminders } from './reminders'
 import { CalendarReminderRuntime } from './CalendarReminderRuntime'
 import './style.css'
 import './notes-classic.css'
+import './editorial.css'
+import './editorialAuth.css'
 import { SpotlightTiltCard } from './jarvis/effects'
 import { HudDock, HudHome } from './jarvis/HudHome'
 import { EXIT_TAG, EXIT_TITLE, findExitNote } from './jarvis/exit'
@@ -377,22 +379,28 @@ function AuthScreen({
   }
 
   return (
-    <div className="auth">
+    <div className={NOTES_ONLY_APP ? 'auth auth--murekkep' : 'auth'}>
       <div className="landing">
         <header className="landing__top">
           <span className="landing__brand">
             <span className="jv-brand__orb" aria-hidden="true">
-              J
+              {NOTES_ONLY_APP ? 'M' : 'J'}
             </span>
-            Jarvis
+            {NOTES_ONLY_APP ? 'Mürekkep' : 'Jarvis'}
           </span>
-          <span className="landing__badge">Kişisel asistan</span>
+          <span className="landing__badge">
+            {NOTES_ONLY_APP ? 'Kişisel editoryal defter' : 'Kişisel asistan'}
+          </span>
         </header>
 
         <main className="landing__main">
           <section>
-            <p className="landing__eyebrow">Notlar modülü</p>
-            <h1 className="landing__title">Jarvis</h1>
+            <p className="landing__eyebrow">
+              {NOTES_ONLY_APP ? 'Kişisel defter' : 'Notlar modülü'}
+            </p>
+            <h1 className="landing__title">
+              {NOTES_ONLY_APP ? 'Mürekkep' : 'Jarvis'}
+            </h1>
             <p className="landing__lead">
               Aklındakiler tek yerde: notlar, çizimler, fotoğraflar ve PDF’ler.
               Telefonunda, tabletinde ve bilgisayarında aynı defter açılır.
@@ -476,11 +484,64 @@ function AuthScreen({
         </main>
 
         <footer className="landing__foot">
-          <span>Jarvis · kişisel asistan</span>
-          <span>Notlar modülü</span>
+          <span>
+            {NOTES_ONLY_APP
+              ? 'Mürekkep · dijital not defteri'
+              : 'Jarvis · kişisel asistan'}
+          </span>
+          <span>{NOTES_ONLY_APP ? 'Yalnızca notlar' : 'Notlar modülü'}</span>
         </footer>
       </div>
     </div>
+  )
+}
+
+/** Tiny line icons for the notebook rail; no icon package needed. */
+function RailGlyph({
+  name,
+}: {
+  name: 'home' | 'pen' | 'command' | 'lock' | 'plus'
+}) {
+  const common = {
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.7,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+  }
+  if (name === 'home')
+    return (
+      <svg {...common}>
+        <path d="M4 10.6 12 4l8 6.6V20h-6v-5.2h-4V20H4z" />
+      </svg>
+    )
+  if (name === 'pen')
+    return (
+      <svg {...common}>
+        <path d="m4.5 19.5 4.2-.9 9-9a2.4 2.4 0 0 0-3.4-3.4l-9 9z" />
+        <path d="m13.2 7.3 3.5 3.5" />
+      </svg>
+    )
+  if (name === 'command')
+    return (
+      <svg {...common}>
+        <path d="M9 9h6v6H9z" />
+        <path d="M9 9a2.5 2.5 0 1 0-2.5 2.5H9M15 9a2.5 2.5 0 1 1 2.5 2.5H15M9 15a2.5 2.5 0 1 0-2.5-2.5V15M15 15a2.5 2.5 0 1 1 2.5-2.5V15" />
+      </svg>
+    )
+  if (name === 'lock')
+    return (
+      <svg {...common}>
+        <rect x="5" y="10.5" width="14" height="9.5" rx="2" />
+        <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+      </svg>
+    )
+  return (
+    <svg {...common}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
   )
 }
 
@@ -505,6 +566,7 @@ function Rail({
   status,
   pending,
   open,
+  a11yHidden,
   onClose,
 }: {
   user: AuthUser
@@ -533,6 +595,7 @@ function Rail({
   status: SyncStatus
   pending: number
   open: boolean
+  a11yHidden: boolean
   onClose: () => void
 }) {
   const initials = (user.name || user.email)
@@ -541,20 +604,33 @@ function Rail({
     .join('')
     .slice(0, 2)
     .toLocaleUpperCase('tr')
+  const closeRef = useRef<HTMLButtonElement>(null)
+
+  // Opening the drawer moves focus into it, so keyboard users do not tab
+  // through the page behind the scrim.
+  useEffect(() => {
+    if (open && !a11yHidden) closeRef.current?.focus()
+  }, [open, a11yHidden])
 
   return (
-    <aside className={open ? 'rail rail--open' : 'rail'}>
+    <aside
+      id="murekkep-rail"
+      className={open ? 'rail rail--open' : 'rail'}
+      aria-hidden={a11yHidden || undefined}
+      inert={a11yHidden}
+    >
       <div className="rail__brand">
         <span className="brand__mark" aria-hidden="true">
           M
         </span>
         <div>
           <strong>Mürekkep</strong>
-          <small>Her cihazda aynı defter</small>
+          <small>Editoryal defter</small>
         </div>
         <button
           type="button"
           className="icon-btn rail__close"
+          ref={closeRef}
           onClick={onClose}
           aria-label="Menüyü kapat"
         >
@@ -563,8 +639,12 @@ function Rail({
       </div>
 
       {!NOTES_ONLY_APP && (
-        <button type="button" className="quick-capture" onClick={onHome}>
-          <span aria-hidden="true">⌂</span> Jarvis panosu
+        <button
+          type="button"
+          className="quick-capture quick-capture--board"
+          onClick={onHome}
+        >
+          <RailGlyph name="home" /> Jarvis panosu
         </button>
       )}
 
@@ -575,31 +655,34 @@ function Rail({
         title="Yeni not: boş başla, şablon veya blok seç"
         aria-haspopup="menu"
       >
-        <span aria-hidden="true">＋</span> Yeni not
+        <RailGlyph name="plus" /> Yeni not
       </button>
+
+      <div className="rail__quick">
+        <button
+          type="button"
+          className="quick-capture"
+          onClick={onCapture}
+          title="Hızlı yakalama (Ctrl/⌘+Shift+Space)"
+        >
+          <RailGlyph name="pen" /> Hızlı yakalama
+        </button>
+        <button
+          type="button"
+          className="quick-capture"
+          onClick={onCommands}
+          title="Komut paleti (Ctrl/⌘+K)"
+        >
+          <RailGlyph name="command" /> Komutlar
+        </button>
+      </div>
       <button
         type="button"
-        className="quick-capture"
-        onClick={onCapture}
-        title="Hızlı yakalama (Ctrl/⌘+Shift+Space)"
-      >
-        <span aria-hidden="true">✎</span> Hızlı yakalama
-      </button>
-      <button
-        type="button"
-        className="quick-capture"
-        onClick={onCommands}
-        title="Komut paleti (Ctrl/⌘+K)"
-      >
-        <span aria-hidden="true">⌘</span> Komutlar
-      </button>
-      <button
-        type="button"
-        className="quick-capture"
+        className="quick-capture quick-capture--vault"
         onClick={onVault}
         title="Kilitli notlar (uçtan uca şifreli)"
       >
-        <span aria-hidden="true">🔒</span> Kilitli notlar
+        <RailGlyph name="lock" /> Kilitli notlar
       </button>
 
       <nav className="rail__nav">
@@ -628,8 +711,11 @@ function Rail({
         {notebooks.length === 0 && (
           <p className="rail__empty">Henüz defter yok.</p>
         )}
-        {notebooks.map(([name, count]) => (
-          <div className="rail__row" key={name}>
+        {notebooks.map(([name, count], index) => (
+          <div
+            className={`rail__row rail__row--${['clay', 'sage', 'ochre', 'slate'][index % 4]}`}
+            key={name}
+          >
             <button
               type="button"
               className={
@@ -640,6 +726,7 @@ function Rail({
                 onClose()
               }}
             >
+              <span className="rail__tab" aria-hidden="true" />
               <span>{name}</span>
               <em>{count}</em>
             </button>
@@ -1558,7 +1645,7 @@ function AuraHome({
         </button>
       )}
       <header className="aura-hero">
-        <p className="aura-hero__eyebrow">Jarvis · Notlar</p>
+        <p className="aura-hero__eyebrow">Mürekkep · Notlar</p>
         <h1 className="aura-hero__title">
           Aklındakiler,
           <br />
@@ -1750,6 +1837,14 @@ function Workspace({
   )
   const [financeOpen, setFinanceOpen] = useState(false)
   const [railOpen, setRailOpen] = useState(false)
+  const railButtonRef = useRef<HTMLButtonElement>(null)
+
+  // Closing the drawer returns focus to the control that opened it instead of
+  // dropping keyboard users on <body>.
+  const closeRail = () => {
+    setRailOpen(false)
+    window.requestAnimationFrame(() => railButtonRef.current?.focus())
+  }
   const [settings, setSettings] = useState(false)
   const [syncInfo, setSyncInfo] = useState(false)
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([])
@@ -1780,7 +1875,10 @@ function Workspace({
     setLibraryOpen(true)
   }, [activeId])
 
-  const classicThreePane = width >= (prefs.layout === 'wide' ? 880 : 1080)
+  // A three-pane desk needs room for the page, not just three boxes. `wide`
+  // still opts in earlier on tablets, but never below the width where the
+  // editor toolbar and a 68ch line fit side by side.
+  const classicThreePane = width >= (prefs.layout === 'wide' ? 1024 : 1180)
   const classicTwoPane = width >= 760
 
   const toast = (text: string) => {
@@ -2480,7 +2578,7 @@ function Workspace({
     document.title = libraryOpen
       ? activeNote
         ? `${activeNote.title.trim() || 'Başlıksız not'} — Mürekkep`
-        : 'Mürekkep — Notlar'
+        : 'Mürekkep — Editoryal Defter'
       : activeNote
         ? `${activeNote.title.trim() || 'Başlıksız not'} — Jarvis`
         : 'Jarvis — Notlar'
@@ -2992,7 +3090,7 @@ function Workspace({
       if (bucket) bucket.push(note)
       else groups.set(key, [note])
     }
-    let out = '# Jarvis notları\n\n'
+    let out = '# Mürekkep notları\n\n'
     for (const [folder, notes] of groups) {
       out += `## ${folder}\n\n`
       for (const note of notes) out += `${noteToMarkdown(note)}\n\n---\n\n`
@@ -3302,14 +3400,15 @@ function Workspace({
             status={store.status}
             pending={store.pending}
             open={railOpen}
-            onClose={() => setRailOpen(false)}
+            a11yHidden={!classicThreePane && !railOpen}
+            onClose={closeRail}
           />
           {railOpen && !classicThreePane && (
             <button
               type="button"
               className="scrim"
               aria-label="Menüyü kapat"
-              onClick={() => setRailOpen(false)}
+              onClick={closeRail}
             />
           )}
         </>
@@ -3354,13 +3453,19 @@ function Workspace({
             <button
               type="button"
               className="icon-btn"
+              ref={railButtonRef}
               onClick={() => setRailOpen(true)}
               aria-label="Menü"
+              aria-expanded={railOpen}
+              aria-controls="murekkep-rail"
             >
               ☰
             </button>
           )}
           <div className="list-pane__heading">
+            <span className="list-pane__eyebrow" aria-hidden="true">
+              Mürekkep
+            </span>
             <h2>{filterLabel}</h2>
             <small>
               {filter === 'tasks'
@@ -3370,45 +3475,58 @@ function Workspace({
                   : `${visible.length} not${query.trim() ? ' bulundu' : ''}`}
             </small>
           </div>
-          {filter !== 'tasks' && (
+          <div className="list-pane__actions">
+            {filter !== 'tasks' && (
+              <button
+                type="button"
+                className={selecting ? 'icon-btn icon-btn--on' : 'icon-btn'}
+                onClick={() => (selecting ? stopSelecting() : startSelecting())}
+                title={selecting ? 'Seçimi bitir' : 'Not seç'}
+                aria-label={selecting ? 'Seçimi bitir' : 'Not seç'}
+                aria-pressed={selecting}
+              >
+                {selecting ? '✓' : '☑'}
+              </button>
+            )}
             <button
               type="button"
-              className={selecting ? 'icon-btn icon-btn--on' : 'icon-btn'}
-              onClick={() => (selecting ? stopSelecting() : startSelecting())}
-              title={selecting ? 'Seçimi bitir' : 'Not seç'}
-              aria-label={selecting ? 'Seçimi bitir' : 'Not seç'}
-              aria-pressed={selecting}
+              className="icon-btn"
+              onClick={() => setGlobalSearch(true)}
+              title="Tüm notlarda ara (Ctrl+Shift+F)"
+              aria-label="Tüm notlarda ara"
             >
-              {selecting ? '✓' : '☑'}
+              <svg
+                className="list-pane__glyph"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="10.5" cy="10.5" r="6" />
+                <path d="m15 15 5 5" />
+              </svg>
             </button>
-          )}
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => setGlobalSearch(true)}
-            title="Tüm notlarda ara (Ctrl+Shift+F)"
-            aria-label="Tüm notlarda ara"
-          >
-            ⌕
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => setAskOpen(true)}
-            title="Notlarımda sor"
-            aria-label="Notlarımda sor"
-          >
-            ✦
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => setShortcuts(true)}
-            title="Klavye kısayolları"
-            aria-label="Klavye kısayolları"
-          >
-            ?
-          </button>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setAskOpen(true)}
+              title="Notlarımda sor"
+              aria-label="Notlarımda sor"
+            >
+              ✦
+            </button>
+            <button
+              type="button"
+              className="icon-btn list-pane__help"
+              onClick={() => setShortcuts(true)}
+              title="Klavye kısayolları"
+              aria-label="Klavye kısayolları"
+            >
+              ?
+            </button>
+          </div>
           <div className="new-host">
             <button
               type="button"
@@ -3418,6 +3536,8 @@ function Workspace({
                 setNewMenu((value) => !value)
               }}
               title="Yeni not"
+              aria-label="Yeni not"
+              aria-haspopup="menu"
               aria-expanded={newMenu}
             >
               ＋
@@ -3562,9 +3682,12 @@ function Workspace({
           )}
           {groups.map(([label, items]) => (
             <section className="note-group" key={label}>
-              <h3 className="note-group__title">{label}</h3>
+              <h3 className="note-group__title">
+                <span>{label}</span>
+                <em>{items.length}</em>
+              </h3>
               <div className="note-grid">
-                {items.map((note) => {
+                {items.map((note, index) => {
                   const found = deferredQuery.trim()
                     ? searchResults.get(note.id)
                     : undefined
@@ -3574,7 +3697,9 @@ function Workspace({
                     type="button"
                     className={`note-card ${CARD_COLOR(note)} ${
                       note.id === activeId && !selecting ? 'note-card--on' : ''
-                    } ${selected.has(note.id) ? 'note-card--picked' : ''}`}
+                    } ${selected.has(note.id) ? 'note-card--picked' : ''} ${
+                      note.pinned && !note.deleted ? 'note-card--pinned' : ''
+                    }`}
                     aria-pressed={selecting ? selected.has(note.id) : undefined}
                     onClick={() => {
                       if (Date.now() - suppressClick.current < 500) return
@@ -3599,6 +3724,9 @@ function Workspace({
                           {selected.has(note.id) ? '✓' : ''}
                         </span>
                       )}
+                      <span className="note-card__index" aria-hidden="true">
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
                       <span className="note-card__title">
                         {found
                           ? markRanges(
@@ -3609,7 +3737,7 @@ function Workspace({
                       </span>
                       {note.pinned && !note.deleted && (
                         <span className="note-card__pin" aria-label="Sabitlendi">
-                          ★
+                          <span aria-hidden="true">★</span> Sabit
                         </span>
                       )}
                     </span>

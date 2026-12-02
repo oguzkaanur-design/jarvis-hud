@@ -17,7 +17,7 @@ test.skip(!hasAccount, MISSING_ACCOUNT)
 test('the sync status follows the connection', async ({ page, context }) => {
   await signIn(page)
   await newNote(page)
-  await page.locator('input[placeholder="Başlıksız not"]').fill('Durum notu')
+  await page.locator('[placeholder="Başlıksız not"]').fill('Durum notu')
   await noteBody(page).click()
   await page.keyboard.type('bağlantı testi')
   await expectSaved(page)

@@ -23,6 +23,7 @@ desktop/release/
 # generated QA artifacts (screenshots, PDFs); yayınlanan APK'lar repoda kalır ki
 # telefondan doğrudan indirilebilsin.
 artifacts/
+screenshots/
 
 
 # logs and test output

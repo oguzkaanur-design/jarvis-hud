@@ -14,7 +14,7 @@ export const NOTE_SPACING: Record<
   { line: number; para: number }
 > = {
   tight: { line: 1.18, para: 0.24 },
-  normal: { line: 1.35, para: 0.42 },
+  normal: { line: 1.55, para: 0.55 },
   relaxed: { line: 1.6, para: 0.6 },
   double: { line: 2, para: 0.9 },
 }

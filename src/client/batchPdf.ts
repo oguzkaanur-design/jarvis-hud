@@ -133,9 +133,9 @@ export async function buildBatchPdf(
   }
 
   const out = await PDFDocument.create()
-  out.setTitle(options.title.trim() || 'Jarvis koleksiyonu')
-  out.setCreator('Jarvis')
-  out.setProducer('Jarvis')
+  out.setTitle(options.title.trim() || 'Mürekkep koleksiyonu')
+  out.setCreator('Mürekkep')
+  out.setProducer('Mürekkep')
   const fonts = (await embedMurekkepFonts(out, ['serif'])).serif
   if (!fonts) throw new Error('PDF yazı tipi yüklenemedi.')
 
@@ -174,7 +174,7 @@ export async function buildBatchPdf(
       thickness: 0.8,
       color: RULE,
     })
-    const made = `Jarvis · ${formatDay(Date.now())}`
+    const made = `Mürekkep · ${formatDay(Date.now())}`
     page.drawText(made, {
       x: PDF_LAYOUT.margin,
       y: PDF_LAYOUT.margin,
@@ -275,11 +275,11 @@ export async function buildBatchPdf(
         font: fonts.regular,
         color: MUTED,
       })
-      page.drawText('Jarvis', {
+      page.drawText('Mürekkep', {
         x:
           PDF_LAYOUT.width -
           PDF_LAYOUT.margin -
-          fonts.regular.widthOfTextAtSize('Jarvis', 8),
+          fonts.regular.widthOfTextAtSize('Mürekkep', 8),
         y: 24,
         size: 8,
         font: fonts.regular,
