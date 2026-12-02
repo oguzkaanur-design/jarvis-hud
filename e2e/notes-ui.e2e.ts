@@ -357,13 +357,14 @@ test.describe('dokunmatik telefon', () => {
         .locator('.editor__bar')
         .evaluate((bar) => bar.scrollWidth <= bar.clientWidth),
     ).toBe(true)
-    for (const button of await page.locator('.editor__bar .icon-btn').all()) {
+    // Focus mode hides the side panels a phone does not have, so its chip is
+    // not drawn here; every chip that is drawn stays a full touch target.
+    for (const button of await page.locator('.editor__bar .icon-btn:visible').all()) {
       const box = await button.boundingBox()
       expect(box).not.toBeNull()
       expect(box!.height).toBeGreaterThanOrEqual(44)
     }
     expect((await size('.editor__bar .icon-btn--text')).width).toBeGreaterThanOrEqual(44)
-    await expect(page.getByRole('button', { name: 'Not rengi' })).toBeVisible()
     await page.locator('.folder-input').fill('Mobil')
     await page.locator('.tag-input').fill('mobil')
     await page.locator('.tag-input').press('Enter')
@@ -374,9 +375,29 @@ test.describe('dokunmatik telefon', () => {
     expect((await size('.tag-chip button')).height).toBeGreaterThanOrEqual(44)
     expect((await size('.note-tools__field select')).height).toBeGreaterThanOrEqual(44)
     expect((await size('.note-tools__btn')).height).toBeGreaterThanOrEqual(44)
-    await page.getByRole('button', { name: 'Not rengi' }).click()
-    expect((await size('.swatch')).height).toBeGreaterThanOrEqual(44)
-    await page.keyboard.press('Escape')
+    // The page colour has its own control beside the note tools.
+    const pageColorBtn = page.getByRole('button', { name: 'Sayfa rengi' })
+    await expect(pageColorBtn).toBeVisible()
+    expect((await pageColorBtn.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await pageColorBtn.click()
+    await expect(
+      page.getByRole('group', { name: 'Sayfa rengi' }).locator('.dot'),
+    ).toHaveCount(7)
+    await page.getByRole('button', { name: 'Kapat', exact: true }).click()
+    // Colours live in the format drawer, not in the page corner.
+    await page.getByRole('button', { name: 'Biçimlendirme araçları' }).click()
+    const drawer = page.getByRole('dialog', { name: 'Biçimlendirme' })
+    await expect(drawer).toBeVisible()
+    expect(
+      (await size('.format-drawer__tint .swatch')).height,
+    ).toBeGreaterThanOrEqual(44)
+    expect(
+      (await size('.format-drawer__tint .tint')).height,
+    ).toBeGreaterThanOrEqual(44)
+    await drawer
+      .getByRole('button', { name: 'Biçimlendirme menüsünü kapat' })
+      .click()
+    await expect(drawer).toBeHidden()
     const foot = await size('.editor__foot')
     expect(foot.y + foot.height).toBeLessThanOrEqual(736)
     await page.locator('.editor__back').click()
@@ -764,4 +785,67 @@ test('1440px masaüstünde editör sayfayı tam genişlikte kullanır', async ({
       () => document.documentElement.scrollWidth - window.innerWidth,
     ),
   ).toBeLessThanOrEqual(0)
+})
+
+/**
+ * The page tint has to paint the note's page, not just the card stripe in the
+ * index: the colour row lives in the format drawer's text section.
+ */
+test('biçim panelindeki sayfa rengi sayfanın kendisini boyar', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page, undefined, '/?app=notes')
+  await newNote(page)
+
+  const sheet = page.locator('.sheet')
+  const before = await sheet.evaluate((el) => getComputedStyle(el).backgroundColor)
+
+  await page.getByRole('button', { name: 'Biçimlendirme araçları' }).click()
+  const drawer = page.getByRole('dialog', { name: 'Biçimlendirme' })
+  await expect(drawer).toBeVisible()
+  await expect(
+    drawer.getByRole('group', { name: 'Sayfa rengi' }),
+  ).toBeVisible()
+  await drawer.getByRole('button', { name: 'Sarı' }).click()
+  await drawer
+    .getByRole('button', { name: 'Biçimlendirme menüsünü kapat' })
+    .click()
+
+  await expect(sheet).toHaveAttribute('data-page', 'yellow')
+  const after = await sheet.evaluate((el) => getComputedStyle(el).backgroundColor)
+  expect(after).not.toBe(before)
+  expect(after).toBe('rgb(255, 242, 189)')
+})
+
+/**
+ * A phone's native picker blurs the note and the text highlight disappears
+ * while it is open. The size control has to re-select the text it was aimed at
+ * before it applies, otherwise choosing a number changes nothing.
+ */
+test('seçim kaybolsa da yazı boyutu uygulanır', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page, undefined, '/?app=notes')
+  await newNote(page)
+  await typeBody(page, 'Boyutu değişecek metin')
+
+  const body = page.locator('.rich-input')
+  await body.click()
+  await page.keyboard.press('Control+a')
+  expect(await body.evaluate(() => window.getSelection()?.toString())).toContain(
+    'Boyutu değişecek metin',
+  )
+
+  const size = page.locator('.note-tools__field--size select')
+  await size.dispatchEvent('pointerdown')
+  await page.evaluate(() => window.getSelection()?.removeAllRanges())
+  await size.selectOption('24')
+
+  // The text itself must be the sized run, not the empty marker a lost
+  // selection would leave at the caret.
+  const sized = body.locator('span[data-ts]', {
+    hasText: 'Boyutu değişecek metin',
+  })
+  await expect(sized).toHaveCount(1)
+  expect(
+    await sized.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
+  ).toBeCloseTo(24, 1)
 })

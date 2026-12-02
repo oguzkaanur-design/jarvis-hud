@@ -1379,12 +1379,18 @@ a {
   color: var(--muted);
 }
 
-/* The save line stays reachable above a phone keyboard. */
+/* The save line stays reachable above a phone keyboard. On a tinted page it
+   takes that page's colour, otherwise it would read as a dark bar across it. */
 .editor__foot {
   position: sticky;
   bottom: 0;
   z-index: 2;
   background: var(--bg);
+}
+
+.sheet--styled:not([data-page='default']) .editor__foot {
+  background: color-mix(in srgb, var(--page, var(--bg)) 86%, transparent);
+  backdrop-filter: blur(4px);
 }
 
 /* The phone index keeps a round action instead of a bare glyph. */
@@ -8024,6 +8030,49 @@ mark {
   }
 }
 
+/* Colour rows of the format drawer: the page tint changes the paper under the
+   note, the note colour is the card's stripe in the index. */
+.format-drawer__tint {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.format-drawer__tint > span {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.format-drawer__tint .tint-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.format-drawer__tint .tint {
+  height: 40px;
+  border-radius: 10px;
+}
+
+.format-drawer__tint .swatches {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0;
+}
+
+.format-drawer__tint .swatch {
+  width: 100%;
+  height: 34px;
+  border-radius: 10px;
+}
+
 /* Android WebView reports a coarse pointer: keep every control a comfortable
    finger target. This block is last so it wins over the compact phone sizes. */
 @media (pointer: coarse) {
@@ -8112,9 +8161,17 @@ mark {
     height: 44px;
   }
 
-  .swatches {
-    grid-template-columns: repeat(2, 44px);
-    justify-content: start;
+  .format-drawer__tint .swatches {
+    grid-template-columns: repeat(4, 44px);
+  }
+
+  .format-drawer__tint .swatch {
+    width: 44px;
+    height: 44px;
+  }
+
+  .format-drawer__tint .tint {
+    height: 44px;
   }
 
   .editor__bar .icon-btn--text {
@@ -8157,5 +8214,216 @@ mark {
 
   .list-pane__actions {
     margin-left: auto;
+  }
+}
+
+/* ===================== paper surface & phone chrome =====================
+   The note is a sheet of paper on the desk: it takes the surface the note
+   tools already used, so at night it no longer vanishes into the app
+   background. The phone bar folds into two tidy rows — the note's identity,
+   then one swipeable strip of labelled chips.
+   ====================================================================== */
+
+/* A styled sheet already paints its own page colour, so only the plain one
+   takes the surface here. */
+.app--classic .sheet:not(.sheet--styled) {
+  background: var(--card);
+}
+
+.app--classic .sheet:not(.sheet--styled) .editor__foot {
+  background: var(--card);
+}
+
+/* Controls lying on the paper are a shade apart from it, never a floating
+   glyph on the same colour. */
+.app--classic .note-tools__field select,
+.app--classic .note-tools__btn {
+  border-color: var(--line-strong);
+  background: color-mix(in srgb, var(--card) 82%, var(--ink) 18%);
+}
+
+.app--classic .note-tools__btn.is-on {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--card));
+  color: var(--accent-ink);
+}
+
+.note-tools__swatch--page {
+  width: 13px;
+  height: 15px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  background: var(--page, var(--card));
+}
+
+/* The page palette is exactly seven tones: label, one even row, then close. */
+.colorbar--page {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  background: var(--card);
+}
+
+.colorbar--page .colorbar__label {
+  grid-column: 1 / -1;
+}
+
+.colorbar--page .dot {
+  width: 100%;
+  height: 32px;
+  border-radius: 8px;
+}
+
+.colorbar--page .dot[data-tint='default'] {
+  background: var(--card);
+}
+
+.colorbar--page .colorbar__close {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+@media (max-width: 640px) {
+  .app--classic .editor__bar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'back notebook'
+      'strip strip';
+    column-gap: 8px;
+    row-gap: 10px;
+    padding: 8px 12px 10px;
+  }
+
+  .app--classic .editor__bar .editor__back {
+    grid-area: back;
+  }
+
+  .app--classic .editor__bar .editor__notebook {
+    grid-area: notebook;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .app--classic .editor__bar .folder-input {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    height: 44px;
+  }
+
+  .app--classic .editor__bar .editor__strip {
+    grid-area: strip;
+  }
+
+  .app--classic .editor__bar .icon-btn {
+    height: 44px;
+    min-width: 44px;
+    padding: 0 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--ink-soft);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .app--classic .editor__bar .icon-btn--on {
+    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+    background: color-mix(in srgb, var(--accent) 16%, var(--card));
+    color: var(--accent-ink);
+  }
+
+  .app--classic .editor__actions.editor__strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    width: 100%;
+    margin-left: 0;
+    padding: 10px 0 2px;
+    border-top: 1px solid var(--line);
+  }
+
+  .app--classic .editor__primary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-left: 0;
+  }
+
+  /* Export and the overflow menu keep the second line, flush right. */
+  .app--classic .editor__secondary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .app--classic .editor__strip .m-deck__label {
+    display: none;
+  }
+
+  /* Focus mode hides side panels, and a phone has none: the chip only took
+     room from the controls that do something here. */
+  .app--classic .editor__bar .editor__zen {
+    display: none;
+  }
+
+  .app--classic .editor__bar .editor__zoom {
+    flex: none;
+    margin-left: 0;
+    padding-left: 0;
+    border: 1px solid var(--line-strong);
+    border-left: 1px solid var(--line-strong);
+    border-radius: 10px;
+    background: var(--card);
+  }
+
+  .app--classic .editor__bar .editor__zoom .icon-btn {
+    height: 44px;
+    min-width: 44px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  /* Five note controls: font and size on one row, three equal buttons next. */
+  .app--classic .note-tools {
+    gap: 8px;
+  }
+
+  .app--classic .note-tools__group {
+    display: flex;
+    flex: 1 1 100%;
+    gap: 8px;
+  }
+
+  .app--classic .note-tools__field {
+    flex: 1 1 auto;
+  }
+
+  .app--classic .note-tools__field select {
+    width: 100%;
+    height: 44px;
+  }
+
+  .app--classic .note-tools__field--size {
+    flex: 0 0 68px;
+  }
+
+  .app--classic .note-tools__field--size select {
+    width: 68px;
+  }
+
+  .app--classic .note-tools__btn {
+    flex: 1 1 0;
+    justify-content: center;
+    height: 44px;
   }
 }

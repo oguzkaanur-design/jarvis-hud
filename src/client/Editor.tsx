@@ -31,7 +31,7 @@ import { RichBody } from './RichBody'
 import type { AiProvider, NoteSpacing } from './prefs'
 import type { NotesDesign } from '../shared/design'
 import { fold, wordHits, type SearchLetters } from './search'
-import { PageColorModal, SheetStyleModal } from './SheetStyle'
+import { PAGE_TINTS, SheetStyleModal } from './SheetStyle'
 import type { SyncStatus } from './useNotes'
 
 const COLORS: { id: NoteColor; label: string }[] = [
@@ -663,6 +663,7 @@ export function NoteEditor({
   const [findReplace, setFindReplace] = useState('')
   const [findAt, setFindAt] = useState(0)
   const [colorOpen, setColorOpen] = useState(false)
+  const [pageColorOpen, setPageColorOpen] = useState(false)
   const [formatOpen, setFormatOpen] = useState(false)
   const [formatTab, setFormatTab] = useState<FormatTab>('text')
   // The phone keeps one primary rail; page/export actions live behind this
@@ -1204,10 +1205,7 @@ export function NoteEditor({
       if (!element) return
       // Toolbar taps can blur the note on touch devices; restore the range the
       // toolbar remembered before the command so bold can toggle back off.
-      const live = window.getSelection()
-      if (!live?.rangeCount || !element.contains(live.anchorNode)) {
-        restoreSelection()
-      }
+      ensureSelection()
       element.focus()
       document.execCommand(name, false, value)
       rememberSelection()
@@ -1276,6 +1274,23 @@ export function NoteEditor({
     selection?.removeAllRanges()
     selection?.addRange(range)
     return true
+  }
+
+  /**
+   * A native picker on a phone blurs the note and the highlight goes away, so a
+   * size or font change would land on a collapsed caret and change nothing.
+   * Put back the text the toolbar was aimed at whenever the live selection no
+   * longer holds it.
+   */
+  const ensureSelection = () => {
+    const element = bodyRef.current
+    const live = window.getSelection()
+    const keeps =
+      !!element &&
+      !!live?.rangeCount &&
+      !live.isCollapsed &&
+      element.contains(live.anchorNode)
+    if (!keeps) restoreSelection()
   }
 
   /** Removes colour wrappers inside the selection, leaving bold and links. */
@@ -1434,10 +1449,7 @@ export function NoteEditor({
     window.requestAnimationFrame(() => {
       const element = bodyRef.current
       if (!element) return
-      const live = window.getSelection()
-      if (!live?.rangeCount || !element.contains(live.anchorNode)) {
-        restoreSelection()
-      }
+      ensureSelection()
       const selection = window.getSelection()
       let range = selection?.rangeCount ? selection.getRangeAt(0) : null
       if (range && !element.contains(range.commonAncestorContainer)) range = null
@@ -1531,10 +1543,7 @@ export function NoteEditor({
     window.requestAnimationFrame(() => {
       const element = bodyRef.current
       if (!element) return
-      const live = window.getSelection()
-      if (!live?.rangeCount || !element.contains(live.anchorNode)) {
-        restoreSelection()
-      }
+      ensureSelection()
       const selection = window.getSelection()
       let range = selection?.rangeCount ? selection.getRangeAt(0) : null
       if (range && !element.contains(range.commonAncestorContainer)) range = null
@@ -1694,10 +1703,7 @@ export function NoteEditor({
     window.requestAnimationFrame(() => {
       const element = bodyRef.current
       if (!element) return
-      const live = window.getSelection()
-      if (!live?.rangeCount || !element.contains(live.anchorNode)) {
-        restoreSelection()
-      }
+      ensureSelection()
       element.focus()
       document.execCommand('removeFormat')
       clearSelectionColor(true, true)
@@ -2148,7 +2154,9 @@ export function NoteEditor({
 
           <button
             type="button"
-            className={zen ? 'icon-btn icon-btn--on' : 'icon-btn'}
+            className={
+              zen ? 'icon-btn icon-btn--on editor__zen' : 'icon-btn editor__zen'
+            }
             title={
               zen
                 ? 'Odaktan çık (Ctrl/⌘+Shift+E)'
@@ -2222,8 +2230,9 @@ export function NoteEditor({
             data-open={modern ? barMenuOpen : undefined}
           >
           <span className="m-deck__label" aria-hidden="true">
-            {modern ? 'Sayfa' : 'Sayfa · Dışa aktar'}
+            {modern ? 'Sayfa' : 'Dışa aktar'}
           </span>
+          {modern && (
           <Popover
             className="editor__color"
             label={
@@ -2253,6 +2262,7 @@ export function NoteEditor({
               </div>
             )}
           </Popover>
+          )}
 
           {modern && (
             <button
@@ -2734,6 +2744,7 @@ export function NoteEditor({
                 }}
               >
                 {!modern && (
+                <>
                 <div className="note-tools" role="toolbar" aria-label="Yazı biçimi">
                   <div className="note-tools__group">
                   <label className="note-tools__field">
@@ -2741,6 +2752,7 @@ export function NoteEditor({
                     <select
                       value={fontChoice}
                       disabled={locked}
+                      onPointerDown={() => rememberSelection()}
                       onChange={(event) => {
                         setFontChoice(event.target.value)
                         applyFontFamily(event.target.value)
@@ -2758,6 +2770,7 @@ export function NoteEditor({
                     <select
                       value={String(textSize)}
                       disabled={locked}
+                      onPointerDown={() => rememberSelection()}
                       onChange={(event) => {
                         const next = Number(event.target.value)
                         setTextSize(next)
@@ -2809,8 +2822,58 @@ export function NoteEditor({
                     <ToolIcon name="more" />
                     Biçim
                   </button>
+                  <button
+                    type="button"
+                    className={
+                      pageColorOpen ? 'note-tools__btn is-on' : 'note-tools__btn'
+                    }
+                    title="Sayfa rengi"
+                    aria-label="Sayfa rengi"
+                    aria-expanded={pageColorOpen}
+                    disabled={locked}
+                    onClick={() => setPageColorOpen((value) => !value)}
+                  >
+                    <span
+                      className="note-tools__swatch note-tools__swatch--page"
+                      aria-hidden="true"
+                    />
+                    Sayfa
+                  </button>
                   </div>
                 </div>
+
+                {pageColorOpen && (
+                  <div
+                    className="colorbar colorbar--page"
+                    role="group"
+                    aria-label="Sayfa rengi"
+                  >
+                    <span className="colorbar__label">Sayfa rengi</span>
+                    {PAGE_TINTS.map((tint) => (
+                      <button
+                        key={tint.id}
+                        type="button"
+                        className={
+                          note.pageColor === tint.id ? 'dot dot--on' : 'dot'
+                        }
+                        data-tint={tint.id}
+                        title={tint.label}
+                        aria-label={tint.label}
+                        aria-pressed={note.pageColor === tint.id}
+                        disabled={locked}
+                        onClick={() => onChange({ pageColor: tint.id })}
+                      />
+                    ))}
+                    <button
+                      type="button"
+                      className="colorbar__close"
+                      onClick={() => setPageColorOpen(false)}
+                    >
+                      Kapat
+                    </button>
+                  </div>
+                )}
+                </>
                 )}
 
                 {formatOpen &&
@@ -2865,6 +2928,7 @@ export function NoteEditor({
                             <select
                               value={fontChoice}
                               disabled={locked}
+                              onPointerDown={() => rememberSelection()}
                               onChange={(event) => {
                                 setFontChoice(event.target.value)
                                 applyFontFamily(event.target.value)
@@ -2882,6 +2946,7 @@ export function NoteEditor({
                             <select
                               value={String(textSize)}
                               disabled={locked}
+                              onPointerDown={() => rememberSelection()}
                               onChange={(event) => {
                                 const next = Number(event.target.value)
                                 setTextSize(next)
@@ -3057,6 +3122,71 @@ export function NoteEditor({
                             ))}
                           </div>
                         </div>
+
+                        {!modern && (
+                          <>
+                            <div
+                              className="format-drawer__tint"
+                              data-format-tab="text"
+                            >
+                              <span>Sayfa rengi</span>
+                              <div
+                                className="tint-row"
+                                role="group"
+                                aria-label="Sayfa rengi"
+                              >
+                                {PAGE_TINTS.map((tint) => (
+                                  <button
+                                    key={tint.id}
+                                    type="button"
+                                    className={
+                                      note.pageColor === tint.id
+                                        ? 'tint tint--on'
+                                        : 'tint'
+                                    }
+                                    data-tint={tint.id}
+                                    title={tint.label}
+                                    aria-label={tint.label}
+                                    aria-pressed={note.pageColor === tint.id}
+                                    disabled={locked}
+                                    onClick={() =>
+                                      onChange({ pageColor: tint.id })
+                                    }
+                                  />
+                                ))}
+                              </div>
+                            </div>
+
+                            <div
+                              className="format-drawer__tint"
+                              data-format-tab="text"
+                            >
+                              <span>Not rengi</span>
+                              <div
+                                className="swatches"
+                                role="group"
+                                aria-label="Not rengi"
+                              >
+                                {COLORS.map((color) => (
+                                  <button
+                                    key={color.id}
+                                    type="button"
+                                    className={`swatch swatch--${color.id} ${
+                                      note.color === color.id
+                                        ? 'swatch--on'
+                                        : ''
+                                    }`}
+                                    title={color.label}
+                                    aria-label={color.label}
+                                    aria-pressed={note.color === color.id}
+                                    disabled={locked}
+                                    onClick={() => onChange({ color: color.id })}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          </>
+                        )}
                       </div>
                     </div>,
                     document.body,
@@ -3435,15 +3565,6 @@ export function NoteEditor({
 
       {panel === 'style' && (
         <SheetStyleModal
-          template={note.template}
-          pageColor={note.pageColor}
-          onChange={(patch) => onChange(patch)}
-          onClose={() => setPanel(null)}
-        />
-      )}
-
-      {panel === 'color' && (
-        <PageColorModal
           template={note.template}
           pageColor={note.pageColor}
           onChange={(patch) => onChange(patch)}
