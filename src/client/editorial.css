@@ -994,6 +994,17 @@
   scroll-behavior: smooth;
 }
 
+/* Above 100% the page is wider than the pane; let it be panned instead of
+   clipping the right-hand side of the note. */
+.app--classic .editor__scroll--zoomed {
+  overflow-x: auto;
+}
+
+.app--classic .editor__scroll--zoomed-out .sheet {
+  min-height: 0;
+  margin-inline: auto;
+}
+
 .app--classic .sheet {
   position: relative;
   width: 100%;

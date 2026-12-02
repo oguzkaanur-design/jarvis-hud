@@ -1514,6 +1514,64 @@ a {
   margin-left: auto;
 }
 
+/* Page zoom is a document setting, so it lives beside the note tools and not
+   inside the zoomed sheet where its own buttons would shrink. */
+.editor__zoom {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: 2px;
+  padding-left: 4px;
+  border-left: 1px solid var(--line);
+  flex: none;
+}
+
+.editor__zoom .icon-btn {
+  width: 28px;
+  height: 32px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.editor__zoom-value {
+  min-width: 40px;
+  height: 32px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.editor__zoom-value:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.app--classic .editor__bar .editor__zoom .icon-btn {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 0;
+  font-size: 14px;
+}
+
+.app--classic .editor__bar .editor__zoom-value {
+  min-width: 40px;
+  height: 34px;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 9.5px;
+}
+
+.app--classic .editor__bar .editor__zoom-value:hover:not(:disabled) {
+  background: var(--mk-quiet);
+  color: var(--ink);
+}
+
 .popover-host {
   position: relative;
 }
@@ -1628,6 +1686,8 @@ a {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
+  /* Two-finger pinch is handled by the page zoom; one-finger pan still scrolls. */
+  touch-action: pan-x pan-y;
 }
 
 .sheet {
@@ -1637,6 +1697,12 @@ a {
   min-height: 100%;
   margin: 0;
   padding: 18px clamp(20px, 3.4vw, 48px) 72px;
+}
+
+/* At less than 100% the paper shrinks with its text instead of staying a
+   full-height strip. */
+.editor__scroll--zoomed-out .sheet {
+  min-height: 0;
 }
 
 .title-input {
@@ -3856,6 +3922,35 @@ dialog.modal::backdrop {
 .editor--zen .sheet {
   max-width: none;
   padding-top: 34px;
+}
+
+.editor__zen-zoom {
+  position: fixed;
+  left: 18px;
+  bottom: 18px;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  box-shadow: 0 10px 30px -20px var(--ink);
+}
+
+.editor__zen-zoom .editor__zoom {
+  margin: 0;
+  padding: 0;
+  border-left: 0;
+}
+
+.editor__zen-zoom .editor__zoom .icon-btn {
+  width: 34px;
+  height: 34px;
+}
+
+.editor__zen-zoom .editor__zoom-value {
+  height: 34px;
 }
 
 .zen-exit {

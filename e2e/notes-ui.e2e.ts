@@ -430,6 +430,219 @@ test.describe('430px telefon', () => {
     expect(foot).not.toBeNull()
     expect(foot!.y + foot!.height).toBeLessThanOrEqual(901)
   })
+
+  test('not sayfası telefonda da gerçekten küçülür', async ({ page }) => {
+    await signIn(page, undefined, '/?app=notes')
+    await newNote(page)
+    await page.waitForTimeout(400)
+
+    const sheet = page.locator('.sheet')
+    const before = await sheet.boundingBox()
+    const zoom = page.locator('.editor__zoom')
+    const out = zoom.getByRole('button', { name: 'Uzaklaştır' })
+    for (let step = 0; step < 5; step += 1) await out.click()
+
+    await expect(zoom.locator('.editor__zoom-value')).toHaveText('50%')
+    const after = await sheet.boundingBox()
+    expect(after?.width ?? 0).toBeLessThan((before?.width ?? 0) * 0.6)
+    // The narrower sheet sits in the middle of the phone, not against an edge.
+    expect(after?.x ?? 0).toBeGreaterThan(40)
+    expect(
+      await page.evaluate(() =>
+        window.localStorage.getItem('murekkep.editor-zoom'),
+      ),
+    ).toBe('0.5')
+
+    await page.reload()
+    await page.locator('.note-card').first().click()
+    await expect(zoom.locator('.editor__zoom-value')).toHaveText('50%')
+  })
+
+  test('iki parmakla sayfa %50ye kadar uzaklaştırılır', async ({ page }) => {
+    await signIn(page, undefined, '/?app=notes')
+    await newNote(page)
+    await page.waitForTimeout(400)
+
+    const sheet = await page.locator('.sheet').boundingBox()
+    const client = await page.context().newCDPSession(page)
+    const y = Math.round((sheet?.y ?? 180) + 220)
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [
+        { x: 140, y, id: 1 },
+        { x: 290, y, id: 2 },
+      ],
+    })
+    for (const [left, right] of [
+      [160, 270],
+      [180, 250],
+      [195, 235],
+    ]) {
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [
+          { x: left!, y, id: 1 },
+          { x: right!, y, id: 2 },
+        ],
+      })
+      await page.waitForTimeout(60)
+    }
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    })
+
+    await expect(page.locator('.editor__zoom-value')).toHaveText('50%')
+    // Pinching the page must not hand the gesture back to the browser viewport.
+    expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1)
+    expect(
+      await page.evaluate(() =>
+        window.localStorage.getItem('murekkep.editor-zoom'),
+      ),
+    ).toBe('0.5')
+
+    // At 50% the paper is narrow; a pinch that starts in the desk beside it
+    // must still belong to the page, not to the browser viewport.
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [
+        { x: 20, y, id: 1 },
+        { x: 85, y, id: 2 },
+      ],
+    })
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [
+        { x: 5, y, id: 1 },
+        { x: 135, y, id: 2 },
+      ],
+    })
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    })
+    await expect(page.locator('.editor__zoom-value')).toHaveText('100%')
+    expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1)
+  })
+})
+
+test('not sayfası %50ye kadar uzaklaştırılıp sıfırlanabilir', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signIn(page, undefined, '/?app=notes')
+  await newNote(page)
+  // The stage enters with a short spring; measure the settled page.
+  await page.waitForTimeout(500)
+
+  const sheet = page.locator('.sheet')
+  const bar = page.locator('.editor__bar')
+  const beforeSheet = await sheet.boundingBox()
+  const beforeBar = await bar.boundingBox()
+  const zoom = page.locator('.editor__zoom')
+  const value = zoom.locator('.editor__zoom-value')
+  const out = zoom.getByRole('button', { name: 'Uzaklaştır' })
+
+  await expect(value).toHaveText('100%')
+  for (let step = 0; step < 5 && (await out.isEnabled()); step += 1) {
+    await out.click()
+  }
+  await expect(value).toHaveText('50%')
+  await expect(sheet).toHaveCSS('zoom', '0.5')
+  const smallSheet = await sheet.boundingBox()
+  expect(smallSheet?.width ?? 0).toBeLessThan((beforeSheet?.width ?? 0) * 0.6)
+  expect(smallSheet?.height ?? 0).toBeLessThan((beforeSheet?.height ?? 0) * 0.6)
+  // The controls stay outside the zoomed sheet, so they remain readable.
+  const afterBar = await bar.boundingBox()
+  expect(afterBar?.height ?? 0).toBeCloseTo(beforeBar?.height ?? 0, 0)
+
+  await zoom.getByRole('button', { name: 'Yakınlaştır', exact: true }).click()
+  await expect(value).toHaveText('60%')
+  await value.click()
+  await expect(value).toHaveText('100%')
+  await expect(sheet).toHaveCSS('zoom', '1')
+  const resetSheet = await sheet.boundingBox()
+  expect(resetSheet?.width ?? 0).toBeGreaterThan(
+    (smallSheet?.width ?? 0) * 1.4,
+  )
+
+  const inButton = zoom.getByRole('button', { name: 'Yakınlaştır', exact: true })
+  for (let step = 0; step < 5 && (await inButton.isEnabled()); step += 1) {
+    await inButton.click()
+  }
+  await expect(value).toHaveText('150%')
+  const wide = page.locator('.editor__scroll')
+  await expect(wide).toHaveCSS('overflow-x', 'auto')
+  const overflow = await wide.evaluate((element) => ({
+    scrollWidth: element.scrollWidth,
+    clientWidth: element.clientWidth,
+  }))
+  expect(overflow.scrollWidth).toBeGreaterThan(overflow.clientWidth)
+})
+
+test('zoom okuma konumunu korur', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signIn(page, undefined, '/?app=notes')
+  await newNote(page)
+  await page.waitForTimeout(400)
+
+  await page.locator('[aria-label="Not metni"]').click()
+  for (let index = 0; index < 20; index += 1) {
+    await page.keyboard.type(`Paragraf ${index} okuma konumu denemesi.`)
+    await page.keyboard.press('Enter')
+  }
+  await page.waitForTimeout(300)
+
+  const scroll = page.locator('.editor__scroll')
+  await scroll.evaluate((element) => {
+    element.scrollTop = 300
+  })
+  const before = await scroll.evaluate((element) => element.scrollTop)
+  await page.getByRole('button', { name: 'Uzaklaştır' }).click()
+  await expect(page.locator('.editor__zoom-value')).toHaveText('90%')
+  const after = await scroll.evaluate((element) => element.scrollTop)
+
+  expect(after).toBeGreaterThan(before * 0.75)
+  expect(after).toBeLessThan(before)
+
+  const out = page.getByRole('button', { name: 'Uzaklaştır' })
+  for (let step = 0; step < 4; step += 1) await out.click()
+  await expect(page.locator('.editor__zoom-value')).toHaveText('50%')
+  const compact = await scroll.evaluate((element) => ({
+    top: element.scrollTop,
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+  }))
+  // A page that now fits the pane cannot keep a stale scroll offset.
+  expect(compact.top).toBe(0)
+  expect(compact.scrollHeight).toBeLessThanOrEqual(compact.clientHeight)
+})
+
+test('odak modunda da zoom denetimi erişilebilir kalır', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await signIn(page, undefined, '/?app=notes')
+  await newNote(page)
+  await page.waitForTimeout(400)
+
+  await page.getByRole('button', { name: 'Uzaklaştır' }).click()
+  await expect(page.locator('.editor__zoom-value')).toHaveText('90%')
+
+  await page.getByRole('button', { name: 'Odak modu' }).click()
+  await expect(page.locator('.editor--zen')).toBeVisible()
+  await expect(page.locator('.editor__zen-zoom')).toBeVisible()
+  await expect(
+    page.locator('.editor__zen-zoom .editor__zoom-value'),
+  ).toHaveText('90%')
+
+  await page
+    .locator('.editor__zen-zoom')
+    .getByRole('button', { name: /sıfırla/ })
+    .click()
+  await expect(
+    page.locator('.editor__zen-zoom .editor__zoom-value'),
+  ).toHaveText('100%')
+  await page.getByRole('button', { name: 'Odaktan çık' }).click()
+  await expect(page.locator('.editor__bar')).toBeVisible()
 })
 
 /**

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import type { Attachment, InkStroke, Note, NoteColor } from '../shared/types'
 import { AttachmentStrip, useAttachments } from './Attachments'
@@ -62,6 +62,27 @@ const TEXT_SIZE_MAX = 4
 
 /** Word-like size list; values are px at the note's default size. */
 const TEXT_SIZES = [10, 11, 12, 13, 14, 15, 16, 18, 20, 24, 28, 32]
+
+/** The page can be pulled back to half size, not only enlarged. */
+const ZOOM_KEY = 'murekkep.editor-zoom'
+const ZOOM_MIN = 0.5
+const ZOOM_MAX = 1.5
+const ZOOM_STEP = 0.1
+
+function clampZoom(value: number): number {
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(value * 100) / 100))
+}
+
+function readZoom(): number {
+  try {
+    const raw = window.localStorage.getItem(ZOOM_KEY)
+    if (raw === null) return 1
+    const stored = Number(raw)
+    return Number.isFinite(stored) && stored > 0 ? clampZoom(stored) : 1
+  } catch {
+    return 1
+  }
+}
 
 /** The listed size closest to a computed px value. */
 const nearestTextSize = (px: number): number =>
@@ -671,6 +692,14 @@ export function NoteEditor({
   const [voiceOpen, setVoiceOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [reminderOpen, setReminderOpen] = useState(false)
+  const [zoom, setZoom] = useState(readZoom)
+  const zoomScrollRef = useRef<HTMLDivElement>(null)
+  const zoomRef = useRef(zoom)
+  const zoomAnchorRef = useRef<{
+    top: number
+    left: number
+    scale: number
+  } | null>(null)
   const [sourceMode, setSourceMode] = useState(() => {
     try {
       return window.localStorage.getItem('murekkep.source-mode') === '1'
@@ -783,6 +812,104 @@ export function NoteEditor({
       setPdfBusy(false)
     }
   }
+
+  const changeZoom = (next: number) => {
+    const value = clampZoom(next)
+    if (value === zoom) return
+    const scroll = zoomScrollRef.current
+    if (scroll) {
+      // Keep the same passage under the reader's eye when the page scales.
+      zoomAnchorRef.current = {
+        top: scroll.scrollTop,
+        left: scroll.scrollLeft,
+        scale: value / zoom,
+      }
+    }
+    setZoom(value)
+    try {
+      window.localStorage.setItem(ZOOM_KEY, String(value))
+    } catch {
+      // A blocked storage must not block zooming.
+    }
+  }
+
+  useLayoutEffect(() => {
+    zoomRef.current = zoom
+    const anchor = zoomAnchorRef.current
+    const scroll = zoomScrollRef.current
+    if (!anchor || !scroll) return
+    zoomAnchorRef.current = null
+    scroll.scrollTop = anchor.top * anchor.scale
+    scroll.scrollLeft = anchor.left * anchor.scale
+  }, [zoom])
+
+  // Two fingers on the page pull it back or push it closer. One finger still
+  // scrolls normally; only a genuine two-touch gesture is intercepted.
+  useEffect(() => {
+    const surface = zoomScrollRef.current
+    if (!surface) return
+    const scroll = surface
+
+    let pinch: {
+      distance: number
+      zoom: number
+      top: number
+      left: number
+      last: number
+    } | null = null
+    const distance = (touches: TouchList) =>
+      Math.hypot(
+        touches[0]!.clientX - touches[1]!.clientX,
+        touches[0]!.clientY - touches[1]!.clientY,
+      )
+    const start = (event: TouchEvent) => {
+      if (event.touches.length !== 2) return
+      event.preventDefault()
+      pinch = {
+        distance: distance(event.touches),
+        zoom: zoomRef.current,
+        top: scroll.scrollTop,
+        left: scroll.scrollLeft,
+        last: zoomRef.current,
+      }
+      zoomAnchorRef.current = null
+    }
+    const move = (event: TouchEvent) => {
+      if (!pinch || event.touches.length !== 2) return
+      if (event.cancelable) event.preventDefault()
+      const next = clampZoom(
+        pinch.zoom * (distance(event.touches) / pinch.distance),
+      )
+      if (Math.abs(next - pinch.last) < 0.01) return
+      pinch.last = next
+      zoomAnchorRef.current = {
+        top: pinch.top,
+        left: pinch.left,
+        scale: next / pinch.zoom,
+      }
+      setZoom(next)
+    }
+    const end = (event: TouchEvent) => {
+      if (event.touches.length >= 2 || !pinch) return
+      const value = pinch.last
+      pinch = null
+      try {
+        window.localStorage.setItem(ZOOM_KEY, String(value))
+      } catch {
+        // A blocked storage must not block zooming.
+      }
+    }
+    surface.addEventListener('touchstart', start, { passive: false })
+    surface.addEventListener('touchmove', move, { passive: false })
+    surface.addEventListener('touchend', end)
+    surface.addEventListener('touchcancel', end)
+    return () => {
+      surface.removeEventListener('touchstart', start)
+      surface.removeEventListener('touchmove', move)
+      surface.removeEventListener('touchend', end)
+      surface.removeEventListener('touchcancel', end)
+    }
+  }, [])
 
   const toggleZen = (next: boolean) => {
     onZenChange(next)
@@ -1759,6 +1886,41 @@ export function NoteEditor({
     </div>
   )
 
+  const zoomControls = () => (
+    <div className="editor__zoom" role="group" aria-label="Sayfa yakınlaştırma">
+      <button
+        type="button"
+        className="icon-btn"
+        disabled={zoom <= ZOOM_MIN}
+        onClick={() => changeZoom(zoom - ZOOM_STEP)}
+        title="Uzaklaştır (en az %50)"
+        aria-label="Uzaklaştır"
+      >
+        −
+      </button>
+      <button
+        type="button"
+        className="editor__zoom-value"
+        onClick={() => changeZoom(1)}
+        title="Yakınlaştırmayı sıfırla"
+        aria-live="polite"
+        aria-label={`Sayfa ölçeği %${Math.round(zoom * 100)}; sıfırla`}
+      >
+        {Math.round(zoom * 100)}%
+      </button>
+      <button
+        type="button"
+        className="icon-btn"
+        disabled={zoom >= ZOOM_MAX}
+        onClick={() => changeZoom(zoom + ZOOM_STEP)}
+        title="Yakınlaştır (en fazla %150)"
+        aria-label="Yakınlaştır"
+      >
+        ＋
+      </button>
+    </div>
+  )
+
   return (
     <div className={zen ? 'editor editor--zen' : 'editor'}>
       <div className="editor__bar">
@@ -1844,6 +2006,8 @@ export function NoteEditor({
           >
             <ToolIcon name="focus" />
           </button>
+
+          {zoomControls()}
 
           </div>
 
@@ -2176,7 +2340,16 @@ export function NoteEditor({
         </div>
       </div>
 
-      <div className="editor__scroll">
+      <div
+        ref={zoomScrollRef}
+        className={[
+          'editor__scroll',
+          zoom > 1 ? 'editor__scroll--zoomed' : '',
+          zoom < 1 ? 'editor__scroll--zoomed-out' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      >
                   <div
             className={styled ? 'sheet sheet--styled' : 'sheet'}
             data-template={note.template}
@@ -2184,6 +2357,7 @@ export function NoteEditor({
             data-contrast={
               autoContrast && note.pageColor !== 'default' ? 'on' : undefined
             }
+            style={{ zoom, width: `${zoom * 100}%` }}
           >
           <textarea
             ref={titleRef}
@@ -2897,6 +3071,10 @@ export function NoteEditor({
           </div>
         </div>
       </div>
+
+      {zen && (
+        <div className="editor__zen-zoom">{zoomControls()}</div>
+      )}
 
       {zen && (
         <button
