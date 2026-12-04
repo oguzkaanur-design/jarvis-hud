@@ -5,5 +5,5 @@
     "types": ["@cloudflare/workers-types", "bun"]
   },
   "include": ["src/worker", "src/shared", "tests"],
-  "exclude": ["tests/timer.test.ts", "tests/today.test.ts", "tests/layout.test.ts", "tests/reminders.test.ts", "tests/syncRevision.test.ts", "tests/syncClient.test.ts", "tests/attachments.test.ts", "tests/storagePolicy.test.ts", "tests/aiStatus.test.ts"]
+  "exclude": ["tests/timer.test.ts", "tests/today.test.ts", "tests/layout.test.ts", "tests/reminders.test.ts", "tests/syncRevision.test.ts", "tests/syncClient.test.ts", "tests/attachments.test.ts", "tests/storagePolicy.test.ts", "tests/aiStatus.test.ts", "tests/apkFallback.test.ts"]
 }

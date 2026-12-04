@@ -7,7 +7,9 @@ import { useEffect, useState } from 'react'
  * shopping app's newest APK is read from its GitHub release. Both are plain
  * anchors, so a phone downloads the file and opens the installer.
  */
-const NOTES_APK_FALLBACK = '/Murekkep-2.1.0.apk'
+// Read only when /apk-index.json fails. It has to name a file that stays in
+// public/ forever: the worker answers unknown *.apk paths with 404, not the SPA.
+const NOTES_APK_FALLBACK = '/Murekkep-2.4.0.apk'
 const KORB_APK_FALLBACK =
   'https://github.com/oguzkaanur-design/shoppingappdeneme/releases/download/v3.11/Korb-3.11-v27.apk'
 const KORB_LATEST_API =
