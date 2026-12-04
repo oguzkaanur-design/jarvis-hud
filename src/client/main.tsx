@@ -580,6 +580,7 @@ function Rail({
   counts,
   notebooks,
   tags,
+  look,
   onNewMenu,
   onCapture,
   onNewNotebook,
@@ -610,6 +611,8 @@ function Rail({
   }
   notebooks: [string, number][]
   tags: [string, number][]
+  /** Not defteri görünümü; Klasik'te 1.x marka satırı gösterilir. */
+  look: Prefs['look']
   onNewMenu: () => void
   onCapture: () => void
   onNewNotebook: () => void
@@ -655,7 +658,9 @@ function Rail({
         </span>
         <div>
           <strong>Mürekkep</strong>
-          <small>Editoryal defter</small>
+          <small>
+            {look === 'klasik' ? 'Her cihazda aynı defter' : 'Editoryal defter'}
+          </small>
         </div>
         <button
           type="button"
@@ -3559,6 +3564,7 @@ function Workspace({
             counts={counts}
             notebooks={notebooks}
             tags={tags}
+            look={prefs.look}
             onNewMenu={() => {
               void blockLibrary.syncNow()
               setNewMenu(true)
@@ -3903,6 +3909,7 @@ function Workspace({
                     } ${selected.has(note.id) ? 'note-card--picked' : ''} ${
                       note.pinned && !note.deleted ? 'note-card--pinned' : ''
                     }`}
+                    data-page={note.pageColor}
                     aria-pressed={selecting ? selected.has(note.id) : undefined}
                     onClick={() => {
                       if (Date.now() - suppressClick.current < 500) return

@@ -577,6 +577,15 @@
   opacity: 0.82;
 }
 
+/* The page colour is the note's, so the index row carries it too (the mark
+   itself lives in style.css, shared by both looks). The open note marks its
+   row with an inset rule instead of the ::before bar; that rule belongs to the
+   page colour as well. */
+.app--classic .note-card--on[data-page]:not([data-page='default']) {
+  box-shadow: inset 2px 0 0
+    color-mix(in srgb, var(--page) var(--page-mark), #2a2620);
+}
+
 .app--classic .note-card:hover {
   transform: none;
   border-color: var(--mk-rule);

@@ -3639,6 +3639,27 @@ dialog.modal::backdrop {
   --page: #ffdee6;
 }
 
+/* Sayfa rengi seçiliyse listedeki kenar işareti de o rengi taşır. Pastel kâğıt
+   tonları 2px'lik bir işarette krem zeminde kaybolduğu için açık temalarda
+   mürekkeple koyulaştırılır; koyu temalarda pastel ton olduğu gibi kalır.
+   `--page-mark` 100% olduğunda karışım sayfa renginin kendisidir. */
+:root {
+  --page-mark: 46%;
+}
+
+:root[data-theme='night'],
+:root[data-theme='graphite'],
+:root[data-theme='forest'],
+:root[data-theme='ocean'],
+:root[data-theme='agent'] {
+  --page-mark: 100%;
+}
+
+.note-card[data-page]:not([data-page='default'])::before {
+  background: color-mix(in srgb, var(--page) var(--page-mark), #2a2620);
+  opacity: 1;
+}
+
 .sheet--styled:not([data-page='default']) {
   --ink: #221f1b;
   --ink-soft: #4a443b;
