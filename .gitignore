@@ -14,6 +14,8 @@ desktop/release/
 .env.*
 .dev.vars
 !.env.example
+# Şema uygulamak için geçici olarak bırakılan Supabase erişimi
+.supabase-access
 
 # Android signing material
 *.keystore
