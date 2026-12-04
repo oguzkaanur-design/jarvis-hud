@@ -10,15 +10,17 @@ eşitlenir.
 - **Android APK:** [Mürekkep 2.3.0](https://murekkep-2lpe3f-preview.freebuff.page/Murekkep-2.3.0.apk)
   — imzalı, 46 KB'lık WebView kabuğu (Android 10+). Klasik görünüm 1.x
   ölçülerine döndü, listedeki renk şeridi artık notun sayfa rengini gösteriyor.
-- **Güncelleme notu:** 2.3.0 **yeni bir imza anahtarıyla** derlendi (SHA-256
-  `28a465a1 3b4e 972c af9b 1bd9 7a62 4e10 781e`, tamamı
-  `28a465a13b4e972caf9b1bd97a624e10781e55e54d25450625f8ccfc73dd3b90`). 2.2.0
-  veya daha eski bir Mürekkep kuruluysa Android imza uyuşmazlığı yüzünden
-  yüklemez: önce eski uygulamayı kaldır (notlar hesapta durur, kaldırmadan önce
-  eşitle), sonra bu APK'yı kur. Aynı anahtar `android/murekkep.keystore`
-  dosyasında; sonraki sürümler onunla imzalanırsa üzerine güncelleme çalışır.
+- **Kurulum notu:** dosya yeni bir imza anahtarıyla derlendi (sertifika SHA-256
+  `28a465a1…73dd3b90`, dosya SHA-256 `b36dec16…84ff6e79`). 2.2.0 ya da daha
+  eski bir Mürekkep kuruluysa Android imza uyuşmazlığı verir: önce eski
+  uygulamayı kaldır (notları kaldırmadan önce eşitle), sonra kur. Anahtar
+  `android/murekkep.keystore` dosyasında; sonraki sürümler onunla imzalanırsa
+  üzerine güncelleme çalışır.
 - **Eski sürümler:** [2.2.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.2.0) ·
-  [2.0.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.0.0)
+  [2.0.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.0.0) —
+  eski imzayla, yalnızca temiz kurulumda.
+- **Not:** APK bir WebView kabuğu; içeriği yayındaki adresten gelir, bu yüzden
+  her web güncellemesi yeni APK gerektirmez.
 - **Web:** [murekkep-2lpe3f-preview.freebuff.page/?app=notes](https://murekkep-2lpe3f-preview.freebuff.page/?app=notes)
 
 ## Neler var

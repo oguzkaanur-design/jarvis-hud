@@ -77,12 +77,20 @@ Derleme Gradle kullanmıyor; `aapt2 → javac → d8 → zipalign → apksigner`
 sırasıyla doğrudan SDK araçlarıyla paketliyor. Bu yüzden ilk derleme saniyeler
 sürüyor.
 
-İmzalama `android/murekkep.keystore` ile yapılır; parolalar `MUREKKEP_STORE_PASS` ve `MUREKKEP_KEY_PASS` ortam değişkenlerinden okunur (yoksa `android/keystore.properties` dosyasından). Keystore yoksa `build.sh` ilk derlemede yeni bir anahtar üretir. Keystore ve `keystore.properties` repoda tutulmaz; ikisini de yedekle, çünkü yeni APK'lar ancak aynı anahtarla imzalanınca eskisinin üzerine kurulur.
+İmzalama `android/murekkep.keystore` ile yapılır; parolalar `MUREKKEP_STORE_PASS` ve
+`MUREKKEP_KEY_PASS` ortam değişkenlerinden, yoksa `android/keystore.properties`
+dosyasından okunur. Keystore yoksa `build.sh` ilk derlemede yeni bir anahtar
+üretir. İkisi de repoda tutulmaz; yedekle, çünkü yeni APK'lar ancak aynı
+anahtarla imzalanınca eskisinin üzerine kurulur. Yan yükleme için bu anahtar
+yeterli; Play Store'a yüklenecekse kendi anahtarın kullanılmalı.
 
-**2.3.0 imza durumu:** yayınlanmış 2.2.0 farklı bir anahtarla imzalanmıştı (SHA-256 `839eac2e…`), bu derleme yeni anahtarla çıktı (SHA-256 `28a465a13b4e972caf9b1bd97a624e10781e55e54d25450625f8ccfc73dd3b90`). Eski imzayla güncelleme zincirini sürdürmek istersen `android/murekkep.keystore` yerine eski anahtarı koyup `versionCode`'u artırarak yeniden derle; aksi hâlde 2.2.0 ve öncesi kurulu cihazlarda APK'dan önce uygulamayı kaldırmak gerekir. 2.3.0'ın APK'sı `public/Murekkep-2.3.0.apk` altında repoda izlenir. Bu, yan
-yükleme için kendi ürettiğimiz bir anahtar; Play Store'a yükleyeceksen kendi
-anahtarını kullan. Aynı anahtarla imzalanan yeni sürümler, eskisinin üzerine
-kurulabilir.
+**2.3.0 imza durumu:** yayınlanmış 2.2.0 başka bir anahtarla imzalanmıştı
+(SHA-256 `839eac2e…`), 2.3.0 ise yeni anahtarla çıktı (SHA-256
+`28a465a1…73dd3b90`). Eski imzayla güncelleme zincirini sürdürmek için
+`android/murekkep.keystore` yerine eski anahtarı koyup `versionCode`'u artırarak
+yeniden derle; aksi hâlde 2.2.0 ve öncesi kurulu cihazlarda APK'dan önce
+uygulamayı kaldırmak gerekir. 2.3.0'ın APK'sı `public/Murekkep-2.3.0.apk`
+altında repoda izlenir.
 
 ## Telefona kurmak
 
