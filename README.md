@@ -7,11 +7,18 @@ eşitlenir.
 
 ## İndir
 
-- **Android APK:** [Mürekkep 2.2.0](https://murekkep-2lpe3f-preview.freebuff.page/Murekkep-2.2.0.apk)
-  — imzalı, 46 KB'lık WebView kabuğu (Android 10+). Yeni imza anahtarıyla
-  derlendiği için 2.0.0 ya da daha eski bir APK kuruluysa önce kaldırılmalı;
-  temiz kurulumda sorun yok.
-- **Eski sürüm:** [Mürekkep 2.0.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.0.0)
+- **Android APK:** [Mürekkep 2.3.0](https://murekkep-2lpe3f-preview.freebuff.page/Murekkep-2.3.0.apk)
+  — imzalı, 46 KB'lık WebView kabuğu (Android 10+). Klasik görünüm 1.x
+  ölçülerine döndü, listedeki renk şeridi artık notun sayfa rengini gösteriyor.
+- **Güncelleme notu:** 2.3.0 **yeni bir imza anahtarıyla** derlendi (SHA-256
+  `28a465a1 3b4e 972c af9b 1bd9 7a62 4e10 781e`, tamamı
+  `28a465a13b4e972caf9b1bd97a624e10781e55e54d25450625f8ccfc73dd3b90`). 2.2.0
+  veya daha eski bir Mürekkep kuruluysa Android imza uyuşmazlığı yüzünden
+  yüklemez: önce eski uygulamayı kaldır (notlar hesapta durur, kaldırmadan önce
+  eşitle), sonra bu APK'yı kur. Aynı anahtar `android/murekkep.keystore`
+  dosyasında; sonraki sürümler onunla imzalanırsa üzerine güncelleme çalışır.
+- **Eski sürümler:** [2.2.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.2.0) ·
+  [2.0.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.0.0)
 - **Web:** [murekkep-2lpe3f-preview.freebuff.page/?app=notes](https://murekkep-2lpe3f-preview.freebuff.page/?app=notes)
 
 ## Neler var
@@ -438,8 +445,9 @@ kapatılması. Geliştirmede bağlantı yalnızca açıkça etkinleştirilirse l
 
 - **Android APK:** `android/` klasörü yayındaki adresi açan ince bir WebView
   kabuğu. JDK 17 + Android SDK 34 ile `bash android/build.sh`; çıktı
-  `artifacts/Murekkep-2.2.0.apk`, `bun run build` onu sitenin köküne
-  (`/Murekkep-2.2.0.apk`) kopyalar. Ayrıntı: `android/README.md`.
+  `artifacts/Murekkep-2.3.0.apk` ve indirilebilir kopyası
+  `public/Murekkep-2.3.0.apk` (repoda izlenir, `bun run build` sitenin köküne
+  de kopyalar). Ayrıntı: `android/README.md`.
 - **Windows:** `desktop/` klasöründeki Electron kabuğu. `.exe` üretimi için
   `.github/workflows/build-apps.yml` (GitHub Actions) ya da Windows'ta
   `npm run dist`. Ayrıntı: `desktop/README.md`.
