@@ -142,8 +142,33 @@ public class MainActivity extends Activity {
                 pendingFiles = callback;
                 Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
                 pick.addCategory(Intent.CATEGORY_OPENABLE);
-                pick.setType("*/*");
-                pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "application/pdf"});
+                /*
+                 * Follow the page's own file input instead of a fixed image/PDF
+                 * list. Ayarlar → Yedekleme imports .zip/.tgz archives, and the
+                 * hardcoded filter hid those files, so the Google Keep import
+                 * could never choose its archive on the phone.
+                 */
+                String[] asked = params.getAcceptTypes();
+                ArrayList<String> types = new ArrayList<>();
+                boolean any = asked == null || asked.length == 0;
+                if (asked != null) {
+                    for (String entry : asked) {
+                        if (entry == null) continue;
+                        for (String piece : entry.split(",")) {
+                            String type = piece.trim();
+                            if (type.isEmpty()) continue;
+                            // "*/*" and extension-style entries accept anything.
+                            if ("*/*".equals(type) || type.startsWith(".")) any = true;
+                            else types.add(type);
+                        }
+                    }
+                }
+                if (any || types.isEmpty()) {
+                    pick.setType("*/*");
+                } else {
+                    pick.setType(types.get(0));
+                    pick.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
+                }
                 try {
                     startActivityForResult(Intent.createChooser(pick, "Dosya seç"), FILE_PICK);
                 } catch (Exception error) {

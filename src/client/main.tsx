@@ -79,7 +79,9 @@ import { syncNativeReminders } from './reminders'
 import { CalendarReminderRuntime } from './CalendarReminderRuntime'
 import './style.css'
 import './notes-classic.css'
-import './editorial.css'
+// 2.1 controls (editor strip, template gallery, sort chips) style themselves,
+// so both looks have them; the editorial identity loads on demand instead.
+import './notes-2.1.css'
 import './editorialAuth.css'
 import { SpotlightTiltCard } from './jarvis/effects'
 import { HudDock, HudHome } from './jarvis/HudHome'
@@ -879,6 +881,7 @@ function SettingsModal({
   onImportMarkdown,
   onImportKeep,
   keepBusy,
+  keepProgress,
   onSignOut,
   onClose,
 }: {
@@ -899,8 +902,10 @@ function SettingsModal({
   legacyBusy: boolean
   onExportMarkdown: () => void
   onImportMarkdown: (files?: FileList) => void
-  onImportKeep: (file?: File) => void
+  onImportKeep: (files?: File | File[]) => void
   keepBusy: boolean
+  /** Canlı ilerleme metni: "Notlar okunuyor 120/640". */
+  keepProgress: string
   onSignOut: () => void
   onClose: () => void
 }) {
@@ -932,6 +937,33 @@ function SettingsModal({
         <p className="setting__hint">
           HUD için önerilen: <strong>Gece</strong>. Gündüz buz mavisi, Gizli /
           Ajan ise siyah-zümrüt paleti kullanır.
+        </p>
+      </section>
+
+      <section className="setting">
+        <h3>Görünüm</h3>
+        <div className="setting__actions">
+          <button
+            type="button"
+            className={`ghost ${prefs.look === 'editoryal' ? 'ghost--on' : ''}`}
+            aria-pressed={prefs.look === 'editoryal'}
+            onClick={() => onPrefs({ look: 'editoryal' })}
+          >
+            Editoryal (2.0)
+          </button>
+          <button
+            type="button"
+            className={`ghost ${prefs.look === 'klasik' ? 'ghost--on' : ''}`}
+            aria-pressed={prefs.look === 'klasik'}
+            onClick={() => onPrefs({ look: 'klasik' })}
+          >
+            Klasik
+          </button>
+        </div>
+        <p className="setting__hint">
+          <strong>Klasik</strong>, 2.0 öncesi defter görünümü: Inter gövde, yeşil
+          vurgu, numarasız menü ve yuvarlak not kartları. Tema renkleri (Kâğıt,
+          Gece…) iki görünümde de geçerli.
         </p>
       </section>
 
@@ -1140,14 +1172,18 @@ function SettingsModal({
             />
           </label>
           <label className="ghost file-label">
-            {keepBusy ? 'Google Keep aktarılıyor…' : 'Google Keep (.zip) içe aktar'}
+            {keepBusy
+              ? keepProgress || 'Google Keep aktarılıyor…'
+              : 'Google Keep (.zip) içe aktar'}
             <input
               type="file"
-              accept=".zip,application/zip,application/x-zip-compressed"
-              hidden
+              multiple
+              aria-label="Google Keep arşivi seç"
               disabled={keepBusy}
               onChange={(event) => {
-                onImportKeep(event.target.files?.[0])
+                onImportKeep(
+                  event.target.files ? Array.from(event.target.files) : undefined,
+                )
                 event.target.value = ''
               }}
             />
@@ -1181,6 +1217,8 @@ function SettingsModal({
           başlığı olur. Google Keep için Takeout zip'ini seç: notlar, listeler,
           etiketler, arşiv/çöp durumu ve görsel ekler “Google Keep” defterine
           aktarılır. Çöpteki notlar 30 gün sonra kendiliğinden temizlenir.
+          Takeout'un verdiği .tgz de olur; arşiv birden çok parçaya bölündüyse
+          hepsini birlikte seçebilirsin.
         </p>
         <BackupSettings />
       </section>
@@ -1897,6 +1935,7 @@ function Workspace({
   const [bulkTag, setBulkTag] = useState('')
   const [legacyBusy, setLegacyBusy] = useState(false)
   const [keepBusy, setKeepBusy] = useState(false)
+  const [keepProgress, setKeepProgress] = useState('')
   const [askOpen, setAskOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
   const [vaultOpen, setVaultOpen] = useState(false)
@@ -2985,100 +3024,132 @@ function Workspace({
     )
   }
 
-  /** Google Takeout → Keep zip: notes, lists, labels, archive/trash and files. */
-  const importKeep = async (file?: File) => {
-    if (!file) return
+  /**
+   * Google Takeout → Keep: notes, lists, labels, archive/trash and files. The
+   * export may be a single .zip, a .tgz, or several parts; every selected file
+   * is read in turn so nothing is left behind.
+   */
+  const importKeep = async (input?: File | File[]) => {
+    const parts = (Array.isArray(input) ? input : input ? [input] : []).filter(
+      (file) => file.size > 0,
+    )
+    if (!parts.length) return
     setKeepBusy(true)
+    let added = 0
+    let skipped = 0
+    let files = 0
+    let skippedFiles = 0
+    const problems: string[] = []
     try {
-      const archive = parseKeepArchive(new Uint8Array(await file.arrayBuffer()))
-      if (!archive.notes.length) {
-        toast('Bu zip içinde Google Keep notu bulunamadı')
-        return
-      }
-      store.createNotebook('Google Keep')
-      const seen = new Set(
-        Object.values(store.notes).map(
-          (note) => `${note.title.trim()}\u0000${note.createdAt}`,
-        ),
-      )
-      let added = 0
-      let skipped = 0
-      let files = 0
-      for (const [index, item] of archive.notes.slice(0, 500).entries()) {
-        const key = `${item.title.trim()}\u0000${item.createdAt}`
-        if (seen.has(key)) {
-          skipped += 1
-          continue
-        }
-        seen.add(key)
-        const note = store.createNote({
-          title: item.title,
-          body: item.body,
-          tags: item.tags,
-          folder: 'Google Keep',
-          color: item.color,
-          pinned: item.pinned,
-          archived: item.archived,
-          deleted: item.trashed,
-          createdAt: item.createdAt,
-          updatedAt: item.updatedAt,
-          rev: 1,
-        })
-        added += 1
-
-        const extras: string[] = []
-        if (!item.trashed) {
-          for (const attachment of item.attachments) {
-            try {
-              const prepared = await optimizeImage(attachment.file)
-              const data = await api<{ attachment: { id: string } }>(
-                `/api/attachments/${encodeURIComponent(note.id)}`,
-                {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type':
-                      prepared.file.type ||
-                      attachment.mime ||
-                      'application/octet-stream',
-                    'X-File-Name': encodeURIComponent(prepared.file.name),
-                  },
-                  body: prepared.file,
-                },
-              )
-              const src = `/api/files/${encodeURIComponent(data.attachment.id)}`
-              extras.push(
-                attachment.mime.startsWith('image/')
-                  ? `![](${src})`
-                  : `[${attachment.name}](${src})`,
-              )
-              files += 1
-            } catch {
-              // One unreadable attachment must not stop the whole import.
-            }
+      for (const part of parts) {
+        try {
+          setKeepProgress(
+            `Arşiv okunuyor (${Math.max(1, Math.round(part.size / (1024 * 1024)))} MB)…`,
+          )
+          const archive = parseKeepArchive(
+            new Uint8Array(await part.arrayBuffer()),
+            (state) => {
+              if (state.stage === 'notes')
+                setKeepProgress(`Notlar okunuyor ${state.done}/${state.total}`)
+              else if (state.stage === 'files')
+                setKeepProgress(`Ekler açılıyor ${state.done}/${state.total}`)
+            },
+          )
+          if (!archive.notes.length) {
+            problems.push(`${part.name}: içinde Google Keep notu yok`)
+            continue
           }
-        }
-        if (extras.length)
-          store.updateNote(note.id, {
-            body: [item.body, ...extras].filter(Boolean).join('\n\n'),
-          })
+          skippedFiles += archive.skippedFiles
+          store.createNotebook('Google Keep')
+          const seen = new Set(
+            Object.values(store.notes).map(
+              (note) => `${note.title.trim()}\u0000${note.createdAt}`,
+            ),
+          )
+          for (const [index, item] of archive.notes.entries()) {
+            const key = `${item.title.trim()}\u0000${item.createdAt}`
+            if (seen.has(key)) {
+              skipped += 1
+              continue
+            }
+            seen.add(key)
+            const note = store.createNote({
+              title: item.title,
+              body: item.body,
+              tags: item.tags,
+              folder: 'Google Keep',
+              color: item.color,
+              pinned: item.pinned,
+              archived: item.archived,
+              deleted: item.trashed,
+              createdAt: item.createdAt,
+              updatedAt: item.updatedAt,
+              rev: 1,
+            })
+            added += 1
 
-        // Keep the tab responsive while hundreds of notes enter the queue.
-        if (index > 0 && index % 20 === 0)
-          await new Promise((resolve) => window.setTimeout(resolve, 0))
+            const extras: string[] = []
+            if (!item.trashed) {
+              for (const attachment of item.attachments) {
+                try {
+                  const prepared = await optimizeImage(attachment.file)
+                  const data = await api<{ attachment: { id: string } }>(
+                    `/api/attachments/${encodeURIComponent(note.id)}`,
+                    {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type':
+                          prepared.file.type ||
+                          attachment.mime ||
+                          'application/octet-stream',
+                        'X-File-Name': encodeURIComponent(prepared.file.name),
+                      },
+                      body: prepared.file,
+                    },
+                  )
+                  const src = `/api/files/${encodeURIComponent(data.attachment.id)}`
+                  extras.push(
+                    attachment.mime.startsWith('image/')
+                      ? `![](${src})`
+                      : `[${attachment.name}](${src})`,
+                  )
+                  files += 1
+                } catch {
+                  // One unreadable attachment must not stop the whole import.
+                }
+              }
+            }
+            if (extras.length)
+              store.updateNote(note.id, {
+                body: [item.body, ...extras].filter(Boolean).join('\n\n'),
+              })
+
+            // Keep the tab responsive while hundreds of notes enter the queue.
+            if (index > 0 && index % 20 === 0)
+              await new Promise((resolve) => window.setTimeout(resolve, 0))
+          }
+        } catch (cause) {
+          problems.push(
+            `${part.name}: ${
+              cause instanceof Error ? cause.message : 'arşiv okunamadı'
+            }`,
+          )
+        }
+      }
+      if (!added && problems.length) {
+        toast(problems.slice(0, 2).join(' · '))
+        return
       }
       toast(
         `${added} Google Keep notu aktarıldı${
           skipped ? `, ${skipped} zaten vardı` : ''
-        }${files ? `, ${files} ek` : ''}`,
-      )
-    } catch (cause) {
-      toast(
-        cause instanceof Error
-          ? cause.message
-          : 'Google Keep arşivi okunamadı',
+        }${files ? `, ${files} ek` : ''}${
+          skippedFiles ? `, ${skippedFiles} ek alınamadı` : ''
+        }${problems.length ? `, ${problems.length} dosya atlandı` : ''}`,
       )
     } finally {
       setKeepBusy(false)
+      setKeepProgress('')
     }
   }
 
@@ -4507,8 +4578,9 @@ function Workspace({
           legacyBusy={legacyBusy}
           onExportMarkdown={exportAllMarkdown}
           onImportMarkdown={(files) => void importMarkdown(files)}
-          onImportKeep={(file) => void importKeep(file)}
+          onImportKeep={(files) => void importKeep(files)}
           keepBusy={keepBusy}
+          keepProgress={keepProgress}
           onSignOut={() => void onSignOut()}
           onClose={() => setSettings(false)}
         />

@@ -6,6 +6,8 @@ import {
   type ThemeId,
 } from '../shared/theme'
 import { api } from './api'
+import { setEditorialStyles } from './editorialStyles'
+import { DEFAULT_LOOK, normalizeLook, type LookId } from './look'
 import { normalizeNoteSpacing, type NoteSpacing } from './noteSpacing'
 import type { SearchLetters } from './search'
 import {
@@ -24,6 +26,8 @@ export type AiProvider = 'auto' | 'gemini' | 'groq'
 
 export type Prefs = {
   theme: ThemeId
+  /** Notes shell look: the 2.0 editorial surface or the classic one. */
+  look: LookId
   /** One-time theme migration version; absent on pre-migration saves. */
   themeMigration?: number
   fontFamily: FontFamily
@@ -67,6 +71,7 @@ export const THEMES: {
 
 const DEFAULTS: Prefs = {
   theme: DEFAULT_THEME,
+  look: DEFAULT_LOOK,
   fontFamily: 'serif',
   fontSize: 'md',
   lineSpacing: 'normal',
@@ -91,6 +96,7 @@ function read(): Prefs {
     return migrateThemePreference({
       ...DEFAULTS,
       ...stored,
+      look: normalizeLook(stored.look),
       lineSpacing: normalizeNoteSpacing(stored.lineSpacing),
       pinnedCommands: normalizePinnedCommands(stored.pinnedCommands),
       hud: normalizeLayout(stored.hud) ?? undefined,
@@ -125,6 +131,7 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
         const stored = {
           ...DEFAULTS,
           ...data.prefs,
+          look: normalizeLook(data.prefs.look),
           lineSpacing: normalizeNoteSpacing(data.prefs.lineSpacing),
           pinnedCommands: normalizePinnedCommands(data.prefs.pinnedCommands),
         }
@@ -178,6 +185,10 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = prefs.theme
+    root.dataset.look = prefs.look
+    // Klasik look never receives the editorial stylesheet: no overrides, no
+    // imitation — the shell falls back to the untouched 1.x style.css.
+    setEditorialStyles(prefs.look === 'editoryal')
     root.dataset.font = prefs.fontFamily
     root.dataset.size = prefs.fontSize
     root.dataset.spacing = prefs.lineSpacing
@@ -194,3 +205,7 @@ export function usePrefs(userId?: string | null): [Prefs, (patch: Partial<Prefs>
 
   return [prefs, (patch) => setPrefs((current) => ({ ...current, ...patch }))]
 }
+
+// The editorial layer is injected before the first paint so that look never
+// flashes unstyled; Klasik starts without it and gets bare style.css instead.
+if (typeof window !== "undefined") setEditorialStyles(read().look === "editoryal")

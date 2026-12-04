@@ -1,0 +1,836 @@
+/* ===================== Mürekkep — 2.1 bileşen düzeni =====================
+   Bu dosya notlar ekranındaki 2.1 parçalarını (editör şeridi, şablon galerisi,
+   sıralama çipleri, yüzen not düğmesi, not görünümü, alt başlık, ray sekmeleri)
+   biçimlendirir ve HER İKİ görünümde de yüklenir. Klasik görünümde editoryal
+   kimlik (editorial.css) hiç yüklenmediği için bu bileşenler stilsiz kalmasın.
+
+   Renkler taban token'lardan gelir (--accent, --line, --card…): Klasik'te yeşil,
+   Editoryal'de editorial.css'in kendi paleti geçerli olur.
+   ====================================================================== */
+
+/*
+ * Yalnızca bu dosyadaki kuralların okuduğu token'lar. Kökte tanımlanırlar çünkü
+ * galeri gibi paneller <body>'ye taşınır; editorial.css kendi değerleriyle
+ * bunları ezer (sonra yüklenir).
+ */
+:root {
+  --mk-rule: color-mix(in srgb, var(--ink) 10%, transparent);
+  --mk-quiet: color-mix(in srgb, var(--ink) 4%, transparent);
+  --mk-page: var(--card);
+  --mk-desk: var(--panel-2);
+  --mk-accent: var(--accent);
+  --mk-ink: var(--ink);
+  --mk-ink-2: var(--muted);
+  --mk-pill: 999px;
+  --mk-terra: var(--accent);
+  --mk-terra-ink: var(--accent-ink);
+  --mk-terra-soft: var(--accent-soft);
+  --mk-sage: #6f8977;
+  --mk-sage-ink: color-mix(in srgb, #6f8977 48%, var(--ink));
+  --mk-ochre: var(--gold);
+}
+
+.app--classic .rail__quick {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-top: 14px;
+  padding-left: 3px;
+}
+
+.app--classic .rail__quick .quick-capture {
+  justify-content: flex-start;
+}
+
+.app--classic .quick-capture--vault {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--mk-rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.app--classic .rail__tab {
+  display: block;
+  width: 3px;
+  height: 13px;
+  flex: none;
+  border-radius: 0;
+  background: var(--rail-tone);
+  opacity: 0.75;
+  transition: height 0.15s ease, opacity 0.15s ease;
+}
+
+.app--classic .rail__row .rail__link.on .rail__tab {
+  height: 20px;
+  opacity: 1;
+}
+
+.app--classic .rail__row .rail__link > span:not(.rail__tab) {
+  flex: 1;
+  min-width: 0;
+}
+
+.app--classic .list-pane__eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 7.5px;
+  font-weight: 650;
+  letter-spacing: 0.22em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--mk-terra-ink);
+}
+
+.app--classic .list-pane__eyebrow::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--mk-rule);
+}
+
+.app--classic .list-pane__actions {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-left: auto;
+  padding-top: 4px;
+}
+
+.app--classic .list-pane__actions .icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 3px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.app--classic .list-pane__actions .icon-btn:hover {
+  background: transparent;
+  color: var(--ink);
+}
+
+.app--classic .note-group + .note-group {
+  margin-top: 10px;
+  border-top: 1px solid var(--mk-rule);
+}
+
+.app--classic .note-group__title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 14px 2px 10px;
+  border-bottom: 0;
+  font-family: var(--display);
+  font-size: 17px;
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--ink-soft);
+}
+
+.app--classic .note-group__title::before {
+  content: '';
+  width: 15px;
+  height: 2px;
+  flex: none;
+  background: var(--mk-terra);
+}
+
+.app--classic .note-group__title em {
+  margin-left: auto;
+  font-family: var(--ui);
+  font-size: 8.5px;
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.app--classic .note-group__title::after {
+  display: none;
+}
+
+.app--classic .note-card--pinned:not(.note-card--on) {
+  background: color-mix(in srgb, var(--mk-ochre) 4%, transparent);
+}
+
+.app--classic .note-card--pinned::after {
+  content: '';
+  position: absolute;
+  top: 15px;
+  right: 0;
+  width: 2px;
+  height: 27px;
+  background: var(--mk-terra);
+  opacity: 0.6;
+}
+
+.app--classic .note-card__index {
+  width: 23px;
+  flex: none;
+  font-family: var(--display);
+  font-size: 10px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--mk-terra-ink);
+  opacity: 0.82;
+}
+
+.app--classic .editor__notebook {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.app--classic .editor__notebook-label {
+  padding-left: 1px;
+  font-size: 7.5px;
+  font-weight: 650;
+  letter-spacing: 0.19em;
+  text-transform: uppercase;
+  color: var(--mk-terra-ink);
+}
+
+.app--classic .editor__primary,
+.app--classic .editor__secondary {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.app--classic .editor__secondary {
+  padding-left: 10px;
+  border-left: 1px solid var(--mk-rule);
+}
+
+.app--classic .editor__color-dot {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  border: 1px solid color-mix(in srgb, var(--mk-terra) 42%, var(--ink));
+  border-radius: 50%;
+  background: var(--mk-terra);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--mk-page) 72%, transparent);
+}
+
+.app--classic .editor__action-glyph {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.app--classic .list-pane__glyph {
+  display: block;
+  width: 16px;
+  height: 16px;
+  margin: 0 auto;
+}
+
+.app--classic .editor__action-text {
+  white-space: nowrap;
+}
+
+/* Above 100% the page is wider than the pane; let it be panned instead of
+   clipping the right-hand side of the note. */
+.app--classic .editor__scroll--zoomed {
+  overflow-x: auto;
+}
+
+.app--classic .note-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 19px 0 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--mk-rule);
+}
+
+.app--classic .note-subhead .tag-row {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.app--classic .note-view {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: 0;
+}
+
+.app--classic .note-view button {
+  min-height: 27px;
+  padding: 3px 8px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.app--classic .note-view button:hover {
+  background: transparent;
+  color: var(--ink);
+}
+
+.app--classic .note-view button.on {
+  border-color: var(--mk-terra);
+  background: transparent;
+  color: var(--mk-terra-ink);
+  font-weight: 650;
+}
+
+.app--classic .note-tools__group {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.app--classic .note-tools__group + .note-tools__group {
+  padding-left: 10px;
+  border-left: 1px solid var(--mk-rule);
+}
+
+.app--classic .editor__save {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.app--classic .editor__foot-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.app--classic .editor__voice {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 1px solid var(--mk-rule);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+.app--classic .editor__voice svg {
+  width: 15px;
+  height: 15px;
+}
+
+.app--classic .editor__voice:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--mk-quiet);
+  color: var(--ink);
+}
+
+.app--classic .editor__voice:disabled {
+  opacity: 0.4;
+}
+
+.app--classic .sort.sort--chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  /* The select this replaced was 108px wide; the chip row owns the column. */
+  max-width: none;
+  height: auto;
+  min-height: 44px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.app--classic .sort.sort--chips::-webkit-scrollbar {
+  display: none;
+}
+
+.app--classic .sort-chip {
+  flex: none;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--mk-pill);
+  background: transparent;
+  color: var(--mk-ink-2);
+  font-family: var(--ui);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.app--classic .sort-chip:hover {
+  color: var(--mk-ink);
+}
+
+.app--classic .note-fab {
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mk-accent);
+  color: #fff;
+  font-size: 26px;
+  line-height: 1;
+  box-shadow:
+    0 12px 26px color-mix(in srgb, var(--mk-accent) 34%, transparent),
+    0 2px 6px rgb(0 0 0 / 14%);
+  transition: transform 0.15s ease;
+}
+
+.app--classic .note-fab:hover {
+  transform: translateY(-1px);
+}
+
+.app--classic .note-fab:active {
+  transform: scale(0.97);
+}
+
+/* --------------------------- editor strip ------------------------------- */
+
+.app--classic .editor__actions.editor__strip {
+  align-items: center;
+  gap: 2px;
+}
+
+.app--classic .editor__strip .editor__primary,
+.app--classic .editor__strip .editor__secondary {
+  display: contents;
+}
+
+/* Colour is the note's identity, so it leads the strip like a page tab. */
+.app--classic .editor__strip .editor__color {
+  order: -1;
+}
+
+.app--classic .editor__strip .popover-host {
+  flex: none;
+}
+
+/* Icons only: the label lives in the accessible name and the tooltip. */
+.app--classic .editor__strip .editor__action-text {
+  display: none;
+}
+
+.app--classic .editor__strip .icon-btn--wide,
+.app--classic .editor__strip .icon-btn--text {
+  width: 44px;
+  height: 36px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+}
+
+.app--classic .editor__strip .icon-btn--text {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.app--classic .editor__meter {
+  font-family: var(--ui);
+  font-size: 9.5px;
+  letter-spacing: 0.03em;
+  color: var(--mk-ink-2);
+  white-space: nowrap;
+}
+
+/* ===================== 2.1 — template gallery ===========================
+   Portaled to <body>, so these rules are global: the paper tokens of the
+   notes shell do not reach a body-level layer.
+   ======================================================================= */
+
+.modal__card.gallery__card {
+  --display: 'Newsreader', 'Lora', Georgia, 'Times New Roman', serif;
+  display: flex;
+  flex-direction: column;
+  width: min(980px, 96vw);
+  max-height: min(88vh, 900px);
+  padding: 0;
+  overflow: hidden;
+}
+
+.gallery__head {
+  align-items: flex-start;
+  padding: 18px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.gallery__head .icon-btn {
+  width: 36px;
+  height: 36px;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.gallery__head h2 {
+  margin: 2px 0 0;
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.gallery__eyebrow {
+  margin: 0;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.gallery__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 22px;
+  padding: 16px 20px 12px;
+  overflow-y: auto;
+}
+
+.gallery__body h3 {
+  margin: 0 0 10px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.gallery__patterns h3 + .gallery__pattern-grid + h3 {
+  margin-top: 14px;
+}
+
+.gallery__starter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.gallery__starter {
+  display: grid;
+  gap: 6px;
+  padding: 8px 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  text-align: left;
+  transition: border-color 0.12s ease, transform 0.12s ease;
+}
+
+.gallery__starter:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.gallery__starter-page {
+  width: 100%;
+  height: 104px;
+  border-radius: 4px;
+}
+
+/* A tinted page keeps dark rules; the shell's ink is cream on paper. */
+.gallery .tpl[data-page]:not([data-page='default']) {
+  --rule: color-mix(in srgb, #221f1b 45%, transparent);
+}
+
+.gallery__starter-name {
+  font-family: var(--display);
+  font-size: 15px;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.gallery__starter-hint {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--ink) 62%, transparent);
+}
+
+.gallery__pattern-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 8px 6px;
+}
+
+.gallery__pattern {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 6px 4px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 10px;
+  line-height: 1.25;
+  color: color-mix(in srgb, var(--ink) 62%, transparent);
+  text-align: center;
+}
+
+.gallery__pattern .tpl {
+  width: 100%;
+  height: 78px;
+}
+
+.gallery__pattern:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.gallery__pattern--on {
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.gallery__pattern--on .tpl {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.gallery__tints {
+  display: flex;
+  gap: 6px;
+}
+
+.gallery__tints .tint {
+  flex: 1;
+  height: 44px;
+  border-radius: 6px;
+}
+
+.gallery__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--panel, var(--card));
+}
+
+.gallery__selection {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  min-width: 0;
+}
+
+.gallery__selection-page {
+  flex: none;
+  width: 34px;
+  height: 44px;
+}
+
+.gallery__selection strong {
+  display: block;
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.gallery__selection small {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.gallery__create {
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--mk-pill, 999px);
+  background: var(--accent);
+  color: var(--card);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+:root[data-theme='night'] .gallery__create,
+:root[data-theme='graphite'] .gallery__create,
+:root[data-theme='forest'] .gallery__create,
+:root[data-theme='ocean'] .gallery__create,
+:root[data-theme='agent'] .gallery__create {
+  color: #14181c;
+}
+
+@media (max-width: 900px) {
+  .app--classic .rail__quick {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 2px 4px;
+      margin-top: 8px;
+      padding-left: 0;
+    }
+
+  .app--classic .rail__quick .quick-capture {
+      min-height: 34px;
+    }
+
+  .app--classic .quick-capture--vault {
+      min-height: 34px;
+      margin-top: 4px;
+      padding-top: 4px;
+    }
+
+  .app--classic .list-pane__actions .icon-btn {
+      width: 34px;
+      height: 34px;
+    }
+
+  .app--classic .editor__notebook {
+      flex: 1;
+      max-width: 160px;
+    }
+
+  .app--classic .editor__secondary {
+      padding-left: 6px;
+      border-left: 0;
+    }
+
+  .app--classic .note-subhead {
+      gap: 7px;
+      margin-top: 11px;
+    }
+
+  .app--classic .note-tools__group + .note-tools__group {
+      padding-left: 7px;
+    }
+
+  .app--classic .editor__voice {
+      width: 34px;
+      height: 34px;
+    }
+}
+
+@media (max-width: 600px) {
+  .app--classic .list-pane__help {
+      display: none;
+    }
+
+  .app--classic .note-group__title {
+      font-size: 16px;
+    }
+}
+
+@media (max-width: 380px) {
+  .app--classic .list-pane__eyebrow {
+      margin-bottom: 5px;
+      font-size: 7px;
+    }
+
+  .app--classic .note-card__index {
+      width: 20px;
+      font-size: 9px;
+    }
+
+  .app--classic .list-pane__actions {
+      gap: 0;
+    }
+
+  .app--classic .list-pane__actions .icon-btn {
+      width: 32px;
+      height: 32px;
+    }
+
+  .app--classic .note-tools__group + .note-tools__group {
+      padding-left: 0;
+      border-left: 0;
+    }
+
+  .app--classic .editor__secondary {
+      padding-left: 4px;
+    }
+
+  .app--classic .editor__action-text {
+      display: none;
+    }
+
+  .app--classic .editor__notebook {
+      max-width: 124px;
+    }
+
+  .app--classic .editor__foot-side {
+      gap: 6px;
+    }
+}
+
+@media (max-width: 820px) {
+  /* The modal already insets its card by 10px; 100vw would overhang by that. */
+    .modal__card.gallery__card {
+      width: calc(100vw - 20px);
+      max-height: 92vh;
+      border-radius: 0;
+    }
+
+  .gallery__starter-page {
+      height: 84px;
+    }
+
+  /* Five columns fit a phone once the body's scrollbar is subtracted. */
+    .gallery__pattern-grid {
+      grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+    }
+
+  .gallery__pattern .tpl {
+      height: 62px;
+    }
+
+  .gallery__body {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 14px 16px 18px;
+    }
+
+  .gallery__starter-grid {
+      grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    }
+
+  .gallery__foot {
+      flex-wrap: wrap;
+      padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    }
+
+  .gallery__create {
+      width: 100%;
+    }
+
+  /* Match the phone's 34px icon buttons so PDF/export share their baseline. */
+    .app--classic .editor__strip .icon-btn--wide,
+    .app--classic .editor__strip .icon-btn--text {
+      height: 34px;
+    }
+}
+

@@ -5418,10 +5418,39 @@ mark {
   gap: 8px;
 }
 
+.ghost--on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
 .file-label {
+  position: relative;
   display: inline-flex;
   align-items: center;
   cursor: pointer;
+}
+
+/*
+ * The file input sits invisibly on top of its label, like the photo/PDF tiles:
+ * a tap therefore reaches the input itself, which is the only activation
+ * Android's WebView turns into the system picker.
+ */
+.file-label input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file-label:has(input:disabled) {
+  opacity: 0.42;
+  cursor: default;
 }
 
 .shortcut-list {
