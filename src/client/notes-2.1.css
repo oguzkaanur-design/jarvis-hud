@@ -835,74 +835,30 @@
 }
 
 
-/* ================= Klasik görünüm — 1.x ölçülerine dönüş =================
-   Not defteri kabuğu her zaman `app--classic` sınıfını taşıdığı için bu dosya
-   iki görünümde de yükleniyor. Aşağıdaki kurallar yalnızca Klasik seçiliyken
-   (kök `data-look="klasik"`) devreye girer ve 2.1'in 1.x elemanlarına (not
-   başlığı, kâğıt, editör çubuğu, kart) bindirdiği ölçüleri 2.0'daki değerlere
-   geri çeker. 2.1'e özgü parçalar (şablon galerisi, yüzen düğme, sıralama
-   çipleri, editör şeridinin kendisi) çalışmaya devam eder; yalnızca şerit
-   düğmeleri 1.x'teki metinli/genişlik-otomatik hâline döner.
+/* ============ Klasik görünüm — yalnızca 2.1'i ezen kurallar ==============
+   Taban `style.css` 1.x değerlerini zaten taşıyor. Burada sadece 2.1'in
+   (yukarıdaki bileşen kuralları ve 2.1 markup'ı) farklı verdiği özellikler
+   geri alınır. Aynı değeri tekrar eden kurallar bilinçli olarak yoktur:
+   başlık, kâğıt, editör çubuğu boşlukları, kartın kendisi ve ray düğmelerinin
+   gövdesi tabandan geldiği gibi kalır.
    ====================================================================== */
 
-/* Kâğıt ritmi: 2.0 gövde satır aralığı ve paragraf boşluğu. Kullanıcı ¶
-   menüsünden bir aralık seçtiyse onun tercihi korunur. */
+/* Kâğıt ritmi: 2.1 gövdeyi 1.55 / 0.55em'e gevşetiyor. Kullanıcı ¶ menüsünden
+   aralık seçtiyse o tercih korunur. */
 :root[data-look='klasik']:not([data-spacing]),
 :root[data-look='klasik'][data-spacing='normal'] {
   --note-line: 1.35;
   --note-para: 0.42em;
 }
 
-/* Not başlığı: 1.x ölçüsü (editoryal katman klasikte hiç yüklenmese de
-   açıkça sabitlenir). */
-:root[data-look='klasik'] .app--classic .title-input {
-  font-family: var(--display);
-  font-size: clamp(26px, 3vw, 36px);
-  font-weight: 600;
-  line-height: 1.16;
-  letter-spacing: -0.02em;
-  padding: 6px 0 2px;
-  text-wrap: balance;
-}
-
-/* Kâğıt ve kenar boşlukları: 1.x sayfa, çerçevesiz ve tam genişlikte. */
-:root[data-look='klasik'] .app--classic .sheet,
-:root[data-look='klasik'] .app--classic .sheet--split {
-  max-width: none;
-  min-height: 100%;
-  margin: 0;
-  padding: 18px clamp(20px, 3.4vw, 48px) 72px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-:root[data-look='klasik'] .app--classic .sheet::before {
-  content: none;
-}
-
-/* 2.1'in başlık altındaki etiket/şerit satırı 1.x'te yoktu: ince tutulur. */
+/* 2.1 başlık altı satırı: 19px üst boşluk, 12px alt boşluk ve alt çizgi. */
 :root[data-look='klasik'] .app--classic .note-subhead {
   margin: 8px 0 10px;
   padding-bottom: 0;
   border-bottom: 0;
 }
 
-/* Editör çubuğu: 1.x boşlukları ve 36px ikonlar. */
-:root[data-look='klasik'] .app--classic .editor__bar {
-  gap: 8px;
-  padding: 10px clamp(12px, 2.6vw, 26px);
-}
-
-:root[data-look='klasik'] .app--classic .editor__strip
-  .icon-btn:not(.icon-btn--wide):not(.icon-btn--text) {
-  width: 36px;
-  height: 36px;
-  font-size: 16px;
-}
-
-/* 2.1 şeridi yalnızca ikon gösteriyordu; 1.x'te geniş düğmeler metinliydi. */
+/* 2.1 editör şeridi: metin gizli, düğmeler 44px'e sabit. */
 :root[data-look='klasik'] .app--classic .editor__strip .editor__action-text {
   display: inline;
 }
@@ -912,9 +868,6 @@
   width: auto;
   height: 36px;
   padding: 0 9px;
-  gap: 4px;
-  font-size: 12px;
-  letter-spacing: 0;
 }
 
 :root[data-look='klasik'] .app--classic .editor__strip .icon-btn--text {
@@ -923,92 +876,12 @@
   height: 36px;
   padding: 0 7px;
   font-size: 10.5px;
-  font-weight: 650;
   letter-spacing: 0.05em;
 }
 
-/* Kart yüksekliği ve yoğunluğu: 1.x kart geri gelir; 2.1'in numara oluğu
-   klasikte yer kaplamaz. */
-:root[data-look='klasik'] .app--classic .note-card {
-  gap: 5px;
-  min-height: 126px;
-  padding: 11px 11px 9px 14px;
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  background: var(--card);
-}
-
-:root[data-look='klasik'] .app--classic .note-card:hover {
-  transform: translateY(-1px);
-  border-color: var(--line);
-  background: var(--card);
-  box-shadow: var(--shadow);
-}
-
-:root[data-look='klasik'] .app--classic .note-card--on {
-  border-color: var(--accent);
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-
+/* 2.1 kartı: numara oluğu ve sabitlenmiş kart vurgusu. */
 :root[data-look='klasik'] .app--classic .note-card__index {
   display: none;
-}
-
-:root[data-look='klasik'] .app--classic .note-card__top {
-  align-items: flex-start;
-  gap: 5px;
-}
-
-:root[data-look='klasik'] .app--classic .note-card__title {
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: 0;
-  -webkit-line-clamp: 2;
-}
-
-:root[data-look='klasik'] .app--classic .note-card__snippet {
-  padding-left: 0;
-  font-size: 11px;
-  line-height: 1.45;
-  opacity: 1;
-  -webkit-line-clamp: 3;
-}
-
-:root[data-look='klasik'] .app--classic .note-card__foot {
-  gap: 6px;
-  padding: 0;
-  border-top: 0;
-  font-size: 9.5px;
-  letter-spacing: 0;
-}
-
-:root[data-look='klasik'] .app--classic .note-card__tags {
-  gap: 5px;
-  padding-left: 0;
-  font-size: 9.5px;
-}
-
-:root[data-look='klasik'] .app--classic .note-card__folder {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--ink-soft);
-  font-size: inherit;
-  font-weight: inherit;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-:root[data-look='klasik'] .app--classic .note-card__pin {
-  gap: 0;
-  padding: 0;
-  border-left: 0;
-  border-radius: 0;
-  font-size: 10px;
-  color: var(--gold);
 }
 
 :root[data-look='klasik'] .app--classic .note-card--pinned:not(.note-card--on) {
@@ -1017,4 +890,67 @@
 
 :root[data-look='klasik'] .app--classic .note-card--pinned::after {
   content: none;
+}
+
+/* 2.1 rayı: flex kolon + 14px boşluk + 3px girinti; `RailGlyph` ikonları
+   boyutsuz bırakılmış (SVG varsayılan 300×150 kutusu düğmeyi şişiriyordu). */
+:root[data-look='klasik'] .app--classic .rail__quick {
+  display: block;
+  margin-top: 12px;
+  padding-left: 0;
+}
+
+:root[data-look='klasik'] .app--classic .rail__quick .quick-capture {
+  justify-content: center;
+}
+
+:root[data-look='klasik'] .app--classic .quick-capture--vault {
+  margin-top: 6px;
+  padding-top: 0;
+  border-top: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--panel) 72%, var(--card));
+  color: var(--ink-soft);
+}
+
+:root[data-look='klasik'] .app--classic .new-note svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+:root[data-look='klasik'] .app--classic .quick-capture svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* 2.1 listesi: "MÜREKKEP" etiketi ve serif italik 17px defter başlığı. */
+:root[data-look='klasik'] .app--classic .list-pane__eyebrow {
+  display: none;
+}
+
+:root[data-look='klasik'] .app--classic .note-group__title {
+  display: block;
+  margin: 0 0 8px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  line-height: inherit;
+  color: var(--muted);
+}
+
+:root[data-look='klasik'] .app--classic .note-group__title::before {
+  content: none;
+}
+
+:root[data-look='klasik'] .app--classic .note-group__title em {
+  margin-left: 0;
+  font-family: inherit;
+  font-size: 9.5px;
+  letter-spacing: 0;
+  color: inherit;
 }
