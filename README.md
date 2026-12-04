@@ -7,18 +7,21 @@ eşitlenir.
 
 ## İndir
 
-- **Android APK:** [Mürekkep 2.3.0](https://murekkep-2lpe3f-preview.freebuff.page/Murekkep-2.3.0.apk)
-  — imzalı, 46 KB'lık WebView kabuğu (Android 10+). Klasik görünüm 1.x
-  ölçülerine döndü, listedeki renk şeridi artık notun sayfa rengini gösteriyor.
-- **Kurulum notu:** dosya yeni bir imza anahtarıyla derlendi (sertifika SHA-256
-  `28a465a1…73dd3b90`, dosya SHA-256 `b36dec16…84ff6e79`). 2.2.0 ya da daha
-  eski bir Mürekkep kuruluysa Android imza uyuşmazlığı verir: önce eski
-  uygulamayı kaldır (notları kaldırmadan önce eşitle), sonra kur. Anahtar
+- **Android APK:** [Mürekkep 2.4.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/download/v2.4.0/Murekkep-2.4.0.apk)
+  — imzalı, 46 KB'lık WebView kabuğu (Android 10+). Not eşitlemesi artık
+  sunucuda tek işlemde yapılıyor: aynı notu iki cihazda aynı anda düzenlemek
+  sunucudaki metni ezmiyor, ikinci metin “(çakışan kopya)” notunda saklanıyor.
+- **Kurulum notu:** 2.4.0, 2.3.0 ile aynı anahtarla imzalandı (sertifika SHA-256
+  `28a465a1…73dd3b90`, dosya SHA-256 `a6b0ae15…dc0dd7fe`), bu yüzden 2.3.0
+  kurulu cihaza üzerine güncelleme olarak geçer. 2.2.0 ya da daha eski bir
+  Mürekkep kuruluysa Android imza uyuşmazlığı verir: önce eski uygulamayı
+  kaldır (notları kaldırmadan önce eşitle), sonra kur. Anahtar
   `android/murekkep.keystore` dosyasında; sonraki sürümler onunla imzalanırsa
   üzerine güncelleme çalışır.
-- **Eski sürümler:** [2.2.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.2.0) ·
+- **Eski sürümler:** [2.3.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.3.0) ·
+  [2.2.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.2.0) ·
   [2.0.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.0.0) —
-  eski imzayla, yalnızca temiz kurulumda.
+  2.2.0 ve öncesi eski imzayla, yalnızca temiz kurulumda.
 - **Not:** APK bir WebView kabuğu; içeriği yayındaki adresten gelir, bu yüzden
   her web güncellemesi yeni APK gerektirmez.
 - **Web:** [murekkep-2lpe3f-preview.freebuff.page/?app=notes](https://murekkep-2lpe3f-preview.freebuff.page/?app=notes)
@@ -36,6 +39,10 @@ eşitlenir.
   sekmeye dönüşte, pencere odağında ve 7 saniyede bir otomatik çalışır. Açık
   sekmeler `BroadcastChannel` ile birbirini uyarır. Çevrimdışıyken değişiklikler
   sırada bekler; silinen notlar mezar taşı (tombstone) olarak yayılır.
+  Her notun revision kontrolü ve yazması Supabase'deki `public.sync_note`
+  fonksiyonunda tek işlemde yapılır; aynı revision'ı okuyan iki cihazdan
+  ikincisi sunucudaki notu ezmez, kendi metni “(çakışan kopya)” olarak ayrı
+  bir notta saklanır.
 - **El yazısı:** basınca duyarlı kalem, fosforlu kalem ve silgi; vektör olarak
   (normalize koordinatlar) saklandığı için her ekranda net kalır ve eşitlenir.
   "Sadece kalem" modu avuç içi dokunuşlarını yok sayar.
@@ -447,8 +454,8 @@ kapatılması. Geliştirmede bağlantı yalnızca açıkça etkinleştirilirse l
 
 - **Android APK:** `android/` klasörü yayındaki adresi açan ince bir WebView
   kabuğu. JDK 17 + Android SDK 34 ile `bash android/build.sh`; çıktı
-  `artifacts/Murekkep-2.3.0.apk` ve indirilebilir kopyası
-  `public/Murekkep-2.3.0.apk` (repoda izlenir, `bun run build` sitenin köküne
+  `artifacts/Murekkep-2.4.0.apk` ve indirilebilir kopyası
+  `public/Murekkep-2.4.0.apk` (repoda izlenir, `bun run build` sitenin köküne
   de kopyalar). Ayrıntı: `android/README.md`.
 - **Windows:** `desktop/` klasöründeki Electron kabuğu. `.exe` üretimi için
   `.github/workflows/build-apps.yml` (GitHub Actions) ya da Windows'ta

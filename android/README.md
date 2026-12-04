@@ -88,13 +88,14 @@ dosyasından okunur. Keystore yoksa `build.sh` ilk derlemede yeni bir anahtar
 anahtarla imzalanınca eskisinin üzerine kurulur. Yan yükleme için bu anahtar
 yeterli; Play Store'a yüklenecekse kendi anahtarın kullanılmalı.
 
-**2.3.0 imza durumu:** yayınlanmış 2.2.0 başka bir anahtarla imzalanmıştı
-(SHA-256 `839eac2e…`), 2.3.0 ise yeni anahtarla çıktı (SHA-256
-`28a465a1…73dd3b90`). Eski imzayla güncelleme zincirini sürdürmek için
+**İmza durumu:** yayınlanmış 2.2.0 başka bir anahtarla imzalanmıştı
+(SHA-256 `839eac2e…`), 2.3.0 ve 2.4.0 ise yeni anahtarla çıktı (SHA-256
+`28a465a1…73dd3b90`). Bu yüzden 2.4.0, 2.3.0'ın üzerine güncelleme olarak
+geçer; 2.2.0 ve öncesi kurulu cihazlarda ise APK'dan önce uygulamayı kaldırmak
+gerekir. Eski imzayla güncelleme zincirini sürdürmek için
 `android/murekkep.keystore` yerine eski anahtarı koyup `versionCode`'u artırarak
-yeniden derle; aksi hâlde 2.2.0 ve öncesi kurulu cihazlarda APK'dan önce
-uygulamayı kaldırmak gerekir. 2.3.0'ın APK'sı `public/Murekkep-2.3.0.apk`
-altında repoda izlenir.
+yeniden derle. 2.3.0'ın APK'sı `public/Murekkep-2.3.0.apk`, 2.4.0'ın APK'sı
+`public/Murekkep-2.4.0.apk` altında repoda izlenir.
 
 ## Telefona kurmak
 
