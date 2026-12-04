@@ -10,5 +10,5 @@
     "noEmit": true,
   "types": ["vite/client", "bun"]
   },
-  "include": ["src/client", "src/shared", "tests/timer.test.ts", "tests/today.test.ts", "tests/layout.test.ts", "tests/reminders.test.ts", "vite.config.ts"]
+  "include": ["src/client", "src/shared", "tests/timer.test.ts", "tests/today.test.ts", "tests/layout.test.ts", "tests/reminders.test.ts", "tests/syncRevision.test.ts", "tests/syncClient.test.ts", "tests/attachments.test.ts", "tests/storagePolicy.test.ts", "tests/aiStatus.test.ts", "vite.config.ts"]
 }

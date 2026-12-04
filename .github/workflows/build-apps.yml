@@ -56,6 +56,10 @@ jobs:
         working-directory: desktop
         run: npm install
 
+      - name: Navigasyon politikası testleri
+        working-directory: desktop
+        run: npm test
+
       - name: Kurulum dosyasını üret
         working-directory: desktop
         run: npm run dist

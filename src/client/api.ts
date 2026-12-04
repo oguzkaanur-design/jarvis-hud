@@ -178,6 +178,40 @@ const textChanged = (row: NoteRow, note: Note): boolean =>
   JSON.stringify(row.tags ?? []) !== JSON.stringify(note.tags) ||
   row.folder !== note.folder
 
+/** What public.sync_note() reports for a single note. */
+type SyncNoteResult = {
+  status: 'applied' | 'unchanged' | 'stale' | 'conflict' | 'missing'
+  note?: NoteRow
+  previous?: NoteRow | null
+  copy?: NoteRow | null
+  duplicate?: boolean
+}
+
+/**
+ * The RPC payload. owner_sub is deliberately absent: the function takes the
+ * owner from auth.uid() and never from the request body.
+ */
+const syncPayload = (note: Note, syncedAt: number) => ({
+  id: note.id,
+  title: note.title,
+  body: note.body,
+  tags: note.tags,
+  folder: note.folder,
+  color: note.color,
+  ink: note.ink,
+  template: note.template,
+  page_color: note.pageColor,
+  pinned: note.pinned,
+  archived: note.archived,
+  deleted: note.deleted,
+  rev: note.rev,
+  created_at: note.createdAt,
+  updated_at: note.updatedAt,
+  // The pull cursor is the request time, so the row must be stamped with it
+  // rather than with the (possibly much older) edit time.
+  synced_at: syncedAt,
+})
+
 async function checksum(value: string): Promise<string> {
   const digest = await crypto.subtle.digest(
     'SHA-256',
@@ -198,14 +232,22 @@ async function signOut(): Promise<{ ok: true }> {
 }
 
 async function deleteAccount(): Promise<{ ok: true }> {
-  const { client, uid } = await requireUser()
-  const { data: files } = await client
-    .from('attachments')
-    .select('id')
-    .eq('owner_sub', uid)
-  const ids = (files ?? []).map((row) => row.id as string)
-  if (ids.length)
-    await client.storage.from(STORAGE_BUCKET).remove(ids).catch(() => undefined)
+  const { client } = await requireUser()
+  // Every page, so a heavy account cannot leave objects behind the 1,000-row cap.
+  const ids = (await allAttachments(client)).map((row) => row.id)
+  // Objects first, metadata second. A failed object delete stops the account
+  // deletion with the rows still in place, so the same call can be retried;
+  // deleting the rows first would strand the objects beyond reach.
+  for (let index = 0; index < ids.length; index += 100) {
+    const { error } = await client.storage
+      .from(STORAGE_BUCKET)
+      .remove(ids.slice(index, index + 100))
+    if (error)
+      throw new ApiError(
+        'Ek dosyaları silinemedi; hesap silinmedi. Bağlantını kontrol edip tekrar dene.',
+        502,
+      )
+  }
   const { error } = await client.rpc('delete_account')
   if (error) throw new ApiError(error.message, 400)
   await client.auth.signOut()
@@ -225,42 +267,43 @@ async function syncNotes(payload: Record<string, unknown> | null): Promise<SyncR
     typeof sinceRaw === 'number' && Number.isFinite(sinceRaw) && sinceRaw > 0
       ? Math.floor(sinceRaw)
       : 0
-  const tracksRevisions =
-    typeof payload.protocol === 'number' && payload.protocol >= 2
-
   const now = Date.now()
   const applied: Note[] = []
   const conflicts: { noteId: string; kept: Note; copy: Note }[] = []
   const conflictIds = new Set<string>()
-  const writes: NoteRow[] = []
   const snapshots: NoteRow[] = []
+  const writtenRev = new Map<string, number>()
   const forced = new Set<string>()
   const trimmed: { noteId: string; rev: number }[] = []
-
-  const ids = [
-    ...new Set(
-      changesRaw
-        .map((raw) => (raw as { id?: unknown })?.id)
-        .filter((id): id is string => typeof id === 'string'),
-    ),
-  ]
-  const existing = new Map<string, NoteRow>()
-  if (ids.length) {
-    const { data, error } = await client.from('notes').select('*').in('id', ids)
-    if (error) throw new ApiError(error.message, 400)
-    for (const row of (data ?? []) as NoteRow[]) existing.set(row.id, row)
-  }
 
   for (const raw of changesRaw) {
     const input = parseNoteInput(raw)
     if (!input) throw new ApiError('Geçersiz not verisi.', 400)
-    const inkChanged = flag(raw, 'inkChanged') !== false
     const forceVersion = flag(raw, 'forceVersion') === true
     const purge = input.deleted && flag(raw, 'purge') === true
-    const row = existing.get(input.id)
+
+    // Revision check and write are one transaction in Postgres. Two devices
+    // that read the same revision can no longer both "win": the second one
+    // gets the stored note back and its own text becomes a conflict copy.
+    const { data, error } = await client.rpc('sync_note', {
+      p_note: syncPayload(input, now),
+      p_preserve_ink: flag(raw, 'inkChanged') === false,
+      p_purge: purge,
+    })
+    if (error) {
+      // A project that has not re-run schema.sql has no sync_note function.
+      // Say what to do instead of leaking the PostgREST wording.
+      if (/could not find the function|function .* does not exist/i.test(error.message))
+        throw new ApiError(
+          'Sunucu şeması güncel değil: supabase/schema.sql dosyasını yeniden çalıştır.',
+          503,
+        )
+      throw new ApiError(error.message, 400)
+    }
+    const result = data as SyncNoteResult
 
     // A tombstone for a note this server never stored is not worth a row.
-    if (!row && input.deleted) {
+    if (result.status === 'missing') {
       applied.push({
         ...input,
         rev: Math.max(1, input.rev),
@@ -269,62 +312,38 @@ async function syncNotes(payload: Record<string, unknown> | null): Promise<SyncR
       })
       continue
     }
-    // Text-only saves leave the drawing out; keep the stored one.
-    if (!inkChanged && row) input.ink = Array.isArray(row.ink) ? row.ink : []
+    if (!result.note) throw new ApiError('Senkronizasyon yanıtı eksik.', 502)
 
-    const serverRev = row?.rev ?? 0
-    if (tracksRevisions && row && input.rev <= serverRev && !purge) {
-      if (sameStoredNote(row, input)) {
-        applied.push(toNote(row))
-        continue
-      }
-      const kept = toNote(row)
-      if (input.deleted) {
-        applied.push(kept)
-        continue
-      }
-      const suffix = ' (çakışan kopya)'
-      const base = (input.title.trim() || 'Başlıksız not').slice(0, 300)
-      const copy: Note = {
-        ...input,
-        id: crypto.randomUUID(),
-        title: `${base}${suffix}`,
-        pinned: false,
-        archived: false,
-        deleted: false,
-        createdAt: now,
-        updatedAt: now,
-        rev: 1,
-      }
+    if (result.status === 'conflict') {
+      if (!result.copy) throw new ApiError('Çakışma kopyası eksik.', 502)
+      const kept = toNote(result.note)
+      const copy = toNote(result.copy)
       conflictIds.add(copy.id)
       conflicts.push({ noteId: input.id, kept, copy })
-      writes.push(fromNote(copy, uid))
       continue
     }
 
-    const note: Note = {
-      ...input,
-      rev: row ? Math.max(serverRev + 1, input.rev) : Math.max(1, input.rev),
-      createdAt: row?.created_at ?? Math.min(input.createdAt, now),
-      updatedAt: Math.max(now, (row?.updated_at ?? 0) + 1),
+    if (result.status === 'unchanged' || result.status === 'stale') {
+      // Nothing was written: the queue entry can be cleared and the stored
+      // note (or the edit that won the race) replaces the local one.
+      applied.push(toNote(result.note))
+      continue
     }
-    if (row && !input.deleted) {
-      const snapshot = forceVersion ? !sameStoredNote(row, note) : textChanged(row, note)
+
+    const note = toNote(result.note)
+    applied.push(note)
+    writtenRev.set(note.id, note.rev)
+    if (result.previous && !input.deleted) {
+      const previous = result.previous
+      const snapshot = forceVersion
+        ? !sameStoredNote(previous, note)
+        : textChanged(previous, note)
       if (snapshot) {
-        snapshots.push(row)
-        if (forceVersion) forced.add(row.id)
+        snapshots.push(previous)
+        if (forceVersion) forced.add(previous.id)
       }
     }
-    applied.push(note)
     if (purge) trimmed.push({ noteId: note.id, rev: Number.MAX_SAFE_INTEGER })
-    writes.push(fromNote(note, uid))
-  }
-
-  if (writes.length) {
-    const { error } = await client
-      .from('notes')
-      .upsert(writes, { onConflict: 'id,owner_sub' })
-    if (error) throw new ApiError(error.message, 400)
   }
 
   if (snapshots.length) {
@@ -361,9 +380,9 @@ async function syncNotes(payload: Record<string, unknown> | null): Promise<SyncR
       }))
     if (rows.length) await client.from('note_versions').insert(rows)
     for (const row of snapshots) {
-      const written = writes.find((item) => item.id === row.id)
-      if (written)
-        trimmed.push({ noteId: row.id, rev: Math.max(0, written.rev - VERSION_LIMIT) })
+      const rev = writtenRev.get(row.id)
+      if (rev !== undefined)
+        trimmed.push({ noteId: row.id, rev: Math.max(0, rev - VERSION_LIMIT) })
     }
   }
 
@@ -665,10 +684,6 @@ async function uploadAttachment(
   }
   const mime = body.type || 'application/octet-stream'
   const id = crypto.randomUUID()
-  const { error: uploadError } = await client.storage
-    .from(STORAGE_BUCKET)
-    .upload(id, body, { contentType: mime, upsert: false })
-  if (uploadError) throw new ApiError(uploadError.message, 400)
   const row: AttachmentRow = {
     id,
     owner_sub: uid,
@@ -678,17 +693,53 @@ async function uploadAttachment(
     size: body.size,
     created_at: Date.now(),
   }
-  const { error } = await client.from('attachments').insert(row)
-  if (error) {
-    await client.storage.from(STORAGE_BUCKET).remove([id]).catch(() => undefined)
-    throw new ApiError(error.message, 400)
+  // The storage policy only accepts an object whose id belongs to an
+  // attachment row of this user, so the row goes in first.
+  const { error: metaError } = await client.from('attachments').insert(row)
+  if (metaError) throw new ApiError(metaError.message, 400)
+  const { error: uploadError } = await client.storage
+    .from(STORAGE_BUCKET)
+    .upload(id, body, { contentType: mime, upsert: false })
+  if (uploadError) {
+    // A timeout can fail after the object was written. Delete the object while
+    // its row still exists, because the storage delete policy needs that row;
+    // only then remove the row. A failed cleanup keeps the row so the object
+    // stays reachable and deletable instead of becoming an orphan.
+    const { error: cleanupError } = await client
+      .storage
+      .from(STORAGE_BUCKET)
+      .remove([id])
+    if (cleanupError)
+      throw new ApiError(
+        `Dosya yüklenemedi ve yarım kalan nesne temizlenemedi: ${uploadError.message} / ${cleanupError.message}`,
+        400,
+      )
+    const { error: rollbackError } = await client
+      .from('attachments')
+      .delete()
+      .eq('id', id)
+    if (rollbackError)
+      throw new ApiError(
+        `Dosya yüklenemedi ve kayıt temizlenemedi: ${uploadError.message} / ${rollbackError.message}`,
+        400,
+      )
+    throw new ApiError(uploadError.message, 400)
   }
   return { attachment: toAttachment(row) }
 }
 
 async function removeAttachment(id: string): Promise<{ ok: true }> {
   const { client } = await requireUser()
-  await client.storage.from(STORAGE_BUCKET).remove([id])
+  // The object needs its metadata row for the storage delete policy, so it is
+  // removed while the row still exists. A failed delete keeps both for a retry.
+  const { error: storageError } = await client.storage
+    .from(STORAGE_BUCKET)
+    .remove([id])
+  if (storageError)
+    throw new ApiError(
+      'Dosya silinemedi; bağlantını kontrol edip tekrar dene.',
+      502,
+    )
   const { error } = await client.from('attachments').delete().eq('id', id)
   if (error) throw new ApiError(error.message, 400)
   return { ok: true }
@@ -696,15 +747,68 @@ async function removeAttachment(id: string): Promise<{ ok: true }> {
 
 type LiveNote = { id: string; title: string; deleted: boolean }
 
+/** Matches the cleanup below and the settings text: younger files are kept. */
+const ORPHAN_GRACE_MS = 10 * 60_000
+
+type AttachmentListRow = Pick<
+  AttachmentRow,
+  'id' | 'note_id' | 'name' | 'mime' | 'size' | 'created_at'
+>
+
+/** Every attachment, page by page; PostgREST caps one select at 1,000 rows. */
+async function allAttachments(
+  client: SignedIn['client'],
+): Promise<AttachmentListRow[]> {
+  const rows: AttachmentListRow[] = []
+  const seen = new Set<string>()
+  let from = 0
+  for (;;) {
+    const { data, error } = await client
+      .from('attachments')
+      .select('id, note_id, name, mime, size, created_at')
+      .order('id', { ascending: true })
+      .range(from, from + 999)
+    if (error) throw new ApiError(error.message, 400)
+    const page = (data ?? []) as AttachmentListRow[]
+    const fresh = page.filter((row) => !seen.has(row.id))
+    for (const row of fresh) {
+      seen.add(row.id)
+      rows.push(row)
+    }
+    if (page.length === 0 || fresh.length === 0) break
+    // Advance by what actually came back, not by the requested size: a
+    // project with a lower PostgREST row cap must not skip the next page.
+    from += page.length
+  }
+  return rows
+}
+
+/**
+ * Resolves only the notes these attachments point at, in id chunks. Listing
+ * every note would hit the same 1,000-row cap and make live notes look gone.
+ */
+async function notesById(
+  client: SignedIn['client'],
+  ids: string[],
+): Promise<Map<string, LiveNote>> {
+  const notes = new Map<string, LiveNote>()
+  const unique = Array.from(new Set(ids))
+  for (let index = 0; index < unique.length; index += 100) {
+    const { data, error } = await client
+      .from('notes')
+      .select('id, title, deleted')
+      .in('id', unique.slice(index, index + 100))
+    if (error) throw new ApiError(error.message, 400)
+    for (const note of (data ?? []) as LiveNote[]) notes.set(note.id, note)
+  }
+  return notes
+}
+
 async function storageReport(): Promise<StorageInfo> {
   const { client } = await requireUser()
-  const [{ data: attachments }, { data: notes }] = await Promise.all([
-    client.from('attachments').select('*').order('created_at', { ascending: false }),
-    client.from('notes').select('id, title, deleted'),
-  ])
-  const rows = (attachments ?? []) as AttachmentRow[]
-  const live = new Map<string, LiveNote>()
-  for (const note of (notes ?? []) as LiveNote[]) live.set(note.id, note)
+  const rows = await allAttachments(client)
+  const live = await notesById(client, rows.map((row) => row.note_id))
+  const cutoff = Date.now() - ORPHAN_GRACE_MS
 
   let bytes = 0
   let orphanBytes = 0
@@ -713,7 +817,8 @@ async function storageReport(): Promise<StorageInfo> {
   for (const row of rows) {
     bytes += row.size
     const note = live.get(row.note_id)
-    const noteDeleted = !note || note.deleted
+    // A file uploaded before its note has synced is not an orphan yet.
+    const noteDeleted = (!note || note.deleted) && row.created_at < cutoff
     if (noteDeleted) {
       orphans += 1
       orphanBytes += row.size
@@ -743,18 +848,35 @@ async function storageReport(): Promise<StorageInfo> {
 
 async function removeOrphans(): Promise<{ removed: number; bytes: number }> {
   const { client } = await requireUser()
-  const [{ data: attachments }, { data: notes }] = await Promise.all([
-    client.from('attachments').select('id, note_id, size'),
-    client.from('notes').select('id, deleted'),
-  ])
-  const live = new Map<string, boolean>()
-  for (const note of (notes ?? []) as { id: string; deleted: boolean }[])
-    live.set(note.id, note.deleted)
-  const targets = ((attachments ?? []) as { id: string; note_id: string; size: number }[])
-    .filter((row) => live.get(row.note_id) !== false)
+  const rows = await allAttachments(client)
+  // A note can exist only on this device for a few minutes before its first
+  // sync; deleting its attachment that early loses a file the note still shows.
+  const cutoff = Date.now() - ORPHAN_GRACE_MS
+  const candidates = rows.filter((row) => row.created_at < cutoff)
+  if (!candidates.length) return { removed: 0, bytes: 0 }
+  const live = await notesById(client, candidates.map((row) => row.note_id))
+  const targets = candidates.filter(
+    (row) => live.get(row.note_id)?.deleted !== false,
+  )
   if (!targets.length) return { removed: 0, bytes: 0 }
-  await client.storage.from(STORAGE_BUCKET).remove(targets.map((row) => row.id))
-  await client.from('attachments').delete().in('id', targets.map((row) => row.id))
+  const ids = targets.map((row) => row.id)
+  for (let index = 0; index < ids.length; index += 100) {
+    const { error } = await client.storage
+      .from(STORAGE_BUCKET)
+      .remove(ids.slice(index, index + 100))
+    if (error)
+      throw new ApiError(
+        'Bazı dosyalar silinemedi; bağlantını kontrol edip tekrar dene.',
+        502,
+      )
+  }
+  for (let index = 0; index < ids.length; index += 100) {
+    const { error: deleteError } = await client
+      .from('attachments')
+      .delete()
+      .in('id', ids.slice(index, index + 100))
+    if (deleteError) throw new ApiError(deleteError.message, 400)
+  }
   return {
     removed: targets.length,
     bytes: targets.reduce((sum, row) => sum + row.size, 0),
@@ -1209,14 +1331,15 @@ async function route(path: string, init?: RequestInit): Promise<unknown> {
 
   if (pathname === '/api/attachments' && method === 'GET')
     return listAttachments(url.searchParams.get('noteId') ?? '')
+  // Before the :id route, which would otherwise read "orphans" as an id.
+  if (pathname === '/api/attachments/orphans' && method === 'DELETE')
+    return removeOrphans()
   const uploadMatch = pathname.match(/^\/api\/attachments\/([^/]+)$/)
   if (uploadMatch) {
     const id = decodeURIComponent(uploadMatch[1]!)
     if (method === 'POST') return uploadAttachment(id, init)
     if (method === 'DELETE') return removeAttachment(id)
   }
-  if (pathname === '/api/attachments/orphans' && method === 'DELETE')
-    return removeOrphans()
   if (pathname === '/api/storage') return storageReport()
 
   if (pathname === '/api/prefs') {

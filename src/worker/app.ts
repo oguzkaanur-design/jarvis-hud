@@ -1,6 +1,12 @@
 import { Hono } from 'hono'
 import type { Env } from './auth'
 import {
+  AI_DAILY_MAX,
+  aiQuota,
+  readAiUsage,
+  type QuotaDenied,
+} from './aiQuota'
+import {
   buildCalendarFeed,
   calendarToken,
   verifyCalendarToken,
@@ -34,10 +40,11 @@ import {
 } from './hudData'
 
 const BUCKET = 'murekkep-files'
+/** HttpOnly mirror of the Supabase access token, for plain <img>/PDF requests. */
+const SESSION_COOKIE = '__Host-murekkep_session'
 const ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/
-/** How long a minted link stays valid; the browser caches the redirect too. */
+/** How long a minted storage link stays valid; each Worker redirect is no-store. */
 const SIGNED_TTL_SECONDS = 300
-const REDIRECT_TTL_SECONDS = 240
 
 const baseUrl = (env: Env): string =>
   (env.SUPABASE_URL ?? '').trim().replace(/\/+$/, '')
@@ -58,64 +65,16 @@ const AI_RATE_WINDOW_MS = 60_000
 const AI_RATE_MAX = 10
 const AI_RATE_USERS = 500
 const AI_AUTH_TIMEOUT_MS = 5_000
-/** Daily ceiling for one account, counted in D1; keeps free tiers predictable. */
-const AI_DAILY_MAX = 200
-
-/**
- * One row per account per UTC day. The table is created lazily so a deployment
- * that never calls the editor does not pay for a schema write.
- */
-const aiUsageReady = new WeakMap<D1Database, Promise<void>>()
-
-function ensureAiUsage(env: Env): Promise<void> {
-  const db = env.DB
-  if (!db) return Promise.resolve()
-  const existing = aiUsageReady.get(db)
-  if (existing) return existing
-  const ready = db
-    .prepare(
-      'create table if not exists ai_usage (owner_sub text not null, day text not null, count integer not null default 0, primary key (owner_sub, day))',
-    )
-    .run()
-    .then(() => undefined)
-    .catch(() => {
-      aiUsageReady.delete(db)
-    })
-  aiUsageReady.set(db, ready)
-  return ready
-}
-
-const utcDay = (): string => new Date().toISOString().slice(0, 10)
-
-async function readAiUsage(env: Env, userId: string): Promise<number> {
-  if (!env.DB) return 0
-  try {
-    await ensureAiUsage(env)
-    const row = await env.DB.prepare(
-      'select count from ai_usage where owner_sub = ? and day = ?',
-    )
-      .bind(userId, utcDay())
-      .first<{ count: number }>()
-    return Number(row?.count ?? 0)
-  } catch {
-    return 0
-  }
-}
-
-async function bumpAiUsage(env: Env, userId: string): Promise<number> {
-  if (!env.DB) return 0
-  try {
-    await ensureAiUsage(env)
-    const day = utcDay()
-    await env.DB.prepare(
-      'insert into ai_usage (owner_sub, day, count) values (?, ?, 1) on conflict(owner_sub, day) do update set count = count + 1',
-    )
-      .bind(userId, day)
-      .run()
-    return await readAiUsage(env, userId)
-  } catch {
-    return 0
-  }
+/** The one rejection shape every AI endpoint uses for a quota decision. */
+function quotaFailure(result: QuotaDenied): Response {
+  return new Response(JSON.stringify({ error: result.error }), {
+    status: result.status,
+    headers: {
+      'content-type': 'application/json',
+      'Cache-Control': 'no-store',
+      ...(result.retryAfter ? { 'Retry-After': result.retryAfter } : {}),
+    },
+  })
 }
 
 /* ----------------------------- semantic notes ----------------------------- */
@@ -382,6 +341,23 @@ function bearerToken(request: Request): string {
   const match = /^Bearer\s+(\S+)$/i.exec((request.headers.get('authorization') ?? '').trim())
   return match ? match[1]! : ''
 }
+
+/** The session cookie, because an <img src> cannot send an Authorization header. */
+function cookieToken(request: Request): string {
+  for (const part of (request.headers.get('cookie') ?? '').split(';')) {
+    const index = part.indexOf('=')
+    if (index < 0 || part.slice(0, index).trim() !== SESSION_COOKIE) continue
+    try {
+      return decodeURIComponent(part.slice(index + 1).trim())
+    } catch {
+      return ''
+    }
+  }
+  return ''
+}
+
+const sessionCookie = (token: string): string =>
+  `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=3600`
 
 type SessionCheck =
   | { ok: true; userId: string }
@@ -727,10 +703,19 @@ async function askGroq(
 
 type AttachmentMeta = { id: string; name: string; mime: string }
 
-async function attachmentMeta(env: Env, userId: string, id: string): Promise<AttachmentMeta | null> {
+type AttachmentLookup =
+  | { ok: true; meta: AttachmentMeta | null }
+  | { ok: false }
+
+/** A missing row and an unreachable Supabase are different answers. */
+async function lookupAttachment(
+  env: Env,
+  userId: string,
+  id: string,
+): Promise<AttachmentLookup> {
   const base = baseUrl(env)
   const secret = (env.SUPABASE_SECRET_KEY ?? '').trim()
-  if (!base || !secret) return null
+  if (!base || !secret) return { ok: false }
   const query = new URLSearchParams({
     select: 'id,name,mime',
     id: `eq.${id}`,
@@ -740,9 +725,14 @@ async function attachmentMeta(env: Env, userId: string, id: string): Promise<Att
   const response = await fetch(`${base}/rest/v1/attachments?${query.toString()}`, {
     headers: { apikey: secret, Authorization: `Bearer ${secret}` },
   })
-  if (!response.ok) return null
+  if (!response.ok) return { ok: false }
   const rows = (await response.json().catch(() => null)) as AttachmentMeta[] | null
-  return rows?.[0] ?? null
+  return { ok: true, meta: rows?.[0] ?? null }
+}
+
+async function attachmentMeta(env: Env, userId: string, id: string): Promise<AttachmentMeta | null> {
+  const result = await lookupAttachment(env, userId, id)
+  return result.ok ? result.meta : null
 }
 
 function toBase64(buffer: ArrayBuffer): string {
@@ -1271,25 +1261,68 @@ export function createApp() {
     return c.body(null, 204, { 'Cache-Control': 'no-store' })
   })
 
+  /**
+   * Mirrors the Supabase access token into an HttpOnly cookie. Note bodies
+   * store plain `/api/files/<id>` links, and an <img> cannot send a bearer
+   * header; the cookie is what keeps those old links working.
+   */
+  app.post('/api/session', async (c) => {
+    if (!sameOriginRequest(c.req.raw))
+      return c.json({ error: 'İstek kaynağı doğrulanamadı.' }, 403)
+    const token = bearerToken(c.req.raw)
+    const session = await aiSession(c.env, token)
+    if (!session.ok) return c.json({ error: session.error }, session.status)
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Set-Cookie': sessionCookie(token),
+        'Cache-Control': 'no-store',
+      },
+    })
+  })
+
+  app.delete('/api/session', (c) => {
+    if (!sameOriginRequest(c.req.raw))
+      return c.json({ error: 'İstek kaynağı doğrulanamadı.' }, 403)
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Set-Cookie': `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`,
+        'Cache-Control': 'no-store',
+      },
+    })
+  })
+
   app.get('/api/files/:id', async (c) => {
     const id = c.req.param('id')
     if (!ID_PATTERN.test(id))
       return c.json({ error: 'Geçersiz ek kimliği.' }, 400)
+    // The browser sends the cookie; tools and tests may use the header.
+    const token = cookieToken(c.req.raw) || bearerToken(c.req.raw)
+    const session = await aiSession(c.env, token)
+    if (!session.ok) return c.json({ error: session.error }, session.status)
+    if (!(c.env.SUPABASE_SECRET_KEY ?? '').trim())
+      return c.json(
+        { error: 'Ek adresi oluşturulamadı. SUPABASE_SECRET_KEY tanımlı mı?' },
+        503,
+      )
+    // The service key bypasses RLS, so ownership is checked here as well.
+    const lookup = await lookupAttachment(c.env, session.userId, id)
+    if (!lookup.ok)
+      return c.json(
+        { error: 'Ek deposuna ulaşılamadı; biraz sonra tekrar dene.' },
+        503,
+      )
+    if (!lookup.meta) return c.json({ error: 'Ek bulunamadı.' }, 404)
     const url = await signAttachment(c.env, id)
     if (!url)
       return c.json(
-        {
-          error:
-            'Ek adresi oluşturulamadı. SUPABASE_SECRET_KEY tanımlı mı?',
-        },
+        { error: 'Ek adresi oluşturulamadı. SUPABASE_SECRET_KEY tanımlı mı?' },
         503,
       )
     return new Response(null, {
       status: 302,
-      headers: {
-        Location: url,
-        'Cache-Control': `private, max-age=${REDIRECT_TTL_SECONDS}`,
-      },
+      headers: { Location: url, 'Cache-Control': 'private, no-store' },
     })
   })
 
@@ -1391,15 +1424,9 @@ export function createApp() {
         503,
       )
 
-    const usedToday = await bumpAiUsage(c.env, session.userId)
-    if (usedToday > AI_DAILY_MAX)
-      return c.json(
-        {
-          error: `Bugünkü AI sınırı doldu (${AI_DAILY_MAX} istek). Yarın tekrar dene.`,
-        },
-        429,
-        { 'Retry-After': '3600' },
-      )
+    const quota = await aiQuota(c.env, session.userId)
+    if (!quota.ok) return quotaFailure(quota)
+    const usedToday = quota.usedToday
 
     let failure = 'AI yanıt vermedi.'
     if (geminiKey && provider !== 'groq') {
@@ -1461,12 +1488,9 @@ export function createApp() {
     if (audio.size > 20 * 1024 * 1024)
       return c.json({ error: 'Ses kaydı çok büyük (20 MB).' }, 413)
 
-    const usedToday = await bumpAiUsage(c.env, session.userId)
-    if (usedToday > AI_DAILY_MAX)
-      return c.json(
-        { error: `Bugünkü AI sınırı doldu (${AI_DAILY_MAX} istek). Yarın tekrar dene.` },
-        429,
-      )
+    const quota = await aiQuota(c.env, session.userId)
+    if (!quota.ok) return quotaFailure(quota)
+    const usedToday = quota.usedToday
 
     const name =
       typeof (audio as File).name === 'string' && (audio as File).name
@@ -1550,6 +1574,10 @@ export function createApp() {
     if (!/^(image\/|application\/pdf$)/.test(meta.mime))
       return c.json({ error: 'Yalnızca görsel ve PDF ekleri okunabilir.' }, 400)
 
+    const quota = await aiQuota(c.env, session.userId)
+    if (!quota.ok) return quotaFailure(quota)
+    const usedToday = quota.usedToday
+
     const signedUrl = await signAttachment(c.env, id)
     if (!signedUrl)
       return c.json({ error: 'Ek dosyasına ulaşılamadı.' }, 503)
@@ -1558,13 +1586,6 @@ export function createApp() {
     const buffer = await file.arrayBuffer()
     if (buffer.byteLength > 12 * 1024 * 1024)
       return c.json({ error: 'Ek OCR için çok büyük (12 MB).' }, 413)
-
-    const usedToday = await bumpAiUsage(c.env, session.userId)
-    if (usedToday > AI_DAILY_MAX)
-      return c.json(
-        { error: `Bugünkü AI sınırı doldu (${AI_DAILY_MAX} istek). Yarın tekrar dene.` },
-        429,
-      )
 
     const result = await ocrAttachment(
       c.env,
@@ -1616,13 +1637,9 @@ export function createApp() {
         503,
       )
 
-    const usedToday = await bumpAiUsage(c.env, session.userId)
-    if (usedToday > AI_DAILY_MAX)
-      return c.json(
-        { error: `Bugünkü AI sınırı doldu (${AI_DAILY_MAX} istek). Yarın tekrar dene.` },
-        429,
-        { 'Retry-After': '3600' },
-      )
+    const quota = await aiQuota(c.env, session.userId)
+    if (!quota.ok) return quotaFailure(quota)
+    const usedToday = quota.usedToday
 
     let notes: NoteDoc[]
     try {
@@ -1852,13 +1869,9 @@ export function createApp() {
         503,
       )
 
-    const usedToday = await bumpAiUsage(c.env, session.userId)
-    if (usedToday > AI_DAILY_MAX)
-      return c.json(
-        { error: `Bugünkü AI sınırı doldu (${AI_DAILY_MAX} istek). Yarın tekrar dene.` },
-        429,
-        { 'Retry-After': '3600' },
-      )
+    const quota = await aiQuota(c.env, session.userId)
+    if (!quota.ok) return quotaFailure(quota)
+    const usedToday = quota.usedToday
 
     const prompt = [
       context ? `BAĞLAM:\n${context}` : '',
@@ -2040,11 +2053,25 @@ export function createApp() {
       return c.json({ error: 'Bu adresten AI durumu okunamaz.' }, 403)
     const session = await aiSession(c.env, bearerToken(c.req.raw))
     if (!session.ok) return c.json({ error: session.error }, session.status)
+    let usedToday: number
+    try {
+      usedToday = await readAiUsage(c.env, session.userId)
+    } catch {
+      // Reporting 0 here would hide a broken counter and invite overuse.
+      return c.json(
+        {
+          error:
+            'AI kullanım sayacı okunamadı; D1 (DB) bağlantısını kontrol edin.',
+        },
+        503,
+        { 'Cache-Control': 'no-store' },
+      )
+    }
     return c.json(
       {
         gemini: Boolean((c.env.GEMINI_API_KEY ?? '').trim()),
         groq: Boolean((c.env.GROQ_API_KEY ?? '').trim()),
-        usedToday: await readAiUsage(c.env, session.userId),
+        usedToday,
         dailyLimit: AI_DAILY_MAX,
       },
       200,

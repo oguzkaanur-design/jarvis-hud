@@ -8,6 +8,7 @@
   "author": "Mürekkep",
   "scripts": {
     "start": "electron .",
+    "test": "node --test",
     "dist": "electron-builder --win --x64",
     "dist:portable": "electron-builder --win portable --x64"
   },
@@ -21,7 +22,15 @@
     "directories": {
       "output": "release"
     },
-    "files": ["main.cjs", "preload.cjs", "pin-bottom.ps1", "icon.png", "package.json"],
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "url-guard.cjs",
+      "navigation.cjs",
+      "pin-bottom.ps1",
+      "icon.png",
+      "package.json"
+    ],
     "win": {
       "target": [
         {

@@ -64,6 +64,10 @@ set MUREKKEP_URL=https://murekkep-2lpe3f.freebuff.page
 npm start
 ```
 
+`https://` dışında yalnızca geliştirme sırasında `http://localhost` kabul
+edilir; kurulu uygulama başka bir siteyi kendi penceresinde açmaz, dış
+bağlantıları varsayılan tarayıcıya verir.
+
 ## Windows'a nasıl aktarılır?
 
 Üç yol var; hangisi sana kolaysa onu seç.

@@ -50,11 +50,14 @@ export function request(
     token = TOKEN,
     body,
     form,
+    cookie,
   }: {
     method?: string
     token?: string
     body?: unknown
     form?: FormData
+    /** Sent as a raw Cookie header; an empty token leaves Authorization out. */
+    cookie?: string
   } = {},
 ): RequestInit {
   const headers: Record<string, string> = {
@@ -63,6 +66,7 @@ export function request(
   }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
+  if (cookie) headers.Cookie = cookie
   return {
     method,
     headers,

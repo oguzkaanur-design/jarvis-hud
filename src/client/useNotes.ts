@@ -383,8 +383,15 @@ export function useNotes(userId: string) {
           if (payload === undefined) continue
           if (outbox.current.get(note.id) !== payload) continue
           outbox.current.delete(note.id)
-          // The note was purged here while the request was in flight.
-          if (!local.current[note.id]) continue
+          if (!local.current[note.id]) {
+            // A purge is refused when another device restored the note; put
+            // the live row back instead of waiting for the next pull.
+            const sentNote = JSON.parse(payload) as SyncNote
+            if (sentNote.deleted && !note.deleted) local.current[note.id] = note
+            // Otherwise the note was purged here while the request was in
+            // flight.
+            continue
+          }
           local.current[note.id] = note
         }
         for (const conflict of data.conflicts ?? []) {

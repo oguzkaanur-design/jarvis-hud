@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AuthUser } from '../shared/types'
-import { getSupabase, sessionUser } from './supabase'
+import { getSupabase, sessionUser, syncSessionCookie } from './supabase'
 import { clearNotesCache } from './useNotes'
 
 const USER_KEY = 'murekkep.user.v1'
@@ -16,6 +16,17 @@ export function rememberUser(user: AuthUser | null): void {
     else window.localStorage.removeItem(USER_KEY)
   } catch {
     // Storage can be unavailable; the Supabase session still carries the user.
+  }
+}
+
+/** Mirrors the current token into the file route's cookie; never throws. */
+async function mirrorSession(): Promise<void> {
+  try {
+    const client = await getSupabase()
+    const { data } = await client.auth.getSession()
+    await syncSessionCookie(data.session?.access_token ?? null)
+  } catch {
+    // The next auth event retries; only old inline images depend on this.
   }
 }
 
@@ -63,7 +74,15 @@ export function useSession() {
   }
 
   const [user, setUser] = useState<AuthUser | null>(boot.current)
-  const [loading, setLoading] = useState(boot.current === null)
+  // With a cached account the app opens instantly offline, but while online it
+  // waits for the first refresh: that call also mirrors the access token into
+  // the file cookie, and cached notes request their images as soon as they
+  // render. Without the wait an expired cookie means broken inline images.
+  const [loading, setLoading] = useState(
+    boot.current === null ||
+      typeof navigator === 'undefined' ||
+      navigator.onLine !== false,
+  )
   const [offline, setOffline] = useState(
     typeof navigator !== 'undefined' && navigator.onLine === false,
   )
@@ -76,6 +95,8 @@ export function useSession() {
   const refresh = useCallback(async () => {
     try {
       const next = await sessionUser()
+      // Await the cookie before notes render so their inline images do not 401.
+      if (next) await mirrorSession()
       adopt(next)
       setOffline(false)
     } catch {
@@ -98,6 +119,8 @@ export function useSession() {
     void getSupabase().then((client) => {
       if (!live) return
       const { data } = client.auth.onAuthStateChange((_event, session) => {
+        // Keep the file route's cookie in step with the session it mirrors.
+        void syncSessionCookie(session?.access_token ?? null)
         if (!session) {
           clearNotesCache()
           adopt(null)
@@ -134,6 +157,7 @@ export function useSession() {
   const adoptSession = useCallback(async () => {
     const next = await sessionUser()
     if (!next) throw new Error('Oturum açılamadı; tekrar dene.')
+    await mirrorSession()
     adopt(next)
     setLoading(false)
   }, [adopt])

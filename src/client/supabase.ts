@@ -78,6 +78,24 @@ export const STORAGE_BUCKET = 'murekkep-files'
 export const fileUrl = (id: string): string =>
   `/api/files/${encodeURIComponent(id)}`
 
+/**
+ * Mirrors the access token into the Worker's HttpOnly cookie. Old note bodies
+ * embed `/api/files/<id>` in <img>/<a> tags, and those requests cannot carry an
+ * Authorization header; the cookie is what authorizes them. A failure is
+ * harmless: the next auth event retries and the previous cookie still works.
+ */
+export async function syncSessionCookie(token: string | null): Promise<void> {
+  try {
+    await fetch('/api/session', {
+      method: token ? 'POST' : 'DELETE',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'same-origin',
+    })
+  } catch {
+    // Offline; sign-in or the next token refresh will set it again.
+  }
+}
+
 /* --------------------------------- rows --------------------------------- */
 
 export type NoteRow = {

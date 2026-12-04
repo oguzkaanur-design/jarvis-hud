@@ -15,10 +15,39 @@ const { writeFile } = require('node:fs/promises')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const { createUrlGuard } = require('./url-guard.cjs')
+const { createExternalOpener, installNavigationGuard } = require('./navigation.cjs')
 
 // Point the shell at any deployment with MUREKKEP_URL=... before launching.
 const APP_URL =
   process.env.MUREKKEP_URL || 'https://murekkep-2lpe3f-preview.freebuff.page'
+
+/**
+ * A typo in MUREKKEP_URL stops the shell with a plain explanation instead of
+ * loading an address that is not a web page.
+ */
+function configuredUrlGuard() {
+  try {
+    // Only the parsed app origin may stay inside a shell window: a prefix test
+    // on an APP_URL without a trailing slash also accepts
+    // https://…freebuff.page.attacker.example and would hand that page the
+    // preload API. A packaged build never allows a plain-http loopback origin.
+    return createUrlGuard(APP_URL, { allowLocalDev: !app.isPackaged })
+  } catch (error) {
+    dialog.showErrorBox(
+      'Mürekkep — sunucu adresi geçersiz',
+      `${error.message}\n\nMUREKKEP_URL ayarını düzeltip Mürekkep'i yeniden aç.`,
+    )
+    app.exit(1)
+    // `app.exit` ends the process; the throw keeps the failure fatal if it
+    // ever returns instead of running with an address the policy refused.
+    throw error
+  }
+}
+
+const urlGuard = configuredUrlGuard()
+/** https and mailto links leave the shell; nothing else is launched. */
+const openExternal = createExternalOpener(urlGuard, shell)
 
 // `Mürekkep.exe --widget` opens only the desktop notes board; a desktop or
 // taskbar shortcut can pass the flag for a one-click widget.
@@ -41,7 +70,7 @@ const SHELL_STATE = 'shell-version'
 async function clearWebCaches() {
   try {
     await session.defaultSession.clearStorageData({
-      origin: new URL(APP_URL).origin,
+      origin: urlGuard.origin,
       storages: ['serviceworkers', 'cachestorage'],
     })
   } catch {
@@ -104,7 +133,7 @@ function failurePage(code, description) {
   <h1>Defter açılamadı</h1>
   <p>Mürekkep sunucusuna ulaşılamadı. İnternet bağlantını kontrol edip yeniden dene.</p>
   <p><code>${escapeHtml(code)} · ${escapeHtml(description)}</code></p>
-  <a href="${APP_URL}">Yeniden dene</a>
+  <a href="${escapeHtml(APP_URL)}">Yeniden dene</a>
 </main></body></html>`
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`
 }
@@ -114,6 +143,7 @@ function failurePage(code, description) {
  * times, and a failed load explains itself with a retry link.
  */
 function guardWindow(target, label) {
+  installNavigationGuard(target.webContents, urlGuard, openExternal)
   let recoveries = 0
   target.webContents.on('render-process-gone', (_event, details) => {
     if (details.reason === 'clean-exit' || recoveries >= 3) return
@@ -136,8 +166,15 @@ function guardWindow(target, label) {
   )
 }
 
+/** A BrowserWindow that already carries the navigation guard and recovery. */
+function shellWindow(options, label) {
+  const target = new BrowserWindow(options)
+  guardWindow(target, label)
+  return target
+}
+
 function createWindow() {
-  win = new BrowserWindow({
+  win = shellWindow({
     width: 1360,
     height: 900,
     minWidth: 780,
@@ -151,23 +188,11 @@ function createWindow() {
       nodeIntegration: false,
       spellcheck: true,
     },
-  })
+  }, 'ana pencere')
 
   win.once('ready-to-show', () => win.show())
-  guardWindow(win, 'ana pencere')
   void win.loadURL(APP_URL)
 
-  // The notebook lives on the web; only its own origin stays inside the window.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(APP_URL)) return { action: 'allow' }
-    void shell.openExternal(url)
-    return { action: 'deny' }
-  })
-  win.webContents.on('will-navigate', (event, url) => {
-    if (url.startsWith(APP_URL)) return
-    event.preventDefault()
-    void shell.openExternal(url)
-  })
   win.on('closed', () => {
     win = null
   })
@@ -188,7 +213,7 @@ function openCapture() {
     captureWin.focus()
     return
   }
-  captureWin = new BrowserWindow({
+  captureWin = shellWindow({
     width: 600,
     height: 470,
     resizable: false,
@@ -205,7 +230,7 @@ function openCapture() {
       nodeIntegration: false,
       spellcheck: true,
     },
-  })
+  }, 'hızlı yakalama')
   captureWin.setMenuBarVisibility(false)
   captureWin.once('ready-to-show', () => {
     captureWin.show()
@@ -214,7 +239,6 @@ function openCapture() {
   captureWin.on('closed', () => {
     captureWin = null
   })
-  guardWindow(captureWin, 'hızlı yakalama')
   void captureWin.loadURL(captureUrl())
 }
 
@@ -267,7 +291,7 @@ function openSticky() {
     stickyWin.focus()
     return
   }
-  stickyWin = new BrowserWindow({
+  stickyWin = shellWindow({
     ...savedBounds('sticky', { width: 340, height: 420 }),
     minWidth: 260,
     minHeight: 220,
@@ -287,7 +311,7 @@ function openSticky() {
       nodeIntegration: false,
       spellcheck: true,
     },
-  })
+  }, 'yapışkan not')
   stickyWin.setMenuBarVisibility(false)
   stickyWin.once('ready-to-show', () => {
     stickyWin.show()
@@ -297,7 +321,6 @@ function openSticky() {
     stickyWin = null
   })
   rememberBounds(stickyWin, 'sticky')
-  guardWindow(stickyWin, 'yapışkan not')
   void stickyWin.loadURL(stickyUrl())
 }
 
@@ -436,7 +459,7 @@ function openWidget() {
     widgetWin.focus()
     return
   }
-  widgetWin = new BrowserWindow({
+  widgetWin = shellWindow({
     ...savedBounds('widget', { width: 330, height: 500 }),
     minWidth: 260,
     minHeight: 240,
@@ -458,7 +481,7 @@ function openWidget() {
       nodeIntegration: false,
       spellcheck: false,
     },
-  })
+  }, 'masaüstü notları')
   widgetWin.setMenuBarVisibility(false)
   // Showing without focus lets the board appear without stealing the cursor.
   widgetWin.once('ready-to-show', () => {
@@ -485,7 +508,6 @@ function openWidget() {
     widgetWin = null
   })
   rememberBounds(widgetWin, 'widget')
-  guardWindow(widgetWin, 'masaüstü notları')
   void widgetWin.loadURL(widgetUrl())
 }
 
@@ -635,7 +657,7 @@ function buildMenu() {
       submenu: [
         {
           label: 'Tarayıcıda aç',
-          click: () => void shell.openExternal(APP_URL),
+          click: () => openExternal(APP_URL),
         },
         { label: `Sürüm ${app.getVersion()}`, enabled: false },
       ],

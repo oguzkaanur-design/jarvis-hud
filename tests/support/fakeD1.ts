@@ -25,6 +25,10 @@ class Statement {
   }
 
   async first<T>(): Promise<T | null> {
+    if (this.db.failNextFirst) {
+      this.db.failNextFirst = false
+      throw new Error('FakeD1 first() failure')
+    }
     return this.db.first<T>(this.sql, this.args)
   }
 
@@ -33,6 +37,10 @@ class Statement {
   }
 
   async run(): Promise<{ success: true }> {
+    if (this.db.failNextRun) {
+      this.db.failNextRun = false
+      throw new Error('FakeD1 run() failure')
+    }
     this.db.run(this.sql, this.args)
     return { success: true }
   }
@@ -42,6 +50,9 @@ export class FakeD1 {
   readonly tables = new Map<string, Row[]>()
   readonly created: string[] = []
   readonly altered: string[] = []
+  /** One-shot failure injection for quota tests. */
+  failNextFirst = false
+  failNextRun = false
 
   prepare(sql: string): Statement {
     return new Statement(this, sql)
@@ -56,6 +67,24 @@ export class FakeD1 {
   }
 
   first<T>(sql: string, args: Args): T | null {
+    // The Worker's atomic daily quota: increment until the ceiling, then stop
+    // and return no row so the caller rejects without moving the counter.
+    if (sql.includes('insert into ai_usage') && sql.includes('returning count')) {
+      const [owner, day, limit] = args
+      const rows = this.tables.get('ai_usage') ?? []
+      let row = rows.find(
+        (item) => item.owner_sub === owner && item.day === day,
+      )
+      if (!row) {
+        row = { owner_sub: owner, day, count: 1 }
+        rows.push(row)
+        this.tables.set('ai_usage', rows)
+        return { count: 1 } as T
+      }
+      if (Number(row.count) >= Number(limit)) return null
+      row.count = Number(row.count) + 1
+      return { count: row.count } as T
+    }
     if (sql.includes('from ai_usage where')) {
       const row = this.rows('ai_usage').find(
         (item) => item.owner_sub === args[0] && item.day === args[1],
@@ -108,16 +137,6 @@ export class FakeD1 {
       this.altered.push('share_links.expires_at')
       for (const row of this.rows('share_links'))
         if (!('expires_at' in row)) row.expires_at = null
-      return
-    }
-
-    if (sql.startsWith('insert into ai_usage')) {
-      const [owner, day] = args
-      const existing = this.rows('ai_usage').find(
-        (row) => row.owner_sub === owner && row.day === day,
-      )
-      if (existing) existing.count = Number(existing.count) + 1
-      else this.tables.get('ai_usage')!.push({ owner_sub: owner, day, count: 1 })
       return
     }
 

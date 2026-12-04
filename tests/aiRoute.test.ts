@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { createApp } from '../src/worker/app'
 import type { Env } from '../src/worker/auth'
+import { FakeD1 } from './support/fakeD1'
 
 /**
  * `/api/ai/edit` spends the deployment's Gemini quota, so these tests pin the
@@ -14,8 +15,11 @@ const GEMINI_HOST = 'generativelanguage.googleapis.com'
 /** Mirrors AI_RATE_MAX in the worker: ten passes per account per minute. */
 const RATE_MAX = 10
 
+const db = new FakeD1()
+
 const env = {
   ASSETS: { fetch: async () => new Response('asset') },
+  DB: db,
   SUPABASE_URL: SUPABASE,
   SUPABASE_PUBLISHABLE_KEY: 'publishable-key',
   GEMINI_API_KEY: 'gemini-key',
@@ -380,5 +384,11 @@ describe('POST /api/ai/edit rate limit', () => {
 
     // Only the ten allowed passes were billed to Gemini.
     expect(geminiCalls()).toHaveLength(RATE_MAX)
+
+    // The minute limiter stopped the eleventh call before the daily counter.
+    const usage = db
+      .rows('ai_usage')
+      .find((row) => row.owner_sub === sessionUserId)
+    expect(usage?.count).toBe(RATE_MAX)
   })
 })

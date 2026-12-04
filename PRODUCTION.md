@@ -26,6 +26,17 @@ adresle değiştir.
 2. **Supabase projesi:** Preview ile aynı proje mi kullanılacak, yoksa ayrı bir
    production projesi mi? Ayrı proje kullanacaksan `supabase/schema.sql` dosyasını
    yeni projeye uygula; bucket ve RLS politikaları da bu dosyada.
+   Mevcut bir projede de `schema.sql` yeniden çalıştırılmalı: dosya tekrar
+   çalıştırılabilir ve not senkronizasyonunun atomic revision kontrolünü
+   (`public.sync_note`) kuran bölümü içerir. Fonksiyon yoksa uygulama
+   senkronize olamaz.
+   Aynı çalıştırma ek dosyalarının depolama politikasını da sıkılaştırır: bir
+   nesne ancak sahibinin ek metadata satırı varsa yüklenebilir. Yeni istemci
+   önce satırı yazar, sonra dosyayı yükler; şema uygulanmadan yeni istemci
+   yayınlanırsa yüklemeler reddedilir. Şemayı ve istemciyi birlikte yayınla,
+   açık sekmeleri yenile. Dosya görüntüleme `/api/files/<id>` üzerinden oturum
+   çerezine bağlıdır; Worker'da `SUPABASE_PUBLISHABLE_KEY` ve
+   `SUPABASE_SECRET_KEY` tanımlı olmalı.
 3. **E-posta:** Supabase'in varsayılan e-posta gönderimi production için uygun
    değildir. Resend SMTP'si kurulacak mı? (Önerilir.)
 
@@ -71,6 +82,9 @@ Uygulama şu anda Supabase'in kendi onay yönlendirmesini kullanıyor; bu yüzde
 Sites panelinde production ortamını seç:
 
 1. **DB** adında bir D1 veritabanı oluştur ve bağla.
+   AI uçları günlük kotayı buradaki `ai_usage` tablosundan doğrular; `DB`
+   bağlı değilse AI istekleri sessizce limitsiz çalışmaz, kontrollü **503**
+   döner. AI özelliklerini açmadan önce bağlamayı doğrula.
 2. **FILES** adında bir R2 bucket'ı oluştur ve bağla.
 3. Secret'ları **Sites → Secrets** altına ekle (değerleri sohbete yazma):
 

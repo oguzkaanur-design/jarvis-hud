@@ -3,6 +3,9 @@
   "name": "web-app",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-11-11",
+  // AI günlük kotası (ai_usage) ve diğer D1 özellikleri "DB" bağlamasını
+  // gerektirir. Sites dağıtımında bu bağlama platform tarafından eklenir;
+  // eksikse AI uçları sessizce limitsiz çalışmak yerine kontrollü 503 döner.
   "assets": {
     // `wrangler dev` (konteyner) bu dizini doğrudan sunar. Cloudflare Vite
     // eklentisi build sırasında bu alanı yok sayar ve kendi çıktısında

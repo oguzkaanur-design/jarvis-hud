@@ -79,11 +79,18 @@ export async function aiStatus(): Promise<AiStatus> {
     | null
   if (!response.ok)
     throw new ApiError(data?.error ?? 'AI durumu okunamadı.', response.status)
+  // A missing count would otherwise render as a confident 0/200 and invite
+  // overuse; the Worker always sends a real count or a 503.
+  if (
+    typeof data?.usedToday !== 'number' ||
+    typeof data?.dailyLimit !== 'number'
+  )
+    throw new ApiError('AI kullanım bilgisi okunamadı.', 502)
   return {
     gemini: data?.gemini === true,
     groq: data?.groq === true,
-    usedToday: typeof data?.usedToday === 'number' ? data.usedToday : 0,
-    dailyLimit: typeof data?.dailyLimit === 'number' ? data.dailyLimit : 200,
+    usedToday: data.usedToday,
+    dailyLimit: data.dailyLimit,
   }
 }
 
