@@ -298,14 +298,6 @@ async function syncNotes(payload: Record<string, unknown> | null): Promise<SyncR
           'Sunucu şeması güncel değil: supabase/schema.sql dosyasını yeniden çalıştır.',
           503,
         )
-      // The revision guard refuses an equal or older revision written straight
-      // to the table (a stale tab, or a restore racing another device). The
-      // Postgres wording is English, so say what the user can do instead.
-      if (error.code === '40001')
-        throw new ApiError(
-          'Not başka bir cihazda değişti; sayfayı yenileyip yeniden dene.',
-          409,
-        )
       throw new ApiError(error.message, 400)
     }
     const result = data as SyncNoteResult
@@ -449,7 +441,11 @@ async function syncNotes(payload: Record<string, unknown> | null): Promise<SyncR
     const { error } = await client
       .from('notebooks')
       .upsert(bookWrites, { onConflict: 'id,owner_sub' })
-    if (error) throw new ApiError(error.message, 400)
+    if (error)
+      throw new ApiError(
+        'Defterler eşitlenemedi; sayfayı yenileyip yeniden dene.',
+        400,
+      )
   }
 
   /* -------------------------------- pull -------------------------------- */

@@ -38,11 +38,15 @@ const syncNoteFunction = schema.match(
   // SQL editor installs (and not just the body).
   /create or replace function public\.sync_note[\s\S]*?to authenticated, service_role;/i,
 )?.[0]
+const revisionGuard = schema.match(
+  // Function plus the trigger that installs it, up to the final statement.
+  /create or replace function public\.notes_revision_guard[\s\S]*?execute function public\.notes_revision_guard\(\);/i,
+)?.[0]
 
 beforeAll(async () => {
-  if (!notesTable || !syncNoteFunction) {
+  if (!notesTable || !syncNoteFunction || !revisionGuard) {
     throw new Error(
-      'supabase/schema.sql: notes tablosu veya public.sync_note bulunamadı.',
+      'supabase/schema.sql: notes tablosu, public.sync_note ya da revision guard bulunamadı.',
     )
   }
   db = new PGlite()
@@ -74,6 +78,7 @@ beforeAll(async () => {
   await db.exec(syncNoteFunction)
   // Re-running the section must be safe, like the rest of schema.sql.
   await db.exec(syncNoteFunction)
+  await db.exec(revisionGuard)
   await db.exec(`insert into auth.users (id) values ('${ALICE}'), ('${BOB}')`)
 }, 120_000)
 
@@ -530,5 +535,50 @@ describe('sync_note revision control', () => {
     } finally {
       await db.exec('reset role')
     }
+  })
+})
+
+/**
+ * The trigger is the last line of defence for writers that bypass sync_note:
+ * a backup restore, or a tab still running an older bundle that upserts the
+ * notes table directly. sync_note itself always moves the revision forward.
+ */
+describe('notes_revision_guard', () => {
+  test('a direct write cannot replace the stored revision', async () => {
+    const id = 'note-guard-02'
+    await syncAs(ALICE, note(id, 1, { body: 'sunucu' }))
+
+    // A stale tab writes the same revision with its own text.
+    let refused = ''
+    await claim(ALICE)
+    await db.exec('set role authenticated')
+    try {
+      await db.query(
+        'update public.notes set body = $1 where id = $2 and owner_sub = $3',
+        ['eski sekme', id, ALICE],
+      )
+    } catch (error) {
+      refused = (error as { code?: string }).code ?? (error as Error).message
+    } finally {
+      await db.exec('reset role')
+    }
+    expect(refused).toMatch(/40001|cannot replace revision/)
+
+    // Moving the revision forward is how a legitimate writer changes the row.
+    await db.exec('set role authenticated')
+    try {
+      await db.query(
+        'update public.notes set body = $1, rev = rev + 1 where id = $2 and owner_sub = $3',
+        ['yeni hâl', id, ALICE],
+      )
+    } finally {
+      await db.exec('reset role')
+    }
+    const stored = await rowsAs<{ body: string; rev: number }>(
+      ALICE,
+      'select body, rev from public.notes where id = $1',
+      [id],
+    )
+    expect(stored).toEqual([{ body: 'yeni hâl', rev: 2 }])
   })
 })

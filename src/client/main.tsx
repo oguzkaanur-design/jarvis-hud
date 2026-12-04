@@ -106,7 +106,7 @@ const SYNC_COPY: Record<SyncStatus, string> = {
   saving: 'Kaydediliyor…',
   synced: 'Tüm cihazlarda güncel',
   offline: 'Çevrimdışı — sırada bekliyor',
-  error: 'Eşitlenemedi — sırada bekliyor',
+  error: 'Eşitlenemedi — yeniden denenecek',
 }
 
 /** The visible sort chips; the same three orders the old select offered. */
@@ -3545,7 +3545,9 @@ function Workspace({
             <span className="offline-bar__count">
               {store.pending > 0
                 ? `${store.pending} değişiklik bekliyor`
-                : 'yazdıkların cihazda'}
+                : offline
+                  ? 'yazdıkların cihazda'
+                  : 'son eşitleme tamamlanmadı'}
             </span>
           </span>
           <span className="offline-bar__chev" aria-hidden="true">
