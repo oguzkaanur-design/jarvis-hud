@@ -106,7 +106,7 @@ const SYNC_COPY: Record<SyncStatus, string> = {
   saving: 'Kaydediliyor…',
   synced: 'Tüm cihazlarda güncel',
   offline: 'Çevrimdışı — sırada bekliyor',
-  error: 'Bağlantı kurulamadı',
+  error: 'Eşitlenemedi — sırada bekliyor',
 }
 
 /** The visible sort chips; the same three orders the old select offered. */
@@ -3486,6 +3486,9 @@ function Workspace({
   }
 
   const offline = store.status === 'offline'
+  // A queued change is unsynced whether the network is down or the server
+  // refused the write; the bar has to stay reachable in both cases.
+  const unsynced = offline || store.status === 'error'
 
   const goHome = () => {
     // The notes-only app has no HUD to go back to: the list is home.
@@ -3528,7 +3531,7 @@ function Workspace({
 
   return (
     <div className={appClass}>
-      {offline && (
+      {unsynced && (
         <button
           type="button"
           className="offline-bar"
@@ -3538,7 +3541,7 @@ function Workspace({
         >
           <span className="offline-bar__dot" aria-hidden="true" />
           <span className="offline-bar__text">
-            Çevrimdışı
+            {offline ? 'Çevrimdışı' : 'Eşitlenemedi'}
             <span className="offline-bar__count">
               {store.pending > 0
                 ? `${store.pending} değişiklik bekliyor`

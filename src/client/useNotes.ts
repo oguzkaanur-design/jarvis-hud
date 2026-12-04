@@ -467,7 +467,11 @@ export function useNotes(userId: string) {
     } catch (cause) {
       const message =
         cause instanceof Error ? cause.message : 'Senkronizasyon başarısız oldu.'
-      setStatus('offline')
+      // A server-side failure (revision guard, RLS, schema) is not the same as
+      // being offline; saying "çevrimdışısın" sends the user to their Wi-Fi.
+      const online =
+        typeof navigator === 'undefined' || navigator.onLine !== false
+      setStatus(online ? 'error' : 'offline')
       setError(message)
       return { ok: false, pending: pendingCount, error: message }
     } finally {

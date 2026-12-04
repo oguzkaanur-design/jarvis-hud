@@ -3050,7 +3050,9 @@ export function NoteEditor({
                 ? 'Kaydediliyor…'
                 : status === 'offline'
                   ? 'Çevrimdışısın. Yazdıkların bu cihazda duruyor, bağlantı gelince gönderilecek.'
-                  : 'Otomatik kaydedildi'}
+                  : status === 'error'
+                    ? 'Eşitlenemedi. Yazdıkların bu cihazda duruyor.'
+                    : 'Otomatik kaydedildi'}
             </span>
             <span className="editor__foot-side">
               <span className="editor__meter">

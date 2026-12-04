@@ -1046,7 +1046,8 @@ export function HudDock({
     .map((part) => part[0]?.toLocaleUpperCase('tr-TR'))
     .join('')
 
-  const offline = status === 'offline' || status === 'error'
+  const offline = status === 'offline'
+  const unsynced = offline || status === 'error'
 
   return (
     <motion.nav
@@ -1080,7 +1081,15 @@ export function HudDock({
       <span className="hud-dock__sep" aria-hidden="true" />
       <DockIcon label="Ayarlar" icon="settings" onClick={onSettings} />
       <DockIcon
-        label={offline ? 'Çevrimdışı' : pending ? `${pending} bekliyor` : 'Eşitlendi'}
+        label={
+          unsynced
+            ? offline
+              ? 'Çevrimdışı'
+              : 'Eşitlenemedi'
+            : pending
+              ? `${pending} bekliyor`
+              : 'Eşitlendi'
+        }
         icon="sync"
         onClick={onSync}
       />

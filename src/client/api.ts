@@ -298,6 +298,14 @@ async function syncNotes(payload: Record<string, unknown> | null): Promise<SyncR
           'Sunucu şeması güncel değil: supabase/schema.sql dosyasını yeniden çalıştır.',
           503,
         )
+      // The revision guard refuses an equal or older revision written straight
+      // to the table (a stale tab, or a restore racing another device). The
+      // Postgres wording is English, so say what the user can do instead.
+      if (error.code === '40001')
+        throw new ApiError(
+          'Not başka bir cihazda değişti; sayfayı yenileyip yeniden dene.',
+          409,
+        )
       throw new ApiError(error.message, 400)
     }
     const result = data as SyncNoteResult
@@ -1171,8 +1179,21 @@ async function restoreBackup(id: string): Promise<{ result: BackupRestoreResult 
       ),
     )
   }
-  if (writes.length)
-    await client.from('notes').upsert(writes, { onConflict: 'id,owner_sub' })
+  if (writes.length) {
+    const { error } = await client
+      .from('notes')
+      .upsert(writes, { onConflict: 'id,owner_sub' })
+    // A note can change on another device between the select above and this
+    // write; the revision guard refuses it. Reporting a partial restore as
+    // success would promise notes that never came back.
+    if (error)
+      throw new ApiError(
+        error.code === '40001'
+          ? 'Geri yükleme sırasında not başka bir cihazda değişti; sayfayı yenileyip yeniden dene.'
+          : 'Geri yükleme yazılamadı; sayfayı yenileyip yeniden dene.',
+        error.code === '40001' ? 409 : 400,
+      )
+  }
 
   const bookIds = payload.notebooks.map((book) => book.id)
   const existingBooks = new Map<string, NotebookRow>()
@@ -1201,10 +1222,16 @@ async function restoreBackup(id: string): Promise<{ result: BackupRestoreResult 
       ),
     )
   }
-  if (bookWrites.length)
-    await client
+  if (bookWrites.length) {
+    const { error } = await client
       .from('notebooks')
       .upsert(bookWrites, { onConflict: 'id,owner_sub' })
+    if (error)
+      throw new ApiError(
+        'Defterler yazılamadı; sayfayı yenileyip yeniden dene.',
+        400,
+      )
+  }
 
   forgetSearchCache()
   return {
