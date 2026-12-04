@@ -3,7 +3,7 @@
 Uygulamanın Android kabuğu. İçinde ayrı bir kopya değil, yayındaki Mürekkep
 adresi açılıyor (`https://murekkep-2lpe3f-preview.freebuff.page/`).
 
-## Sadece notlar (2.1.0)
+## Sadece notlar (2.2.0)
 
 Bu kabuk **sadece notlar** uygulamasıdır: site `?app=notes` ile açılır ve web
 tarafı Jarvis HUD'ını (ana ekran, arama, takvim, finans, alışveriş, Drive)
@@ -21,7 +21,9 @@ Kabuk neler yapıyor:
 - Android geri tuşu uygulama içinde geri gider: açık not, panel veya menü önce
   kapanır; uygulama ancak kapatacak katman kalmadıysa kapanır. Android 13+
   jest geri hareketi de aynı davranışı kullanır.
-- **Dosya seçici**: fotoğraf ve PDF eklemek için sistem seçicisi açılır.
+- **Dosya seçici**: sayfanın istediği dosya tipleriyle açılır; sabit bir
+  fotoğraf/PDF filtresi yok. Böylece ayarlardaki **Google Keep (.zip)**
+  aktarımı da telefondan çalışır (2.2.0 ile geldi; 2.1.0 zip'i göstermiyordu).
 - **Mikrofon**: izin Android penceresinden istenir; kayıt WebView'e
   bırakılmaz. Uygulama kendi `MediaRecorder`'ıyla kaydeder ve klibi yazıya
   çevrilmek üzere sayfaya verir; bazı WebView'ler izin verilse bile ses
