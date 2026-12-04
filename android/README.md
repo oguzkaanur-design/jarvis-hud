@@ -67,6 +67,10 @@ bash android/build.sh
 Çıktı: `android/build/Murekkep.apk` ve `artifacts/Murekkep-<sürüm>.apk`. Sürüm
 adı `AndroidManifest.xml` içindeki `versionName` değerinden okunur.
 
+İmza anahtarı olmayan makineler (GitHub Actions) için `bash android/build.sh
+--unsigned` imzasız APK üretir (`artifacts/Murekkep-<sürüm>-unsigned.apk`). Bu
+dosya telefona kurulamaz; yalnızca derlemenin geçtiğini doğrular.
+
 `artifacts/` git'e girmez ama `bun run build` (postbuild) içindeki APK'ları
 `dist/client` klasörüne kopyalar; site yayınlandığında dosya
 `https://<site>/Murekkep-<sürüm>.apk` adresinden tek dokunuşla indirilir ve

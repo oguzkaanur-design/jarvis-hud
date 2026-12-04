@@ -2386,7 +2386,17 @@ ${expiryLine}
   app.post('/api/errors', (c) => c.body(null, 204))
 
   // Everything else is the single page application: index.html and friends.
-  app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw))
+  app.all('*', async (c) => {
+    const response = await c.env.ASSETS.fetch(c.req.raw)
+    // Eski bir APK bağlantısı SPA sayfasına düşmesin: Android indirdiği HTML'i
+    // paket sanıp "ayrıştırılamadı" der. Var olmayan dosya açık 404 dönsün.
+    if (
+      /\.apk$/i.test(new URL(c.req.url).pathname) &&
+      (response.headers.get('content-type') ?? '').includes('text/html')
+    )
+      return c.text('Bu APK artık yayında değil.', 404)
+    return response
+  })
 
   return app
 }

@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # Builds a signed, installable APK with the plain Android SDK tools.
 # Requires JAVA_HOME (JDK 17) and ANDROID_HOME with platform 34 + build-tools 34.
+#
+#   bash android/build.sh             # imzalı APK (keystore + parola gerekir)
+#   bash android/build.sh --unsigned  # yalnızca derleme doğrulaması (CI)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
+UNSIGNED=0
+[ "${1:-}" = "--unsigned" ] && UNSIGNED=1
+
 : "${JAVA_HOME:?JAVA_HOME gerekli (JDK 17)}"
 : "${ANDROID_HOME:?ANDROID_HOME gerekli (Android SDK)}"
 
@@ -62,6 +68,18 @@ fi
 
 "$BT/zipalign" -f 4 "$OUT/app-unsigned.apk" "$OUT/app-aligned.apk"
 
+VERSION="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' \
+  "$ROOT/app/src/main/AndroidManifest.xml" | head -n 1 | tr -d '\r')"
+mkdir -p "$ROOT/../artifacts"
+
+# --unsigned: imza anahtarı olmayan makineler için (GitHub Actions). Çıktı
+# kurulabilir bir APK değil; imzalanmadan telefona yüklenemez.
+if [ "$UNSIGNED" = "1" ]; then
+  cp "$OUT/app-aligned.apk" "$ROOT/../artifacts/Murekkep-$VERSION-unsigned.apk"
+  echo "İmzasız APK: $ROOT/../artifacts/Murekkep-$VERSION-unsigned.apk"
+  exit 0
+fi
+
 KEYSTORE="$ROOT/murekkep.keystore"
 if [ ! -f "$KEYSTORE" ]; then
   # Debug-style key: it only has to keep upgrades installable over each other.
@@ -78,9 +96,6 @@ fi
 
 "$APKSIGNER" verify --print-certs "$OUT/Murekkep.apk" | sed -n '1,3p'
 "$BT/aapt2" dump badging "$OUT/Murekkep.apk" | sed -n '1,3p'
-mkdir -p "$ROOT/../artifacts"
-VERSION="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' \
-  "$ROOT/app/src/main/AndroidManifest.xml" | head -n 1 | tr -d '\r')"
 cp "$OUT/Murekkep.apk" "$ROOT/../artifacts/Murekkep-$VERSION.apk"
 echo "APK: $OUT/Murekkep.apk"
 echo "Kopya: $(cd "$ROOT/.." && pwd)/artifacts/Murekkep-$VERSION.apk"

@@ -20,20 +20,26 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
-
+      # ubuntu-latest imajı Android SDK ile geliyor; ek setup adımı kırılıyordu.
       - name: SDK bileşenleri
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+        run: |
+          set -euo pipefail
+          echo "ANDROID_HOME=${ANDROID_HOME:-/usr/local/lib/android/sdk}" >> "$GITHUB_ENV"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          ls "$SDK/platforms/android-34/android.jar" "$SDK/build-tools/34.0.0/aapt2" \
+            || (yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null && \
+                "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0")
 
-      - name: APK derle
-        run: bash android/build.sh
-        env:
-          ANDROID_HOME: /usr/local/lib/android/sdk
+      # Depoda imza anahtarı yok: CI yalnızca derlemenin geçtiğini doğrular ve
+      # imzasız APK'yı artifact olarak yükler. İmzalı APK yerelde üretilip
+      # public/ altında yayınlanır.
+      - name: APK derle (imzasız)
+        run: bash android/build.sh --unsigned
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Murekkep-APK
-          path: artifacts/Murekkep-*.apk
+          name: Murekkep-APK-imzasiz
+          path: artifacts/Murekkep-*-unsigned.apk
           if-no-files-found: error
 
   windows:
