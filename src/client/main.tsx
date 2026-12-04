@@ -3516,7 +3516,7 @@ function Workspace({
   const appClass = libraryOpen
     ? `app app--classic ${
         classicThreePane ? 'app--3' : classicTwoPane ? 'app--2' : 'app--1'
-      } ${activeNote ? 'app--editing' : ''} ${offline ? 'app--offline' : ''} ${
+      } ${activeNote ? 'app--editing' : ''} ${unsynced ? 'app--offline' : ''} ${
         railHidden || focusMode ? 'app--no-rail' : ''
       } ${listHidden || focusMode ? 'app--no-list' : ''} ${
         focusMode ? 'app--focus' : ''
@@ -3524,7 +3524,7 @@ function Workspace({
         stickyStandalone ? 'app--sticky' : ''
       } ${widgetStandalone ? 'app--widget' : ''}`
     : `app app--hud ${financeOpen ? 'app--finance' : ''} ${activeNote ? 'app--editing' : ''} ${
-        offline ? 'app--offline' : ''
+        unsynced ? 'app--offline' : ''
       } ${captureStandalone ? 'app--capture' : ''} ${
         stickyStandalone ? 'app--sticky' : ''
       } ${widgetStandalone ? 'app--widget' : ''}`
