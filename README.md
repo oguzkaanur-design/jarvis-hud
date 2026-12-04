@@ -7,7 +7,11 @@ eşitlenir.
 
 ## İndir
 
-- **Android APK:** [Mürekkep 2.0.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.0.0) — imzalı; 1.9.0 kuruluysa üzerine güncellenir.
+- **Android APK:** [Mürekkep 2.2.0](https://murekkep-2lpe3f-preview.freebuff.page/Murekkep-2.2.0.apk)
+  — imzalı, 46 KB'lık WebView kabuğu (Android 10+). Yeni imza anahtarıyla
+  derlendiği için 2.0.0 ya da daha eski bir APK kuruluysa önce kaldırılmalı;
+  temiz kurulumda sorun yok.
+- **Eski sürüm:** [Mürekkep 2.0.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.0.0)
 - **Web:** [murekkep-2lpe3f-preview.freebuff.page/?app=notes](https://murekkep-2lpe3f-preview.freebuff.page/?app=notes)
 
 ## Neler var
@@ -434,7 +438,8 @@ kapatılması. Geliştirmede bağlantı yalnızca açıkça etkinleştirilirse l
 
 - **Android APK:** `android/` klasörü yayındaki adresi açan ince bir WebView
   kabuğu. JDK 17 + Android SDK 34 ile `bash android/build.sh`; çıktı
-  `artifacts/Murekkep-2.0.0.apk`. Ayrıntı: `android/README.md`.
+  `artifacts/Murekkep-2.2.0.apk`, `bun run build` onu sitenin köküne
+  (`/Murekkep-2.2.0.apk`) kopyalar. Ayrıntı: `android/README.md`.
 - **Windows:** `desktop/` klasöründeki Electron kabuğu. `.exe` üretimi için
   `.github/workflows/build-apps.yml` (GitHub Actions) ya da Windows'ta
   `npm run dist`. Ayrıntı: `desktop/README.md`.

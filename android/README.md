@@ -77,7 +77,7 @@ Derleme Gradle kullanmıyor; `aapt2 → javac → d8 → zipalign → apksigner`
 sırasıyla doğrudan SDK araçlarıyla paketliyor. Bu yüzden ilk derleme saniyeler
 sürüyor.
 
-İmzalama `android/murekkep.keystore` ile yapılır; parolalar `MUREKKEP_STORE_PASS` ve `MUREKKEP_KEY_PASS` ortam değişkenlerinden okunur. Keystore repoda tutulmaz. Bu, yan
+İmzalama `android/murekkep.keystore` ile yapılır; parolalar `MUREKKEP_STORE_PASS` ve `MUREKKEP_KEY_PASS` ortam değişkenlerinden okunur (yoksa `android/keystore.properties` dosyasından). Keystore yoksa `build.sh` ilk derlemede yeni bir anahtar üretir. Keystore ve `keystore.properties` repoda tutulmaz; ikisini de yedekle, çünkü yeni APK'lar ancak aynı anahtarla imzalanınca eskisinin üzerine kurulur. Bu, yan
 yükleme için kendi ürettiğimiz bir anahtar; Play Store'a yükleyeceksen kendi
 anahtarını kullan. Aynı anahtarla imzalanan yeni sürümler, eskisinin üzerine
 kurulabilir.
