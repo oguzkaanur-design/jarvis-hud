@@ -460,13 +460,13 @@ describe('sync_note revision control', () => {
           id,
           'eski kopya',
         ]),
-      ).rejects.toThrow(/cannot replace revision/)
+      ).rejects.toThrow(/başka bir cihazda değişti/i)
       await expect(
         db.query('update public.notes set body = $2, rev = 1 where id = $1', [
           id,
           'daha eski',
         ]),
-      ).rejects.toThrow(/cannot replace revision/)
+      ).rejects.toThrow(/başka bir cihazda değişti/i)
       // The same content at the same revision is a harmless retry.
       const { rows } = await db.query(
         'update public.notes set body = $2, rev = 2 where id = $1 returning id',
@@ -549,7 +549,7 @@ describe('notes_revision_guard', () => {
     await syncAs(ALICE, note(id, 1, { body: 'sunucu' }))
 
     // A stale tab writes the same revision with its own text.
-    let refused = ''
+    let refused: { code?: string; message: string } | null = null
     await claim(ALICE)
     await db.exec('set role authenticated')
     try {
@@ -558,11 +558,15 @@ describe('notes_revision_guard', () => {
         ['eski sekme', id, ALICE],
       )
     } catch (error) {
-      refused = (error as { code?: string }).code ?? (error as Error).message
+      refused = error as { code?: string; message: string }
     } finally {
       await db.exec('reset role')
     }
-    expect(refused).toMatch(/40001|cannot replace revision/)
+    // The toast renders `message`; `code` is what the client branches on.
+    expect(refused?.code).toBe('40001')
+    expect(refused?.message).toMatch(/başka bir cihazda değişti/i)
+    // The English wording only lives in the error detail for logs.
+    expect(refused?.message).not.toMatch(/cannot replace revision/i)
 
     // Moving the revision forward is how a legitimate writer changes the row.
     await db.exec('set role authenticated')

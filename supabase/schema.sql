@@ -580,10 +580,14 @@ begin
            is distinct from
            (to_jsonb(old) - 'updated_at' - 'rev' - 'search')
      ) then
-    raise exception 'note %: revision % cannot replace revision %',
-      new.id, new.rev, old.rev
+    -- This message reaches the user: a stale tab or a failed restore shows it
+    -- in a toast. Keep it actionable Turkish; the technical detail belongs in
+    -- the error detail, which the client does not render.
+    raise exception 'Not başka bir cihazda değişti; sayfayı yenileyip yeniden dene.'
       using errcode = '40001',
-            hint = 'Reload the app and retry; the note changed on another device.';
+            detail = format('note %s: revision %s cannot replace revision %s',
+              new.id, new.rev, old.rev),
+            hint = 'Notu yeniden yükleyip düzenlemeyi tekrar dene.';
   end if;
   return new;
 end;
