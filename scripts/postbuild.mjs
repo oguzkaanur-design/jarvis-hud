@@ -74,9 +74,15 @@ function publishApks(dist) {
   for (const name of apks) {
     const fresh = join(artifacts, name)
     const committed = join(shipped, name)
+    // A clean checkout has only `public/`, so an APK that exists solely in
+    // `artifacts/` would vanish from a fresh deploy while this index and the
+    // page still link to it.
+    if (!existsSync(committed))
+      throw new Error(
+        `artifacts/${name} is not committed under public/${name}; commit the new build before shipping it.`,
+      )
     if (
       existsSync(fresh) &&
-      existsSync(committed) &&
       !readFileSync(fresh).equals(readFileSync(committed))
     )
       throw new Error(
@@ -86,7 +92,9 @@ function publishApks(dist) {
   }
 
   // The site links the current build without hardcoding a version: the page
-  // reads this index and falls back to a constant when it is missing.
+  // reads this index and falls back to a constant when it is missing. Every
+  // candidate is committed under `public/` by the guard above, so the newest
+  // name in this index survives a clean deploy.
   const notes = apks
     .filter((name) => /^Murekkep-\d+\.\d+\.\d+\.apk$/.test(name))
     .sort((a, b) =>

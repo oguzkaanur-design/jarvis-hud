@@ -1256,8 +1256,8 @@ function SettingsModal({
         <InstallLinks />
         <p className="setting__hint">
           Telefonda tek dokunuşla kurulur. Mürekkep notlar uygulaması, Korb ise
-          alışveriş uygulaması; ikisi ayrı kurulur. Dosyalar sunulurken repoda
-          tutulmaz.
+          alışveriş uygulaması; ikisi ayrı kurulur. Kurulum dosyaları sitenin
+          kökünde yayınlanır; yenisi çıktığında bağlantı kendiliğinden güncellenir.
         </p>
       </section>
     </Modal>
