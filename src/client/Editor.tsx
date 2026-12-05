@@ -2710,6 +2710,11 @@ export function NoteEditor({
                             ))}
                           </div>
                         </div>
+
+                        <div className="format-drawer__zoom">
+                          <span>Sayfa ölçeği</span>
+                          {zoomControls()}
+                        </div>
                       </div>
                     </div>,
                     document.body,

@@ -5877,6 +5877,29 @@ mark {
   color: var(--muted);
 }
 
+/* A desk keeps page scale in the bar; a phone moves the same control here
+   rather than dropping it when the bar cannot hold another row. */
+.format-drawer__zoom {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.format-drawer__zoom > span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+@media (max-width: 560px) {
+  .format-drawer__zoom {
+    display: flex;
+  }
+}
+
 @media (min-width: 700px) {
   .format-drawer {
     align-items: center;
