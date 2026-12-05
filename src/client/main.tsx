@@ -10,6 +10,8 @@ import {
   useState,
 } from 'react'
 import { createRoot } from 'react-dom/client'
+import { toast, Toaster } from 'sonner'
+import { syncWithToast } from './syncToast'
 import type {
   AuthUser,
   Notebook,
@@ -1270,6 +1272,7 @@ function SyncModal({
   error,
   notesCount,
   onSync,
+  onDemo,
   onClose,
 }: {
   status: SyncStatus
@@ -1279,6 +1282,8 @@ function SyncModal({
   error: string
   notesCount: number
   onSync: () => void
+  /** `?sync-demo` only: watch the success toast without a live backend. */
+  onDemo?: () => void
   onClose: () => void
 }) {
   const waiting = pendingNotes.filter((note) => !note.deleted)
@@ -1364,6 +1369,11 @@ function SyncModal({
       <button className="primary" onClick={onSync}>
         Şimdi eşitle
       </button>
+      {onDemo && (
+        <button type="button" className="ghost" onClick={onDemo}>
+          Başarılı eşitleme toast’ını dene (demo)
+        </button>
+      )}
       <p className="setting__hint">
         Silinen notlar “mezar taşı” olarak yayılır; bu yüzden başka bir cihazda
         yeniden belirmez. Aynı notu iki cihazda aynı anda düzenlersen son kaydeden
@@ -1893,6 +1903,15 @@ const NOTES_ONLY_APP =
   typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('app') === 'notes'
 
+/**
+ * `?sync-demo` adds a button that runs the real sync toast against a resolved
+ * round. A machine without a configured backend can never reach the success
+ * path otherwise, and that path is the one worth watching.
+ */
+const SYNC_DEMO =
+  typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).has('sync-demo')
+
 function Workspace({
   user,
   onSignOut,
@@ -1942,7 +1961,6 @@ function Workspace({
   }
   const [settings, setSettings] = useState(false)
   const [syncInfo, setSyncInfo] = useState(false)
-  const [toasts, setToasts] = useState<{ id: number; text: string }[]>([])
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkTag, setBulkTag] = useState('')
@@ -2014,14 +2032,57 @@ function Workspace({
     return () => window.removeEventListener('keydown', onKey)
   }, [libraryOpen, hasOpenNote])
 
-  const toast = (text: string) => {
-    const id = Date.now() + Math.random()
-    setToasts((current) => [...current, { id, text }])
-    window.setTimeout(
-      () => setToasts((current) => current.filter((item) => item.id !== id)),
-      2800,
-    )
+  /**
+   * Sync feedback earns a toast only at the two moments a glance at the rail
+   * would miss: a round that failed, and the recovery after it. The rail line
+   * keeps reporting every other state.
+   */
+  const lastSync = useRef<SyncStatus>(store.status)
+  /**
+   * A manual round reports through its own promise toast, so the listener must
+   * stay quiet until that round lands; otherwise the user is told twice.
+   */
+  const manualSync = useRef(false)
+  const manualSyncTimer = useRef<number | null>(null)
+
+  const startSync = () => {
+    manualSync.current = true
+    if (manualSyncTimer.current !== null)
+      window.clearTimeout(manualSyncTimer.current)
+    // A round that ends without a status change (offline, busy) must not keep
+    // the listener muted for the rest of the session.
+    manualSyncTimer.current = window.setTimeout(() => {
+      manualSync.current = false
+    }, 8000)
+    void syncWithToast(() => store.syncNow())
   }
+
+  useEffect(() => {
+    const previous = lastSync.current
+    lastSync.current = store.status
+    if (store.status === previous) return
+    if (manualSync.current) {
+      if (
+        store.status === 'synced' ||
+        store.status === 'error' ||
+        store.status === 'offline'
+      )
+        manualSync.current = false
+      return
+    }
+    if (store.status === 'error') {
+      toast.error(
+        store.pending
+          ? `Eşitlenemedi — ${store.pending} değişiklik sırada`
+          : 'Eşitlenemedi — yeniden denenecek',
+      )
+    } else if (
+      store.status === 'synced' &&
+      (previous === 'error' || previous === 'offline')
+    ) {
+      toast.success('Eşitlendi — tüm cihazlarda güncel')
+    }
+  }, [store.status, store.pending])
 
   /**
    * Shopping belongs to the phone. Inside the combined APK the bridge swaps the
@@ -4684,10 +4745,18 @@ function Workspace({
             pendingNotes={store.pendingNotes}
             error={store.error}
           notesCount={all.filter((note) => !note.deleted).length}
-          onSync={() => {
-            store.syncNow()
-            toast('Eşitleme başlatıldı')
-          }}
+          onSync={startSync}
+          onDemo={
+            SYNC_DEMO
+              ? () =>
+                  void syncWithToast(
+                    () =>
+                      new Promise((resolve) =>
+                        window.setTimeout(() => resolve({ ok: true }), 1200),
+                      ),
+                  )
+              : undefined
+          }
           onClose={() => setSyncInfo(false)}
         />
       )}
@@ -4747,13 +4816,33 @@ function Workspace({
         />
       )}
 
-      <div className="toasts" aria-live="polite">
-        {toasts.map((item) => (
-          <p key={item.id} className="toast">
-            {item.text}
-          </p>
-        ))}
-      </div>
+      <Toaster
+        position="bottom-center"
+        /* Clear of the editor's save line and the HUD dock: a toast must not
+           sit on the status it is reporting on. */
+        offset={84}
+        /* Sonner drops to 16px on phones, which would sit on the save line. */
+        mobileOffset={{ bottom: 88 }}
+        gap={6}
+        visibleToasts={3}
+        style={{ width: 'min(92vw, 420px)' }}
+        /* The app's own messages carry no icons; Sonner adds them by default. */
+        icons={{ success: null, error: null, info: null, warning: null }}
+        toastOptions={{
+          className: 'mk-toast',
+          duration: 2800,
+          style: {
+            '--normal-bg': 'var(--ink)',
+            '--normal-text': 'var(--bg)',
+            '--normal-border': 'transparent',
+            borderRadius: '999px',
+            padding: '9px 15px',
+            width: '100%',
+            fontFamily: 'var(--ui)',
+            fontSize: '12px',
+          } as React.CSSProperties,
+        }}
+      />
     </div>
   )
 }

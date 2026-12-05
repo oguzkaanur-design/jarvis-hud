@@ -1330,16 +1330,6 @@ body {
   background: rgba(255, 255, 255, 0.06);
 }
 
-.toast {
-  border: 1px solid var(--jv-hair);
-  border-radius: 99px;
-  background: rgba(22, 22, 28, 0.94);
-  color: var(--ink);
-  font-size: 11.5px;
-  box-shadow: 0 24px 50px -30px rgba(0, 0, 0, 0.95);
-  backdrop-filter: blur(20px);
-}
-
 .offline-bar {
   border-bottom: 1px solid var(--jv-hair);
   background: rgba(24, 20, 10, 0.9);

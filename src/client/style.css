@@ -2634,36 +2634,10 @@ dialog.modal::backdrop {
   color: var(--muted);
 }
 
-.toasts {
-  position: fixed;
-  left: 50%;
-  bottom: calc(18px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  z-index: 80;
-  pointer-events: none;
-  width: min(90vw, 420px);
-}
-
-.toast {
-  margin: 0;
-  padding: 9px 15px;
-  border-radius: 999px;
-  background: var(--ink);
-  color: var(--bg);
-  font-size: 12px;
+/* Sonner owns toast layout and animation; the ink pill comes from the
+   --normal-* variables set on <Toaster> in main.tsx. */
+.mk-toast {
   text-align: center;
-  box-shadow: var(--shadow);
-  animation: toast-in 0.18s ease;
-}
-
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
 }
 
 /* ============================== markdown ============================== */
