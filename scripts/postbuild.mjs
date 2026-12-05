@@ -1,5 +1,6 @@
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -34,27 +35,55 @@ function stripSourceMapComments(dir) {
   }
 }
 
-// A URL pathname starts with /C:/... on Windows, which Node then reads as a
-// relative path and prefixes with the drive again.
 /**
  * Sideload APKs ship with the site so a phone installs one with a single tap
- * (`/Murekkep-<sürüm>.apk`). They are build output, not source: `artifacts/` is
- * git-ignored, nothing is committed, and a checkout without artifacts simply
- * publishes without them.
+ * (`/Murekkep-<sürüm>.apk`). Released APKs are committed under `public/` so a
+ * clean checkout publishes them; `artifacts/` holds the newest local build and
+ * must be byte-identical to a committed APK of the same name. The index is
+ * generated from whichever are present.
  */
+function apkNames(dir) {
+  try {
+    return readdirSync(dir).filter((name) => name.endsWith('.apk'))
+  } catch {
+    return []
+  }
+}
+
 function publishApks(dist) {
   const artifacts = fileURLToPath(new URL('../artifacts', import.meta.url))
+  const shipped = fileURLToPath(new URL('../public', import.meta.url))
   const target = join(dist, 'client')
-  let apks = []
-  try {
-    apks = readdirSync(artifacts).filter((name) => name.endsWith('.apk'))
-  } catch {
-    return apks
-  }
+  const apks = [...new Set([...apkNames(artifacts), ...apkNames(shipped)])]
   if (apks.length === 0) return apks
+
+  // A hardcoded fallback is used when the index is missing, so a release that
+  // forgets to ship it must fail the build rather than 404 on a clean deploy.
+  const links = readFileSync(
+    fileURLToPath(new URL('../src/client/InstallLinks.tsx', import.meta.url)),
+    'utf8',
+  )
+  const fallback = links.match(/NOTES_APK_FALLBACK = '\/([^']+\.apk)'/)?.[1]
+  if (!fallback)
+    throw new Error('NOTES_APK_FALLBACK could not be read from InstallLinks.tsx.')
+  if (!apks.includes(fallback))
+    throw new Error(
+      `InstallLinks fallback /${fallback} is not among the published APKs (${apks.join(', ')}).`,
+    )
   mkdirSync(target, { recursive: true })
-  for (const name of apks)
-    copyFileSync(join(artifacts, name), join(target, name))
+  for (const name of apks) {
+    const fresh = join(artifacts, name)
+    const committed = join(shipped, name)
+    if (
+      existsSync(fresh) &&
+      existsSync(committed) &&
+      !readFileSync(fresh).equals(readFileSync(committed))
+    )
+      throw new Error(
+        `artifacts/${name} does not match a committed public/${name}; commit the new build first.`,
+      )
+    copyFileSync(existsSync(fresh) ? fresh : committed, join(target, name))
+  }
 
   // The site links the current build without hardcoding a version: the page
   // reads this index and falls back to a constant when it is missing.

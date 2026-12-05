@@ -1705,16 +1705,6 @@
     min-height: 44px;
   }
 
-  .app--classic .swatch {
-    width: 44px;
-    height: 44px;
-  }
-
-  .app--classic .swatches {
-    grid-template-columns: repeat(2, 44px);
-    justify-content: start;
-  }
-
   .app--classic .editor__bar .icon-btn--text {
     min-width: 44px;
   }
@@ -1899,6 +1889,14 @@
   font-size: 9.5px;
 }
 
+/* The sheet sits outside the shell, so the root's sage selection would leak
+   into a paper drawer; the tab carries the notebook's terra instead. */
+.format-drawer__tabs button.on {
+  border-color: #c77b59;
+  background: #f3e0d5;
+  color: #29251f;
+}
+
 /* A short phone can scroll the sheet, so the scale row stays pinned at its
    foot instead of hiding below the fold. */
 @media (max-width: 560px) {
@@ -1981,6 +1979,20 @@
 .command-modal .command__foot {
   border-top: 1px solid var(--line);
   color: var(--muted);
+}
+
+/* Phones clip a single unwrapped strip: let the action row wrap instead of
+   losing its last buttons off the right edge. */
+@media (max-width: 900px) {
+  .app--classic .editor__actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 4px;
+  }
+
+  .app--classic .editor__notebook {
+    max-width: 140px;
+  }
 }
 
 /* The 19px serif question needs a phone-sized measure, or its placeholder

@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
 
 /**
- * One-tap install links for the two phone apps. Nothing lives in the
- * repository: the notes APK ships with the site (postbuild copies
- * `artifacts/*.apk` into `dist/client` and writes `apk-index.json`), and the
+ * One-tap install links for the two phone apps. Released notes APKs are
+ * committed under `public/`; postbuild copies them (and any newer
+ * `artifacts/*.apk`) into `dist/client` and writes `apk-index.json`. The
  * shopping app's newest APK is read from its GitHub release. Both are plain
  * anchors, so a phone downloads the file and opens the installer.
  */
 // Read only when /apk-index.json fails. It has to name a file that stays in
 // public/ forever: the worker answers unknown *.apk paths with 404, not the SPA.
-const NOTES_APK_FALLBACK = '/Murekkep-2.4.0.apk'
+const NOTES_APK_FALLBACK = '/Murekkep-2.6.0.apk'
 const KORB_APK_FALLBACK =
   'https://github.com/oguzkaanur-design/shoppingappdeneme/releases/download/v3.11/Korb-3.11-v27.apk'
 const KORB_LATEST_API =

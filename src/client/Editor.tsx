@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import type { Attachment, InkStroke, Note, NoteColor } from '../shared/types'
+import type { Attachment, InkStroke, Note } from '../shared/types'
 import { AttachmentStrip, useAttachments } from './Attachments'
 import { VoiceInputModal } from './VoiceInput'
 import { ShareLinksModal } from './ShareLinks'
@@ -27,22 +27,12 @@ import { InkCanvas } from './InkCanvas'
 import { INK_COLORS, INK_WIDTHS, inkToDataUrl } from './ink'
 import { FONT_FAMILIES, renderMarkdown, wikiLinks } from './markdown'
 import { noteSpacingStyle } from './noteSpacing'
+import { nativeBridge } from './native'
 import { RichBody } from './RichBody'
 import type { AiProvider, NoteSpacing } from './prefs'
 import { fold, wordHits, type SearchLetters } from './search'
-import { PageColorModal, SheetStyleModal } from './SheetStyle'
+import { PAGE_TINTS, SheetStyleModal } from './SheetStyle'
 import type { SyncStatus } from './useNotes'
-
-const COLORS: { id: NoteColor; label: string }[] = [
-  { id: 'none', label: 'Varsayılan' },
-  { id: 'sand', label: 'Kum' },
-  { id: 'rose', label: 'Gül' },
-  { id: 'mint', label: 'Nane' },
-  { id: 'sky', label: 'Gökyüzü' },
-  { id: 'lilac', label: 'Lila' },
-  { id: 'lemon', label: 'Limon' },
-  { id: 'slate', label: 'Füme' },
-]
 
 /** Preset text colours; the note stores the hex value in a small marker. */
 const TEXT_COLORS = [
@@ -59,6 +49,50 @@ const TEXT_COLORS = [
 
 const TEXT_SIZE_MIN = 0.5
 const TEXT_SIZE_MAX = 4
+
+/** Android's SpeechRecognizer error codes, in the page's words. */
+const DICTATION_ERRORS: Record<string, string> = {
+  'error:no-match': 'Ses anlaşılmadı; biraz daha yavaş konuşup tekrar dene.',
+  'error:timeout': 'Ses gelmedi; tekrar dene.',
+  'error:permission': 'Mikrofon izni yok. Telefon Ayarları’ndan izin ver.',
+  'error:busy': 'Konuşma tanıma meşgul; birkaç saniye sonra dene.',
+  'error:network': 'Konuşma tanıma çevrimdışı; internet olmadan da cihazın dil paketiyle dene.',
+  'error:client': 'Konuşma tanıma başlatılamadı; tekrar dene.',
+  'error:server': 'Konuşma tanıma servisi yanıt vermedi; tekrar dene.',
+  'error:unavailable':
+    'Bu telefonda konuşma tanıma yok. Google uygulamasını güncelleyip tekrar dene.',
+  'error:start': 'Konuşma tanıma başlatılamadı; tekrar dene.',
+}
+
+function dictationMessage(code: string): string {
+  return DICTATION_ERRORS[code] ?? 'Konuşma tanıma durdu; tekrar dene.'
+}
+
+/**
+ * The bar floats over the bottom of the page, so the line being dictated is
+ * scrolled just above it; `scrollIntoView` alone stops at the content end.
+ */
+function keepAboveDictationBar(node: Text) {
+  const block = node.parentElement
+  if (!block) return
+  let scroller: HTMLElement | null = block.parentElement
+  while (scroller) {
+    const style = getComputedStyle(scroller)
+    if (
+      (style.overflowY === 'auto' || style.overflowY === 'scroll') &&
+      scroller.scrollHeight > scroller.clientHeight
+    )
+      break
+    scroller = scroller.parentElement
+  }
+  if (!scroller) return
+  const bar = document.querySelector('.dictation')
+  const limit = bar
+    ? bar.getBoundingClientRect().top - 12
+    : scroller.getBoundingClientRect().bottom - 12
+  const overflow = block.getBoundingClientRect().bottom - limit
+  if (overflow > 0) scroller.scrollTop += overflow
+}
 
 /** Word-like size list; values are px at the note's default size. */
 const TEXT_SIZES = [10, 11, 12, 13, 14, 15, 16, 18, 20, 24, 28, 32]
@@ -110,7 +144,6 @@ type ToolIconName =
   | 'link'
   | 'note'
   | 'find'
-  | 'color'
   | 'image'
   | 'pdf'
   | 'voice'
@@ -321,24 +354,6 @@ function ToolIcon({ name }: { name: ToolIconName }) {
         <svg {...line}>
           <circle cx="10.5" cy="10.5" r="6" />
           <path d="m15 15 5 5" />
-        </svg>
-      )
-    case 'color':
-      return (
-        <svg {...line}>
-          <text
-            x="12"
-            y="15"
-            textAnchor="middle"
-            fill="currentColor"
-            fontFamily="'Inter', Arial, sans-serif"
-            fontSize="16"
-            fontWeight="700"
-            stroke="none"
-          >
-            A
-          </text>
-          <path d="M5 21h14" strokeWidth="2.4" />
         </svg>
       )
     case 'image':
@@ -622,6 +637,7 @@ export function NoteEditor({
   const [findAt, setFindAt] = useState(0)
   const [colorOpen, setColorOpen] = useState(false)
   const [formatOpen, setFormatOpen] = useState(false)
+  const [formatTab, setFormatTab] = useState(0)
   const [textSize, setTextSize] = useState(16)
   const [fontChoice, setFontChoice] = useState('inter')
   /** Text offsets survive the editor's blur repaint (native colour picker). */
@@ -678,7 +694,7 @@ export function NoteEditor({
   const pdfInput = useRef<HTMLInputElement>(null)
   const locked = note.deleted
   const [panel, setPanel] = useState<
-    'style' | 'color' | 'history' | 'ai' | null
+    'style' | 'history' | 'ai' | null
   >(
     null,
   )
@@ -690,6 +706,15 @@ export function NoteEditor({
   } | null>(null)
   const [linkOpen, setLinkOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
+  const [dictating, setDictating] = useState(false)
+  const [dictationPhase, setDictationPhase] = useState<
+    'idle' | 'starting' | 'permission' | 'listening' | 'finishing'
+  >('idle')
+  /** Android's recognizer rewrites this text node with its partial results. */
+  const dictationNode = useRef<Text | null>(null)
+  const dictationRetry = useRef<null | (() => void)>(null)
+  const dictationWatchdog = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const dictationStopTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [shareOpen, setShareOpen] = useState(false)
   const [reminderOpen, setReminderOpen] = useState(false)
   const [zoom, setZoom] = useState(readZoom)
@@ -723,6 +748,29 @@ export function NoteEditor({
     sourceSelection.current = null
     setAiScope(null)
   }, [note.id])
+
+  // Leaving this note unmounts the editor; the phone must stop listening so
+  // the microphone is not left open and a late transcript is not inserted.
+  useEffect(
+    () => () => {
+      if (dictationRetry.current) {
+        window.removeEventListener(
+          'murekkep:mic-granted',
+          dictationRetry.current,
+        )
+        dictationRetry.current = null
+      }
+      if (dictationWatchdog.current) clearTimeout(dictationWatchdog.current)
+      dictationWatchdog.current = null
+      if (dictationStopTimer.current) clearTimeout(dictationStopTimer.current)
+      dictationStopTimer.current = null
+      if (dictationNode.current) {
+        dictationNode.current = null
+        nativeBridge()?.cancelDictation?.()
+      }
+    },
+    [],
+  )
 
   useEffect(() => {
     const remember = () => {
@@ -1578,6 +1626,224 @@ export function NoteEditor({
     })
   }
 
+  /** Ends the dictation bar and forgets the retry that was waiting on a permit. */
+  const finishDictation = () => {
+    if (dictationRetry.current) {
+      window.removeEventListener('murekkep:mic-granted', dictationRetry.current)
+      dictationRetry.current = null
+    }
+    if (dictationWatchdog.current) clearTimeout(dictationWatchdog.current)
+    dictationWatchdog.current = null
+    if (dictationStopTimer.current) clearTimeout(dictationStopTimer.current)
+    dictationStopTimer.current = null
+    dictationNode.current = null
+    setDictating(false)
+    setDictationPhase('idle')
+  }
+
+  /** Keeps whatever was heard and commits it as one note change. */
+  const finalizeDictation = () => {
+    const node = dictationNode.current
+    if (!node) {
+      finishDictation()
+      return
+    }
+    const heard = (node.data || '').replace(/\u200b/g, '').trim()
+    if (!heard) node.parentNode?.removeChild(node)
+    dictationNode.current = null
+    bodyRef.current?.dispatchEvent(new Event('input', { bubbles: true }))
+    finishDictation()
+  }
+
+  /** A recognizer that never answers must not leave the bar or mic open. */
+  const armDictationWatchdog = () => {
+    if (dictationWatchdog.current) clearTimeout(dictationWatchdog.current)
+    dictationWatchdog.current = setTimeout(() => {
+      dictationWatchdog.current = null
+      if (!dictationNode.current) return
+      cancelDictation()
+      onToast('Konuşma tanıma yanıt vermedi; tekrar dene.')
+    }, 12000)
+  }
+
+  /** Drops the placeholder so the note reads exactly as it did before. */
+  const cancelDictation = () => {
+    nativeBridge()?.cancelDictation?.()
+    const node = dictationNode.current
+    finishDictation()
+    const element = bodyRef.current
+    if (node?.parentNode) node.parentNode.removeChild(node)
+    element?.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+
+  /**
+   * Asking the recognizer to stop normally delivers onResults; a recognizer
+   * that ignores it would otherwise leave the bar and an unsaved partial, so
+   * a short timer commits what was heard if the final never arrives.
+   */
+  const stopDictation = () => {
+    nativeBridge()?.stopDictation?.()
+    setDictationPhase('finishing')
+    if (dictationStopTimer.current) clearTimeout(dictationStopTimer.current)
+    dictationStopTimer.current = setTimeout(() => {
+      dictationStopTimer.current = null
+      if (dictationNode.current) finalizeDictation()
+    }, 6000)
+  }
+
+  /**
+   * The phone's own SpeechRecognizer streams partial text into a text node at
+   * the caret, so the note fills while the user speaks. This is the fallback
+   * when WebView recording never produces audio; it needs no key or upload.
+   */
+  const startDictation = () => {
+    const bridge = nativeBridge()
+    if (!bridge?.startDictation) return
+    if (dictationNode.current) {
+      onToast('Telefon zaten dinliyor; önce Durdur ya da Vazgeç.')
+      return
+    }
+    setVoiceOpen(false)
+    setDictationPhase('starting')
+    // Synchronous: the modal is portalled, so the note is still mounted while
+    // this click handler runs; a hidden page must not pause the start.
+    const element = bodyRef.current
+      if (!element) {
+        setDictationPhase('idle')
+        onToast('Not gövdesi hazır değil; tekrar dene.')
+        return
+      }
+      const restored = restoreSelection()
+      element.focus()
+      if (!restored) {
+        const end = document.createRange()
+        end.selectNodeContents(element)
+        end.collapse(false)
+        const selection = window.getSelection()
+        selection?.removeAllRanges()
+        selection?.addRange(end)
+      }
+      const selection = window.getSelection()
+      if (!selection?.rangeCount) {
+        setDictationPhase('idle')
+        return
+      }
+      const range = selection.getRangeAt(0).cloneRange()
+      range.deleteContents()
+      const node = document.createTextNode('\u200b')
+      range.insertNode(node)
+      const caret = document.createRange()
+      caret.setStart(node, node.length)
+      caret.collapse(true)
+      selection.removeAllRanges()
+      selection.addRange(caret)
+      dictationNode.current = node
+      setDictating(true)
+      // The placeholder is placed before the bar exists, so re-check on the
+      // next frame once the bar has been laid out.
+      window.requestAnimationFrame(() => {
+        if (dictationNode.current) keepAboveDictationBar(dictationNode.current)
+      })
+
+      const status = bridge.startDictation?.() ?? 'error:start'
+      if (status === 'permission') {
+        setDictationPhase('permission')
+        const retry = () => {
+          window.removeEventListener('murekkep:mic-granted', retry)
+          dictationRetry.current = null
+          const next = bridge.startDictation?.() ?? 'error:start'
+          if (next !== 'ok') {
+            cancelDictation()
+            onToast(dictationMessage(next))
+            return
+          }
+          setDictationPhase('listening')
+          armDictationWatchdog()
+        }
+        dictationRetry.current = retry
+        window.addEventListener('murekkep:mic-granted', retry)
+        return
+      }
+      if (status !== 'ok') {
+        cancelDictation()
+        onToast(dictationMessage(status))
+        return
+      }
+      // Some recognizers never send onReadyForSpeech; listening is enough to
+      // let Durdur stop the session instead of leaving the button disabled.
+      setDictationPhase('listening')
+      armDictationWatchdog()
+  }
+
+  // The Android shell calls these back; the final text replaces the last
+  // partial, so the note never keeps a half-heard word dangling.
+  useEffect(() => {
+    window.murekkepDictation = (text, final) => {
+      const node = dictationNode.current
+      if (!node) return
+      if (dictationWatchdog.current) clearTimeout(dictationWatchdog.current)
+      dictationWatchdog.current = null
+      const element = bodyRef.current
+      const heard = text.trim()
+      node.data = heard || '\u200b'
+      if (element) {
+        const range = document.createRange()
+        range.setStart(node, node.length)
+        range.collapse(true)
+        const selection = window.getSelection()
+        selection?.removeAllRanges()
+        selection?.addRange(range)
+      }
+      keepAboveDictationBar(node)
+      if (!final) return
+      // Partials are display only: one input event on the final keeps undo
+      // at one step for the whole dictation instead of one per guess.
+      if (!heard) node.parentNode?.removeChild(node)
+      element?.dispatchEvent(new Event('input', { bubbles: true }))
+      finishDictation()
+    }
+    window.murekkepDictationState = (state) => {
+      if (state === 'ready') {
+        if (dictationWatchdog.current) clearTimeout(dictationWatchdog.current)
+        dictationWatchdog.current = null
+        setDictationPhase('listening')
+        return
+      }
+      // The shell pauses the session when the app goes to the background.
+      if (state === 'paused' && dictationNode.current) finalizeDictation()
+    }
+    window.murekkepDictationError = (code) => {
+      // A late error after the final result must not toast a false failure.
+      if (!dictationNode.current) return
+      if (dictationWatchdog.current) clearTimeout(dictationWatchdog.current)
+      dictationWatchdog.current = null
+      const node = dictationNode.current
+      const heard = (node?.data ?? '').replace(/\u200b/g, '').trim()
+      if (node && heard) {
+        // Keep what was already understood instead of throwing it away.
+        bodyRef.current?.dispatchEvent(new Event('input', { bubbles: true }))
+        finishDictation()
+        onToast('Konuşma tanıma durdu; duyduğu kısmı nota ekledim.')
+        return
+      }
+      cancelDictation()
+      onToast(dictationMessage(code))
+    }
+    return () => {
+      window.murekkepDictation = undefined
+      window.murekkepDictationState = undefined
+      window.murekkepDictationError = undefined
+    }
+  }, [onToast])
+
+  // The note view holds the text node; switching to source or ink would leave
+  // it behind a hidden surface, so the session ends first.
+  useEffect(() => {
+    if ((view !== 'note' || sourceMode) && dictationNode.current) {
+      cancelDictation()
+    }
+  }, [view, sourceMode])
+
   const linkNow = () => {
     const href = window.prompt('Bağlantı adresi', 'https://')
     if (!href) return
@@ -1752,7 +2018,7 @@ export function NoteEditor({
       { label: 'Bul', hint: 'Bul ve değiştir (Ctrl/⌘+F)', icon: 'find', run: openFind },
     ],
   ]
-  const tools = toolGroups.flat()
+  const formatTabs = ['Metin', 'Bloklar', 'Bağla'] as const
 
   const addTag = () => {
     const tag = tagDraft.trim().replace(/^#+/, '').slice(0, 40)
@@ -2012,36 +2278,6 @@ export function NoteEditor({
           </div>
 
           <div className="editor__secondary">
-          <Popover
-            className="editor__color"
-            label={
-              <>
-                <span className="editor__color-dot" aria-hidden="true" />
-                <span className="editor__action-text">Sayfa</span>
-              </>
-            }
-            title="Not rengi"
-            ariaLabel="Not rengi"
-          >
-            {(close) => (
-              <div className="swatches">
-                {COLORS.map((color) => (
-                  <button
-                    key={color.id}
-                    type="button"
-                    className={`swatch swatch--${color.id} ${note.color === color.id ? 'swatch--on' : ''}`}
-                    title={color.label}
-                    aria-label={color.label}
-                    onClick={() => {
-                      onChange({ color: color.id })
-                      close()
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-          </Popover>
-
           <Popover
             wide
             label={
@@ -2530,8 +2766,8 @@ export function NoteEditor({
                   <button
                     type="button"
                     className={colorOpen ? 'note-tools__btn is-on' : 'note-tools__btn'}
-                    title="Yazı rengi"
-                    aria-label="Yazı rengi"
+                    title="Renk — yazı ve sayfa"
+                    aria-label="Renk"
                     aria-expanded={colorOpen}
                     disabled={locked}
                     onPointerDown={(event) => {
@@ -2589,8 +2825,26 @@ export function NoteEditor({
                             ×
                           </button>
                         </header>
+                        <div
+                          className="format-drawer__tabs"
+                          role="tablist"
+                          aria-label="Biçim kategorileri"
+                        >
+                          {formatTabs.map((label, index) => (
+                            <button
+                              key={label}
+                              type="button"
+                              role="tab"
+                              aria-selected={formatTab === index}
+                              className={formatTab === index ? 'on' : ''}
+                              onClick={() => setFormatTab(index)}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
                         <div className="format-drawer__grid">
-                          {tools.map((tool) => (
+                          {toolGroups[formatTab]!.map((tool) => (
                             <button
                               key={tool.label}
                               type="button"
@@ -2610,6 +2864,8 @@ export function NoteEditor({
                               <span>{tool.label}</span>
                             </button>
                           ))}
+                          {formatTab === 1 && (
+                            <>
                           {/*
                             The file input itself sits on top of the tile. A tap
                             therefore reaches it natively: Android's WebView only
@@ -2661,6 +2917,7 @@ export function NoteEditor({
                             type="button"
                             disabled={locked}
                             title="Sesle yaz"
+                            onMouseDown={() => rememberSelection()}
                             onClick={() => {
                               setFormatOpen(false)
                               setVoiceOpen(true)
@@ -2669,6 +2926,10 @@ export function NoteEditor({
                             <ToolIcon name="voice" />
                             <span>Sesle yaz</span>
                           </button>
+                            </>
+                          )}
+                          {formatTab === 0 && (
+                            <>
                           <button
                             type="button"
                             disabled={locked || !canUndo}
@@ -2687,6 +2948,8 @@ export function NoteEditor({
                             <ToolIcon name="redo" />
                             <span>İleri al</span>
                           </button>
+                            </>
+                          )}
                         </div>
 
                         <div className="format-drawer__spacing">
@@ -2721,51 +2984,84 @@ export function NoteEditor({
                   )}
 
                 {colorOpen && (
-                  <div className="colorbar" role="group" aria-label="Yazı rengi">
-                    <span className="colorbar__label">Yazı rengi</span>
-                    {TEXT_COLORS.map((color) => (
+                  <div className="colorbar" role="group" aria-label="Renk">
+                    <div
+                      className="colorbar__row"
+                      role="group"
+                      aria-label="Yazı rengi"
+                    >
+                      <span className="colorbar__label" aria-hidden="true">
+                        Yazı rengi
+                      </span>
+                      {TEXT_COLORS.map((color) => (
+                        <button
+                          key={color.value}
+                          type="button"
+                          className="dot"
+                          style={{ background: color.value }}
+                          title={color.label}
+                          aria-label={color.label}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            pickingColor.current = false
+                            applyTextColor(color.value)
+                          }}
+                        />
+                      ))}
                       <button
-                        key={color.value}
                         type="button"
-                        className="dot"
-                        style={{ background: color.value }}
-                        title={color.label}
-                        aria-label={color.label}
+                        className="colorbar__default"
+                        title="Seçili metni varsayılan renge döndür"
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => {
                           pickingColor.current = false
-                          applyTextColor(color.value)
+                          applyTextColor(null)
                         }}
-                      />
-                    ))}
-                    <button
-                      type="button"
-                      className="colorbar__default"
-                      title="Seçili metni varsayılan renge döndür"
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={() => {
-                        pickingColor.current = false
-                        applyTextColor(null)
-                      }}
+                      >
+                        Varsayılan
+                      </button>
+                      <label className="colorbar__custom" title="Özel renk seç">
+                        <input
+                          type="color"
+                          defaultValue="#c0392b"
+                          aria-label="Özel metin rengi"
+                          onMouseDown={() => {
+                            pickingColor.current = true
+                            rememberSelection()
+                          }}
+                          onChange={(event) => applyTextColor(event.target.value)}
+                        />
+                        Özel renk
+                      </label>
+                    </div>
+                    <div
+                      className="colorbar__row"
+                      role="group"
+                      aria-label="Sayfa rengi"
                     >
-                      Varsayılan
-                    </button>
-                    <label className="colorbar__custom" title="Özel renk seç">
-                      <input
-                        type="color"
-                        defaultValue="#c0392b"
-                        aria-label="Özel metin rengi"
-                        onMouseDown={() => {
-                          pickingColor.current = true
-                          rememberSelection()
-                        }}
-                        onChange={(event) => applyTextColor(event.target.value)}
-                      />
-                      Özel renk
-                    </label>
+                      <span className="colorbar__label" aria-hidden="true">
+                        Sayfa rengi
+                      </span>
+                      <div className="colorbar__tints">
+                        {PAGE_TINTS.map((tint) => (
+                          <button
+                            key={tint.id}
+                            type="button"
+                            className={
+                              note.pageColor === tint.id ? 'tint tint--on' : 'tint'
+                            }
+                            data-page={tint.id}
+                            title={tint.label}
+                            aria-label={tint.label}
+                            aria-pressed={note.pageColor === tint.id}
+                            onClick={() => onChange({ pageColor: tint.id })}
+                          />
+                        ))}
+                      </div>
+                    </div>
                     <button
                       type="button"
-                      className="colorbar__close"
+                      className="colorbar__close colorbar__close--foot"
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={() => setColorOpen(false)}
                     >
@@ -3067,6 +3363,7 @@ export function NoteEditor({
               <button
                 type="button"
                 className="editor__voice"
+                onMouseDown={() => rememberSelection()}
                 onClick={() => setVoiceOpen(true)}
                 disabled={locked}
                 title="Sesle yaz"
@@ -3102,15 +3399,6 @@ export function NoteEditor({
         />
       )}
 
-      {panel === 'color' && (
-        <PageColorModal
-          template={note.template}
-          pageColor={note.pageColor}
-          onChange={(patch) => onChange(patch)}
-          onClose={() => setPanel(null)}
-        />
-      )}
-
       {shareOpen && (
         <ShareLinksModal
           noteId={note.id}
@@ -3125,9 +3413,44 @@ export function NoteEditor({
           onInsert={(text) =>
             insertHtml(`<p>${esc(text).replace(/\n/g, '<br>')}</p>`)
           }
+          onDictate={
+            view === 'note' && !sourceMode ? startDictation : undefined
+          }
           onClose={() => setVoiceOpen(false)}
         />
       )}
+
+      {dictating &&
+        createPortal(
+          <div className="dictation">
+            <span className="dictation__dot" aria-hidden="true" />
+            <span className="dictation__label" role="status" aria-live="polite">
+              {dictationPhase === 'permission'
+                ? 'Mikrofon izni bekleniyor…'
+                : dictationPhase === 'starting'
+                  ? 'Konuşma tanıma açılıyor…'
+                  : dictationPhase === 'finishing'
+                    ? 'Bitiriliyor…'
+                    : 'Telefon dinliyor…'}
+            </span>
+            <button
+              type="button"
+              className="dictation__stop"
+              disabled={dictationPhase !== 'listening'}
+              onClick={stopDictation}
+            >
+              Durdur
+            </button>
+            <button
+              type="button"
+              className="dictation__cancel"
+              onClick={cancelDictation}
+            >
+              Vazgeç
+            </button>
+          </div>,
+          document.body,
+        )}
 
       {reminderOpen && (
         <ReminderModal

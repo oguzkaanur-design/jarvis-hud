@@ -22,7 +22,9 @@ import android.os.Environment;
 import android.os.StatFs;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.WindowManager;
@@ -75,6 +77,10 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> pendingFiles;
     /** The WebView's mic request, held while Android shows its own prompt. */
     private PermissionRequest pendingMic;
+    /** The phone's own SpeechRecognizer, used when WebView recording fails. */
+    private SpeechRecognizer dictation;
+    /** True while the page waits for the microphone permission to dictate. */
+    private boolean pendingDictation = false;
     private OnBackInvokedCallback backCallback;
     /** True while the web app has a note, panel or menu open. */
     private volatile boolean backAvailable = false;
@@ -208,36 +214,10 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Keep the WebView full screen; the small voice trial button floats
-        // above it and never changes the web app's own layout.
         FrameLayout shell = new FrameLayout(this);
         shell.addView(web, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
-        Button voice = new Button(this);
-        voice.setText("🎙 Sesli komut");
-        voice.setAllCaps(false);
-        voice.setTextSize(13);
-        voice.setTextColor(Color.WHITE);
-        voice.setMinimumWidth(0);
-        voice.setMinimumHeight(0);
-        voice.setPadding(dp(16), 0, dp(16), 0);
-        voice.setContentDescription("Sesli komut");
-        GradientDrawable voiceBackground = new GradientDrawable();
-        voiceBackground.setColor(Color.rgb(28, 27, 25));
-        voiceBackground.setCornerRadius(dp(22));
-        voice.setBackground(voiceBackground);
-        voice.setElevation(dp(8));
-        voice.setOnClickListener(view -> startVoiceCommand());
-        voice.setOnLongClickListener(view -> {
-            showTextFallback("Komutu yazarak da deneyebilirsin.");
-            return true;
-        });
-        FrameLayout.LayoutParams voiceParams = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, dp(44),
-                Gravity.BOTTOM | Gravity.END);
-        voiceParams.setMargins(0, 0, dp(16), dp(84));
-        shell.addView(voice, voiceParams);
         setContentView(shell);
 
         // Android 13+ gesture back goes through the predictive back dispatcher;
@@ -428,6 +408,53 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** True when Android has a speech recognition service to dictate with. */
+        @JavascriptInterface
+        public boolean dictationAvailable() {
+            return SpeechRecognizer.isRecognitionAvailable(MainActivity.this);
+        }
+
+        /**
+         * Starts the phone's own recognizer for the note body. Partial results
+         * stream to the page, so speech appears while the user is talking and
+         * no audio clip has to leave the device.
+         * Returns "ok", "permission" or an "error:…" code.
+         */
+        @JavascriptInterface
+        public String startDictation() {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED) {
+                pendingDictation = true;
+                runOnUiThread(() -> requestPermissions(
+                        new String[]{Manifest.permission.RECORD_AUDIO}, MIC_REQUEST));
+                return "permission";
+            }
+            if (!SpeechRecognizer.isRecognitionAvailable(MainActivity.this)) {
+                return "error:unavailable";
+            }
+            pendingDictation = false;
+            runOnUiThread(MainActivity.this::startDictationListening);
+            return "ok";
+        }
+
+        /** Stops listening; the recognizer answers with the final transcript. */
+        @JavascriptInterface
+        public void stopDictation() {
+            runOnUiThread(() -> {
+                if (dictation != null) dictation.stopListening();
+            });
+        }
+
+        /** Abandons the session without inserting anything. */
+        @JavascriptInterface
+        public void cancelDictation() {
+            runOnUiThread(() -> {
+                pendingDictation = false;
+                if (dictation != null) dictation.cancel();
+                stopDictationListening();
+            });
+        }
+
         /**
          * WebView getUserMedia grants the permission but on some phones never
          * starts an audio source. Recording here uses the phone's own recorder
@@ -520,6 +547,119 @@ public class MainActivity extends Activity {
                 return "error:" + error;
             }
         }
+    }
+
+    /** Calls one page expression; the page decides what to do with it. */
+    private void callPage(String expression) {
+        if (web == null) return;
+        web.evaluateJavascript(expression, null);
+    }
+
+    /** Sends a partial (final=false) or the finished transcript to the note. */
+    private void sendDictation(String text, boolean finalResult) {
+        callPage("window.murekkepDictation&&window.murekkepDictation("
+                + JSONObject.quote(text) + "," + finalResult + ")");
+    }
+
+    /** The best transcript in a recognizer bundle, or an empty string. */
+    private String dictationText(Bundle results) {
+        if (results == null) return "";
+        ArrayList<String> matches = results.getStringArrayList(
+                SpeechRecognizer.RESULTS_RECOGNITION);
+        if (matches == null || matches.isEmpty()) return "";
+        String best = matches.get(0);
+        return best == null ? "" : best.trim();
+    }
+
+    /** SpeechRecognizer error codes become the page's own short names. */
+    private void sendDictationError(int code) {
+        String name;
+        switch (code) {
+            case SpeechRecognizer.ERROR_NO_MATCH: name = "no-match"; break;
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: name = "timeout"; break;
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: name = "permission"; break;
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: name = "busy"; break;
+            case SpeechRecognizer.ERROR_NETWORK:
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: name = "network"; break;
+            case SpeechRecognizer.ERROR_SERVER: name = "server"; break;
+            default: name = "client";
+        }
+        callPage("window.murekkepDictationError&&window.murekkepDictationError("
+                + JSONObject.quote("error:" + name) + ")");
+    }
+
+    /**
+     * One recognizer per session: Android rejects a reused instance, and the
+     * partials arrive only when EXTRA_PARTIAL_RESULTS is asked for.
+     */
+    private void startDictationListening() {
+        stopDictationListening();
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            callPage("window.murekkepDictationError&&window.murekkepDictationError("
+                    + JSONObject.quote("error:unavailable") + ")");
+            return;
+        }
+        dictation = SpeechRecognizer.createSpeechRecognizer(this);
+        dictation.setRecognitionListener(new RecognitionListener() {
+            @Override
+            public void onReadyForSpeech(Bundle params) {
+                callPage("window.murekkepDictationState&&window.murekkepDictationState('ready')");
+            }
+
+            @Override
+            public void onBeginningOfSpeech() {}
+
+            @Override
+            public void onRmsChanged(float rms) {}
+
+            @Override
+            public void onBufferReceived(byte[] buffer) {}
+
+            @Override
+            public void onEndOfSpeech() {}
+
+            @Override
+            public void onError(int error) {
+                sendDictationError(error);
+                stopDictationListening();
+            }
+
+            @Override
+            public void onResults(Bundle results) {
+                sendDictation(dictationText(results), true);
+            }
+
+            @Override
+            public void onPartialResults(Bundle partial) {
+                String text = dictationText(partial);
+                if (!text.isEmpty()) sendDictation(text, false);
+            }
+
+            @Override
+            public void onEvent(int eventType, Bundle params) {}
+        });
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR");
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+        intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+        try {
+            dictation.startListening(intent);
+        } catch (Exception error) {
+            stopDictationListening();
+            callPage("window.murekkepDictationError&&window.murekkepDictationError("
+                    + JSONObject.quote("error:start") + ")");
+        }
+    }
+
+    /** Releases the recognizer; the next session creates a fresh one. */
+    private void stopDictationListening() {
+        if (dictation == null) return;
+        dictation.destroy();
+        dictation = null;
     }
 
     /** Opens the platform recognizer; no new API key or paid service involved. */
@@ -687,6 +827,12 @@ public class MainActivity extends Activity {
                 }
             }
             if (granted) tellMicGranted();
+            // The page retries startDictation once the permission is granted;
+            // starting here too would create and destroy a second session.
+            if (!granted && pendingDictation) {
+                sendDictationError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);
+            }
+            pendingDictation = false;
             return;
         }
         if (requestCode == NOTIFY_REQUEST) {
@@ -788,6 +934,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        // A recognizer must not keep the microphone while the app is hidden,
+        // and a permission dialog left behind must not start one later. The
+        // page commits what it already heard (or drops the empty placeholder)
+        // when it sees "paused".
+        if (dictation != null || pendingDictation) {
+            pendingDictation = false;
+            if (dictation != null) {
+                dictation.cancel();
+                stopDictationListening();
+            }
+            callPage("window.murekkepDictationState&&window.murekkepDictationState('paused')");
+        }
         CookieManager.getInstance().flush();
     }
 
@@ -804,6 +962,7 @@ public class MainActivity extends Activity {
             getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
             backCallback = null;
         }
+        stopDictationListening();
         VoiceRecorder.stopQuietly();
         AlarmRing.stop();
         if (web != null) web.destroy();

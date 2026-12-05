@@ -18,6 +18,14 @@ export type NativeBridge = {
   microphoneAllowed?: () => boolean
   /** Shows Android's microphone permission dialog. */
   requestMicrophone?: () => void
+  /** True when the phone has a speech recognition service (APK 2.6.0+). */
+  dictationAvailable?: () => boolean
+  /** Starts the phone's own dictation: "ok", "permission" or "error:…". */
+  startDictation?: () => string
+  /** Stops listening and delivers the final text; keep what was heard. */
+  stopDictation?: () => void
+  /** Drops the dictation without inserting anything. */
+  cancelDictation?: () => void
   /** Records with the phone's recorder: "ok", "permission" or "error:…". */
   startVoiceRecording?: () => string
   /** Stops the clip and returns its base64 data, or an "error:…" code. */
@@ -39,6 +47,12 @@ declare global {
     MurekkepNative?: NativeBridge
     /** Runs a command after Android's native confirmation sheet. */
     murekkepVoiceCommand?: (raw: string) => string
+    /** Partial transcript while the phone dictates; finalized on the last call. */
+    murekkepDictation?: (text: string, final: boolean) => void
+    /** "ready" once the recognizer is listening. */
+    murekkepDictationState?: (state: string) => void
+    /** "error:no-match", "error:timeout" and friends. */
+    murekkepDictationError?: (code: string) => void
   }
 }
 

@@ -1641,59 +1641,6 @@ a {
   animation: fade 0.12s ease;
 }
 
-.swatches {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-  padding: 6px;
-}
-
-.swatch {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: 1px solid var(--line-strong);
-  background: var(--panel-2);
-}
-
-.swatch--on {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.swatch--none {
-  background:
-    linear-gradient(
-      135deg,
-      transparent 44%,
-      var(--danger) 45%,
-      var(--danger) 55%,
-      transparent 56%
-    ),
-    var(--card);
-}
-.swatch--sand {
-  background: #e6c67a;
-}
-.swatch--rose {
-  background: #e79aab;
-}
-.swatch--mint {
-  background: #94c9b1;
-}
-.swatch--sky {
-  background: #9dc3e8;
-}
-.swatch--lilac {
-  background: #bda9e0;
-}
-.swatch--lemon {
-  background: #e3d97f;
-}
-.swatch--slate {
-  background: #a8b1bd;
-}
-
 .menu {
   display: flex;
   flex-direction: column;
@@ -3511,7 +3458,6 @@ dialog.modal::backdrop {
 
 .tpl,
 .style__page-preview,
-.tint-preview,
 .sheet--styled {
   --scale: 1;
   --cell: calc(var(--gap) * var(--scale));
@@ -3739,10 +3685,6 @@ dialog.modal::backdrop {
   width: min(720px, 96vw);
 }
 
-.modal__card--tint {
-  width: min(560px, 94vw);
-}
-
 .style__cover {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -3881,11 +3823,6 @@ dialog.modal::backdrop {
   color: #14181c;
 }
 
-.tint-row {
-  display: flex;
-  gap: 6px;
-}
-
 .tint {
   flex: 1;
   height: 48px;
@@ -3921,30 +3858,6 @@ dialog.modal::backdrop {
 
 [data-tint='pink'] {
   background: #ffdee6;
-}
-
-.tint-preview {
-  position: relative;
-  min-height: 96px;
-  padding: 14px 16px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background-color: var(--page, var(--card));
-  font-size: 11.5px;
-  line-height: calc(var(--editor-size) * 1.78);
-  color: var(--ink);
-}
-
-.tint-preview:not([data-page='default']) {
-  color: #221f1b;
-}
-
-.tint-preview p {
-  margin: 0;
-}
-
-.tint-preview__lines {
-  display: none;
 }
 
 .menu__sep {
@@ -5900,6 +5813,61 @@ mark {
   }
 }
 
+/* Biçim used to be one long wall of tiles; three tabs keep a phone-sized
+   sheet to one screenful per category. */
+.format-drawer__tabs {
+  display: flex;
+  gap: 4px;
+  margin: 8px 0 2px;
+}
+
+.format-drawer__tabs button {
+  flex: 1;
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.format-drawer__tabs button.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+/* Page tint now shares the Renk popover with the text colours. */
+.colorbar__tints {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.colorbar__close--foot {
+  align-self: flex-end;
+  margin-left: 0;
+}
+
+.colorbar__tints .tint {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--page, var(--card));
+  cursor: pointer;
+}
+
+.colorbar__tints .tint--on {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 @media (min-width: 700px) {
   .format-drawer {
     align-items: center;
@@ -6632,14 +6600,21 @@ mark {
 
 .colorbar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   margin-bottom: 6px;
   padding: 6px 8px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--panel);
+}
+
+.colorbar__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .colorbar__label {
@@ -7098,8 +7073,113 @@ mark {
   font-size: 11px;
 }
 
+/* On a phone the description would end as a single clipped line; it wraps
+   under the title instead, with the shortcut and pin left on the first row. */
+@media (max-width: 560px) {
+  .command__item {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .command__item > span {
+    flex: 1 1 auto;
+    order: 0;
+  }
+
+  .command__key {
+    order: 1;
+    margin-left: 0;
+  }
+
+  .command__item .command__pin {
+    order: 2;
+  }
+
+  .command__item > small {
+    flex: 1 0 100%;
+    order: 3;
+    padding-left: 0;
+    white-space: normal;
+  }
+}
+
 .voice {
   width: min(520px, 92vw);
+}
+
+.voice__native {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.voice__native .ai-note {
+  margin: 0;
+}
+
+/* Live dictation strip: the phone writes into the note, so this only controls it. */
+.dictation {
+  position: fixed;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(420px, calc(100vw - 24px));
+  padding: 9px 12px;
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  font-size: 11.5px;
+}
+
+.dictation__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d64545;
+  animation: voice-pulse 1.1s ease-in-out infinite;
+}
+
+.dictation__label {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.dictation__stop,
+.dictation__cancel {
+  flex: none;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.dictation__stop:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.dictation__cancel {
+  border-color: transparent;
+  color: var(--muted);
 }
 
 .voice__live {
@@ -7244,6 +7324,7 @@ mark {
 
 .reminder__permission {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;

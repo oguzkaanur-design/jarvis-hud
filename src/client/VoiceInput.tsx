@@ -27,14 +27,23 @@ function base64Blob(data: string, type: string): Blob {
  */
 export function VoiceInputModal({
   onInsert,
+  onDictate,
   onClose,
 }: {
   onInsert: (text: string) => void
+  /** Starts the phone's own recognizer; absent outside the 2.6.0+ APK. */
+  onDictate?: () => void
   onClose: () => void
 }) {
   const [phase, setPhase] = useState<'idle' | 'recording' | 'busy' | 'done'>(
     'idle',
   )
+  /** The 2.6.0+ shell answers whether the phone has a recognizer. */
+  const [nativeDictation] = useState(() => {
+    const bridge = nativeBridge()
+    return Boolean(bridge?.startDictation) &&
+      bridge?.dictationAvailable?.() !== false
+  })
   const [seconds, setSeconds] = useState(0)
   const [text, setText] = useState('')
   const [error, setError] = useState('')
@@ -69,11 +78,16 @@ export function VoiceInputModal({
         onClose()
     }
     window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      cleanup()
-    }
+    return () => window.removeEventListener('keydown', onKey)
   }, [phase, onClose])
+
+  /**
+   * The recorder and its timer live in refs, so unmount is the only moment they
+   * may be released. Tying cleanup to `phase` killed the interval and cancelled
+   * the phone's recording the instant recording began: the clock stayed at
+   * 0:00 and no audio ever reached the transcriber.
+   */
+  useEffect(() => () => cleanup(), [])
 
   const finish = async (blob: Blob, name?: string) => {
     setPhase('busy')
@@ -86,6 +100,17 @@ export function VoiceInputModal({
       setError(cause instanceof Error ? cause.message : 'Ses yazıya çevrilemedi.')
       setPhase('idle')
     }
+  }
+
+  /** A broken recorder must release the mic before the recognizer starts. */
+  const switchToDictation = () => {
+    if (recorder.current) {
+      recorder.current.onstop = null
+      if (recorder.current.state === 'recording') recorder.current.stop()
+    }
+    cleanup()
+    setPhase('idle')
+    onDictate?.()
   }
 
   const stop = () => {
@@ -226,10 +251,28 @@ export function VoiceInputModal({
         </header>
         <div className="modal__body">
           {phase === 'idle' && (
-            <p className="ai-note">
-              Mikrofonla konuş; kayıt Groq Whisper ile yazıya çevrilir. En fazla
-              5 dakika. Metni göndermeden önce düzeltebilirsin.
-            </p>
+            <>
+              <p className="ai-note">
+                Mikrofonla konuş; kayıt Groq Whisper ile yazıya çevrilir. En
+                fazla 5 dakika. Metni göndermeden önce düzeltebilirsin.
+              </p>
+              {onDictate && nativeDictation && (
+                <div className="voice__native">
+                  <p className="ai-note">
+                    <strong>Kayıt açılmazsa:</strong> telefonun kendi konuşma
+                    tanıması, sen konuşurken metni doğrudan notun içine yazar.
+                    Cihazın dil paketi yüklüyse internet olmadan da çalışır.
+                  </p>
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={onDictate}
+                  >
+                    Telefonla sesle yaz
+                  </button>
+                </div>
+              )}
+            </>
           )}
           {phase === 'recording' && (
             <div className="voice__live">
@@ -283,9 +326,21 @@ export function VoiceInputModal({
           ) : (
             <div className="voice__actions">
               {phase === 'recording' ? (
-                <button type="button" className="primary" onClick={stop}>
-                  Durdur ve yazıya çevir
-                </button>
+                <>
+                  {nativeDictation && onDictate && (
+                    <button
+                      type="button"
+                      className="ghost"
+                      title="Kayıt ilerlemiyorsa telefonun konuşma tanımasına geç"
+                      onClick={switchToDictation}
+                    >
+                      Telefonla yaz
+                    </button>
+                  )}
+                  <button type="button" className="primary" onClick={stop}>
+                    Durdur ve yazıya çevir
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"
