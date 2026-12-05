@@ -16,6 +16,7 @@
     "@freebuff/auth": "0.1.0",
     "@pdf-lib/fontkit": "^1.1.1",
     "@supabase/supabase-js": "^2.119.1",
+    "cmdk": "^1.1.1",
     "fflate": "^0.8.3",
     "gsap": "^3.15.1",
     "hono": "^4.13.0",
@@ -24,7 +25,8 @@
     "motion": "^14.14.0",
     "pdf-lib": "^1.17.1",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "sonner": "^2.0.8"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.64.0",
