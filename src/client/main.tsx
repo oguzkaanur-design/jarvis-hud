@@ -3340,7 +3340,7 @@ function Workspace({
           : filter === 'pinned'
             ? 'Sabitlenenler'
             : filter.startsWith('tag:')
-            ? `#${filter.slice(5)}`
+            ? `#${filter.slice(4)}`
             : filter.startsWith('folder:')
               ? filter.slice(7)
               : 'Tüm notlar'
