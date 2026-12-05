@@ -4561,8 +4561,14 @@ function Workspace({
       {commandOpen && (
         <CommandPalette
           commands={commands}
+          notes={all}
           pinnedCommands={prefs.pinnedCommands}
           onTogglePin={togglePinnedCommand}
+          onOpenNote={(noteId) => {
+            setFindSeed(null)
+            setActiveId(noteId)
+            if (!store.notes[noteId]) void store.loadNote(noteId)
+          }}
           onClose={() => setCommandOpen(false)}
         />
       )}

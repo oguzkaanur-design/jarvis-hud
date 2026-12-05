@@ -1,5 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
+import { Command as Palette } from 'cmdk'
+import type { Note } from '../shared/types'
+import { fold, queryTokens } from './search'
 import { useModalDialog } from './useDialog'
 
 export type Command = {
@@ -10,72 +13,137 @@ export type Command = {
   run: () => void
 }
 
-/** Ctrl/⌘+K palette: one searchable list of the actions used every day. */
+/** The palette is a jump list; the oldest notes stay in the library. */
+const NOTE_LIMIT = 60
+
+/**
+ * Turkish-aware match score for cmdk. Matching is folded, so “ISIK” finds
+ * “ışık” and “İstanbul” folds like “istanbul”; every word of the query has to
+ * appear somewhere in the item. 0 hides the row.
+ */
+function matchScore(
+  value: string,
+  search: string,
+  keywords?: string[],
+): number {
+  const needle = fold(search).trim()
+  if (!needle) return 1
+  // A row whose value is an opaque id (notes) is matched on its keywords only,
+  // so uuid letters never produce false hits.
+  const haystack = fold(
+    (keywords && keywords.length ? keywords : [value]).join(' '),
+  )
+  const words = haystack.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  // Word prefixes rank first: “ışık” must beat a hint that merely contains it
+  // (“değişiklikleri”), which is exactly how a substring score would rank.
+  const tokens = queryTokens(search)
+  if (!tokens.length) return haystack.includes(needle) ? 0.9 : 0
+  if (tokens.every((token) => words.some((word) => word.startsWith(token))))
+    return 1
+  return tokens.every((token) => words.some((word) => word.includes(token)))
+    ? 0.6
+    : 0
+}
+
+/** Folder and tags, as one muted line under the title. */
+function noteHint(note: Note): string {
+  const tags = note.tags
+    .slice(0, 2)
+    .map((tag) => `#${tag}`)
+    .join(' ')
+  return [note.folder, tags].filter(Boolean).join(' · ')
+}
+
+/**
+ * Ctrl/⌘+K palette: the actions used every day, plus the notes themselves.
+ * cmdk owns filtering, selection and keyboard movement; the markup keeps the
+ * same classes the notes app already styles, so no new look is introduced.
+ */
 export function CommandPalette({
   commands,
+  notes,
   pinnedCommands,
   onTogglePin,
+  onOpenNote,
   onClose,
 }: {
   commands: Command[]
+  notes: Note[]
   pinnedCommands: string[]
   onTogglePin: (id: string) => void
+  onOpenNote: (noteId: string) => void
   onClose: () => void
 }) {
-  const [query, setQuery] = useState('')
-  const [active, setActive] = useState(0)
-  const input = useRef<HTMLInputElement>(null)
-  const list = useRef<HTMLDivElement>(null)
   const { dialogRef, dialogProps } = useModalDialog(onClose)
-
   const pinnedIds = useMemo(() => new Set(pinnedCommands), [pinnedCommands])
 
-  /**
-   * Pins lead the list in the order they were saved. The search and keyboard
-   * handlers below still work on this one ordered array.
-   */
-  const ordered = useMemo(() => {
-    if (pinnedCommands.length === 0) return commands
+  const pinned = useMemo(() => {
     const byId = new Map(commands.map((command) => [command.id, command]))
     const seen = new Set<string>()
-    const first: Command[] = []
+    const list: Command[] = []
     for (const id of pinnedCommands) {
       const command = byId.get(id)
       if (!command || seen.has(command.id)) continue
       seen.add(command.id)
-      first.push(command)
+      list.push(command)
     }
-    return [...first, ...commands.filter((command) => !seen.has(command.id))]
+    return list
   }, [commands, pinnedCommands])
 
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase('tr')
-    if (!needle) return ordered
-    return ordered.filter((command) =>
-      `${command.label} ${command.hint ?? ''}`
-        .toLocaleLowerCase('tr')
-        .includes(needle),
-    )
-  }, [ordered, query])
+  const rest = useMemo(
+    () => commands.filter((command) => !pinnedIds.has(command.id)),
+    [commands, pinnedIds],
+  )
 
-  useEffect(() => {
-    input.current?.focus()
-  }, [])
+  const jumpList = useMemo(
+    () =>
+      notes
+        .filter((note) => !note.deleted)
+        .sort((left, right) => right.updatedAt - left.updatedAt)
+        .slice(0, NOTE_LIMIT),
+    [notes],
+  )
 
-  useEffect(() => {
-    setActive(0)
-  }, [query])
-
-  useEffect(() => {
-    const selected = list.current?.querySelector<HTMLElement>(
-      '[data-command-active="true"]',
-    )
-    selected?.scrollIntoView({ block: 'nearest' })
-  }, [active, filtered])
-
-  const pick = (command: Command) => {
+  const run = (command: Command) => {
     command.run()
     onClose()
+  }
+
+  const row = (command: Command) => {
+    const isPinned = pinnedIds.has(command.id)
+    return (
+      <Palette.Item
+        key={command.id}
+        className="command__item"
+        value={`${command.label} ${command.hint ?? ''}`}
+        onSelect={() => run(command)}
+      >
+        <span>{command.label}</span>
+        {command.hint && <small>{command.hint}</small>}
+        {command.shortcut && (
+          <kbd className="command__key">{command.shortcut}</kbd>
+        )}
+        <button
+          type="button"
+          className="command__pin"
+          aria-label={
+            isPinned
+              ? `${command.label} sabitini kaldır`
+              : `${command.label} komutunu sabitle`
+          }
+          aria-pressed={isPinned}
+          title={isPinned ? 'Sabitten kaldır' : 'Sabitle'}
+          tabIndex={-1}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.stopPropagation()
+            onTogglePin(command.id)
+          }}
+        >
+          <span aria-hidden="true">{isPinned ? '★' : '☆'}</span>
+        </button>
+      </Palette.Item>
+    )
   }
 
   return createPortal(
@@ -92,98 +160,70 @@ export function CommandPalette({
         onClick={onClose}
       />
       <div className="modal__card command">
-        <input
-          ref={input}
-          data-autofocus
-          className="command__input"
-          value={query}
-          placeholder="Komut ara… (yeni not, ayarlar, arşiv)"
-          aria-label="Komut ara"
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              onClose()
-            } else if (event.key === 'ArrowDown') {
-              event.preventDefault()
-              setActive((index) =>
-                filtered.length ? (index + 1) % filtered.length : 0,
-              )
-            } else if (event.key === 'ArrowUp') {
-              event.preventDefault()
-              setActive((index) =>
-                filtered.length
-                  ? (index - 1 + filtered.length) % filtered.length
-                  : 0,
-              )
-            } else if (event.key === 'Enter' && filtered[active]) {
-              event.preventDefault()
-              pick(filtered[active])
-            }
-          }}
-        />
-        <div className="command__list" ref={list} role="listbox">
-          {filtered.length ? (
-            filtered.map((command, index) => {
-              const isPinned = pinnedIds.has(command.id)
-              return (
-                <div
-                  key={command.id}
-                  className={
-                    isPinned ? 'command__row is-pinned' : 'command__row'
-                  }
-                >
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={index === active}
-                    data-command-active={index === active ? 'true' : undefined}
-                    className={
-                      index === active
-                        ? 'command__item is-active'
-                        : 'command__item'
-                    }
-                    onMouseEnter={() => setActive(index)}
-                    onClick={() => pick(command)}
-                  >
-                    <span>{command.label}</span>
-                    {command.hint && <small>{command.hint}</small>}
-                    {command.shortcut && (
-                      <kbd className="command__key">{command.shortcut}</kbd>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    className="command__pin"
-                    aria-label={
-                      isPinned
-                        ? `${command.label} sabitini kaldır`
-                        : `${command.label} komutunu sabitle`
-                    }
-                    aria-pressed={isPinned}
-                    title={isPinned ? 'Sabitten kaldır' : 'Sabitle'}
-                    tabIndex={-1}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      onTogglePin(command.id)
-                    }}
-                  >
-                    <span aria-hidden="true">{isPinned ? '★' : '☆'}</span>
-                  </button>
-                </div>
-              )
-            })
-          ) : (
-            <p className="command__empty">Bu ada uyan komut yok.</p>
-          )}
-        </div>
-        <footer className="command__foot">
-          <span>↑↓ gez</span>
-          <span>↵ çalıştır</span>
-          <span>★ sabitle</span>
-          <span>esc kapat</span>
-        </footer>
+        <Palette
+          label="Komut paleti"
+          className="command__root"
+          filter={matchScore}
+          loop
+          /* Ctrl/⌘+K belongs to the app: it toggles this dialog. */
+          vimBindings={false}
+        >
+          <Palette.Input
+            data-autofocus
+            className="command__input"
+            placeholder="Not ya da komut ara… (yeni not, ayarlar, ışık)"
+            aria-label="Not ya da komut ara"
+          />
+          <Palette.List className="command__list">
+            <Palette.Empty className="command__empty">
+              Bu ada uyan not ya da komut yok.
+            </Palette.Empty>
+
+            {pinned.length > 0 && (
+              <Palette.Group heading="Sabitlenenler" className="command__group">
+                {pinned.map(row)}
+              </Palette.Group>
+            )}
+
+            <Palette.Group heading="Komutlar" className="command__group">
+              {rest.map(row)}
+            </Palette.Group>
+
+            {jumpList.length > 0 && (
+              <Palette.Group heading="Notlar" className="command__group">
+                {jumpList.map((note) => {
+                  const title = note.title.trim() || 'Başlıksız not'
+                  const hint = noteHint(note)
+                  return (
+                    <Palette.Item
+                      key={note.id}
+                      className="command__item"
+                      /* The id is the identity; the visible title may be empty. */
+                      value={note.id}
+                      keywords={[title, note.folder, ...note.tags]}
+                      onSelect={() => {
+                        onOpenNote(note.id)
+                        onClose()
+                      }}
+                    >
+                      <span>{title}</span>
+                      {hint && <small>{hint}</small>}
+                      {note.archived && (
+                        <em className="command__tag">Arşiv</em>
+                      )}
+                    </Palette.Item>
+                  )
+                })}
+              </Palette.Group>
+            )}
+          </Palette.List>
+          <footer className="command__foot">
+            <span>↑↓ gez</span>
+            <span>↵ aç</span>
+            <span>★ sabitle</span>
+            <span>esc kapat</span>
+          </footer>
+        </Palette>
       </div>
     </dialog>,
     document.body,

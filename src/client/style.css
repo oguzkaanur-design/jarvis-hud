@@ -6920,23 +6920,40 @@ mark {
   outline: none;
 }
 
+.command__root {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .command__list {
   max-height: min(52dvh, 420px);
   overflow: auto;
   padding: 6px;
 }
 
-.command__row {
-  display: flex;
-  align-items: stretch;
-  gap: 2px;
-  border-radius: 8px;
+.command__group + .command__group {
+  margin-top: 4px;
+  padding-top: 4px;
 }
 
-.command__row .command__item {
-  flex: 1;
-  width: auto;
-  min-width: 0;
+.command__group [cmdk-group-heading] {
+  padding: 6px 10px 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.command__tag {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 10px;
+  font-style: normal;
+  white-space: nowrap;
 }
 
 .command__item {
@@ -6953,11 +6970,11 @@ mark {
   cursor: pointer;
 }
 
-.command__item.is-active {
+.command__item[data-selected="true"] {
   background: var(--accent-soft);
 }
 
-.command__item span {
+.command__item > span {
   min-width: 0;
   overflow: hidden;
   font-size: 13.5px;
@@ -6965,13 +6982,17 @@ mark {
   white-space: nowrap;
 }
 
-.command__item small {
+.command__item > small {
   min-width: 0;
   overflow: hidden;
   color: var(--muted);
   font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.command__item .command__pin {
+  width: 26px;
 }
 
 .command__pin {
