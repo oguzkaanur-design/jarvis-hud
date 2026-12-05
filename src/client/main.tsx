@@ -68,6 +68,7 @@ import { selectTimerMinutes, startTimer } from './timer'
 import { AccountDelete, SecuritySettings } from './Security'
 import { installErrorReporting } from './errors'
 import { TaskBoard } from './Tasks'
+import { NoteListEmpty } from './emptyState'
 import { InstallLinks } from './InstallLinks'
 import { TemplateGallery, type GalleryStarter } from './TemplateGallery'
 import { CalendarFeed } from './CalendarFeed'
@@ -1842,7 +1843,13 @@ function AuraHome({
   )
 }
 
-function Welcome({ onNew }: { onNew: () => void }) {
+function Welcome({
+  onNew,
+  hasNotes,
+}: {
+  onNew: () => void
+  hasNotes: boolean
+}) {
   return (
     <div className="welcome">
       <p className="eyebrow">Kişisel defter</p>
@@ -1852,11 +1859,12 @@ function Welcome({ onNew }: { onNew: () => void }) {
         her cihazda.
       </h1>
       <p className="welcome__lead">
-        Soldaki listeden bir not seç ya da yeni bir tane aç. Yazdıkların yarım
-        saniye içinde kaydedilir ve diğer cihazlarına eşitlenir.
+        {hasNotes
+          ? 'Soldaki listeden bir not seç ya da yeni bir tane aç. Yazdıkların yarım saniye içinde kaydedilir ve diğer cihazlarına eşitlenir.'
+          : 'İlk notunu aç; yazdıkların yarım saniye içinde kaydedilir ve diğer cihazlarına eşitlenir.'}
       </p>
       <button type="button" className="primary" onClick={onNew}>
-        İlk notunu oluştur
+        {hasNotes ? 'Yeni not' : 'İlk notunu oluştur'}
       </button>
       <div className="welcome__grid">
         <div>
@@ -3886,13 +3894,13 @@ function Workspace({
           ) : (
             <>
           {visible.length === 0 && (
-            <p className="note-list__empty">
-              {query
-                ? 'Aramanla eşleşen not yok.'
-                : filter === 'trash'
-                  ? 'Çöp kutusu boş.'
-                  : 'Burada henüz not yok. “Yeni not” ile başla.'}
-            </p>
+            <NoteListEmpty
+              filter={filter}
+              query={query}
+              onClearQuery={() => setQuery('')}
+              onNewNote={() => startNote()}
+              onShowAll={() => library('all')}
+            />
           )}
           {groups.map(([label, items]) => (
             <section className="note-group" key={label}>
@@ -4467,7 +4475,10 @@ function Workspace({
         ) : financeOpen ? (
           <FinanceScreen onBack={goHome} />
         ) : libraryOpen ? (
-          <Welcome onNew={() => startNote()} />
+          <Welcome
+            onNew={() => startNote()}
+            hasNotes={all.some((note) => !note.deleted)}
+          />
         ) : (
           <HudHome
             user={user}

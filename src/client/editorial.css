@@ -547,6 +547,12 @@
   color: var(--muted);
 }
 
+/* The empty state itself is look-agnostic (style.css); here it only takes the
+   page's terra ink so it belongs to the editorial sheet. */
+.app--classic .list-empty__action {
+  color: var(--mk-terra-ink);
+}
+
 /* ---------------------------- note cards ------------------------------- */
 
 /* The library is an index, not a dashboard: flat paper rows separated by a
