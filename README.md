@@ -7,21 +7,26 @@ eşitlenir.
 
 ## İndir
 
-- **Android APK:** [Mürekkep 2.4.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/download/v2.4.0/Murekkep-2.4.0.apk)
-  — imzalı, 46 KB'lık WebView kabuğu (Android 10+). Not eşitlemesi artık
-  sunucuda tek işlemde yapılıyor: aynı notu iki cihazda aynı anda düzenlemek
-  sunucudaki metni ezmiyor, ikinci metin “(çakışan kopya)” notunda saklanıyor.
-- **Kurulum notu:** 2.4.0, 2.3.0 ile aynı anahtarla imzalandı (sertifika SHA-256
-  `28a465a1…73dd3b90`, dosya SHA-256 `a6b0ae15…dc0dd7fe`), bu yüzden 2.3.0
-  kurulu cihaza üzerine güncelleme olarak geçer. 2.2.0 ya da daha eski bir
-  Mürekkep kuruluysa Android imza uyuşmazlığı verir: önce eski uygulamayı
-  kaldır (notları kaldırmadan önce eşitle), sonra kur. Anahtar
+- **Android APK:** [Mürekkep 2.6.0](https://murekkep-2lpe3f-preview.freebuff.page/Murekkep-2.6.0.apk)
+  — imzalı, 46 KB'lık WebView kabuğu (Android 10+). Sesle yazma, kayıt
+  düzeltmesinin yanında telefonun kendi konuşma tanımasıyla canlı dikte de
+  yapıyor: söyledikçe metin imlecin olduğu yere yazılır. Dosya repoda
+  `public/Murekkep-2.6.0.apk` olarak izlenir ve sitenin kökünden servis edilir.
+- **Kurulum notu:** 2.6.0, 2.3.0 ile aynı anahtarla imzalandı (sertifika SHA-256
+  `28a465a1…73dd3b90`, dosya SHA-256 `3d8fb75b…06a4a664`, versionCode 25), bu
+  yüzden 2.3.0 ve sonrası kurulu cihaza üzerine güncelleme olarak geçer. 2.2.0
+  ya da daha eski bir Mürekkep kuruluysa Android imza uyuşmazlığı verir: önce
+  eski uygulamayı kaldır (notları kaldırmadan önce eşitle), sonra kur. Anahtar
   `android/murekkep.keystore` dosyasında; sonraki sürümler onunla imzalanırsa
   üzerine güncelleme çalışır.
-- **Eski sürümler:** [2.3.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.3.0) ·
+- **Eski sürümler:** [2.5.1](https://murekkep-2lpe3f-preview.freebuff.page/Murekkep-2.5.1.apk) ·
+  [2.5.0](https://murekkep-2lpe3f-preview.freebuff.page/Murekkep-2.5.0.apk) ·
+  [2.4.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.4.0) ·
+  [2.3.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.3.0) ·
   [2.2.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.2.0) ·
   [2.0.0](https://github.com/oguzkaanur-design/jarvis-hud/releases/tag/v2.0.0) —
-  2.2.0 ve öncesi eski imzayla, yalnızca temiz kurulumda.
+  2.5.x ve sonrası sitenin kökünde; 2.2.0 ve öncesi eski imzayla, yalnızca
+  temiz kurulumda.
 - **Not:** APK bir WebView kabuğu; içeriği yayındaki adresten gelir, bu yüzden
   her web güncellemesi yeni APK gerektirmez.
 - **Web:** [murekkep-2lpe3f-preview.freebuff.page/?app=notes](https://murekkep-2lpe3f-preview.freebuff.page/?app=notes)
